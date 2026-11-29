@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {createModel} from './model.js';
+import {siteImageBounds,siteGroundGeometry,roofHighlightGeometry} from './site-display.js';
 import './style.css';
 import {mountLandmarks} from './landmarks.js';
 import {mountSensorUI} from './sensors/ui.js';
@@ -12,7 +13,10 @@ import './ac8-theme.css';
 import {mountIntro} from './intro.js';
 import {createAc8Hud} from './ac8-hud.js';
 import {mountSceneMenu} from './scene-menu.js';
+import {createSceneWeather} from './scene-weather.js';
+import {terrainSampler} from './sensors/terrain-query.js';
 import {mountHudMenu} from './hud-menu.js';
+import {mountProjectChat} from './project-chat.js';
 import {flightTelemetry} from './planning/telemetry.js';
 import logoFullUrl from './assets/logo-full.png';
 const app=document.querySelector('#app');
@@ -127,13 +131,10 @@ function setSidebarCollapsed(value){
 sidebarCollapse.onclick=()=>setSidebarCollapsed(true);
 sidebarExpand.onclick=()=>setSidebarCollapsed(false);
 const deploymentButton=el('toggle-deployment');
-deploymentButton.onclick=()=>{
-  const tab=el('toggle-task3');
-  if(tab&&!tab.disabled)tab.click();
-};
-let renderer,model,city,terrain,controls;
+let renderer,model,city,terrain,controls,task3;
 let scene,camera,imageryTexture,imageryMaterial,grid;
 let mode='recon',siteGroups={},siteMeta={},siteParts={},coreHighlight,neighborHighlight,currentCore=null,coreLabel;
+mountProjectChat(app,()=>({scene:mode,...task3?.getPlanChatContext()}));
 const SITES={
   shenzhen:{
     label:'复杂城市——深圳国际交流中心(APEC举办地)',short:'深圳国际交流中心',
@@ -168,6 +169,7 @@ try {
   coreLabel=document.createElement('button');coreLabel.id='core-label';coreLabel.className='map-landmark';coreLabel.hidden=true;viewport.append(coreLabel);coreLabel.onclick=()=>focusCore();
   camera=new THREE.PerspectiveCamera(42,1,1,100000);
   controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.maxPolarAngle=Math.PI*0.49;controls.maxDistance=90000;controls.minDistance=20;
+  const weather=createSceneWeather({scene,camera,controls,mapCanvas:renderer.domElement});
   scene.add(new THREE.HemisphereLight(0xd9efff,0x63757b,2.3));
   const sun=new THREE.DirectionalLight(0xffeed5,3);sun.position.set(-4000,8000,3000);scene.add(sun);
   [city,terrain]=await Promise.all([fetchJSON('./data/city.json'),fetchJSON('./data/terrain.json')]);
@@ -187,12 +189,26 @@ try {
     }catch(error){imageryError=error;console.warn('影像加载失败',error);}
   }
   const reconBox=new THREE.Box3().setFromObject(model.group);
+  function setWeatherRegion(bounds,group,ground,alternateGroundMaterials){
+    const materials=new Set(alternateGroundMaterials.filter(Boolean));
+    group.traverse(object=>{
+      if(object.isMesh)for(const material of [].concat(object.material))materials.add(material);
+    });
+    if(ground===model.ground){
+      weather.setRegion(bounds,(x,z)=>terrainSampler(ground.geometry)(x,z),materials);
+      return;
+    }
+    const groundBounds=ground?new THREE.Box3().setFromObject(ground):bounds;
+    const {min,max}=groundBounds;
+    weather.setRegion(bounds,(x,z)=>x>=min.x&&x<=max.x&&z>=min.z&&z<=max.z?min.y:null,materials);
+  }
+  setWeatherRegion(reconBox,model.group,model.ground,[reconPlainMaterial,imageryMaterial]);
   const reconSize=reconBox.getSize(new THREE.Vector3());
   const span=Math.max(reconSize.x,reconSize.z);
   const activeGroup=()=>mode==='recon'?model.group:siteGroups[mode];
   const easeInOutCubic=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
   const FRAME_DISTANCE=1.3;
-  let cameraAnimation=null;
+  let cameraAnimation=null,mapPicking=false;
   function tweenCamera(position,target,duration=900){
     if(cameraAnimation){cameraAnimation.cancel();cameraAnimation=null;}
     return new Promise(resolve=>{
@@ -242,6 +258,7 @@ try {
   function zoomAfterIntro(){
     const run=()=>{
       if(document.documentElement.dataset.ready!=='true'){window.setTimeout(run,200);return;}
+      if(mapPicking||el('model-select').disabled)return;
       try{
         const next=frameTarget(activeGroup(),false,.55);
         if(next)tweenCamera(next.position,next.center,1200);
@@ -258,8 +275,8 @@ try {
   grid=new THREE.GridHelper(Math.ceil(span/1000)*1000,Math.ceil(span/1000)*2,0x33515b,0x20333b);grid.position.y=reconBox.min.y-1;scene.add(grid);
   el('count').textContent=city.metadata.sourceFeatures.toLocaleString('zh-CN');el('height').textContent=city.metadata.maxHeight;
   function updateStatus(){
-    // Model loading is indicated by the scene itself; no completion toast.
-    status('');
+    const imageError=mode==='recon'?imageryError:siteParts[mode]?.imageryError;
+    status(imageError?'影像底图未能加载，当前显示素色地面。':'');
   }
   function updateDiagnostics(){
     if(!city||!terrain||!model)return;
@@ -267,16 +284,12 @@ try {
     window.cityDiagnostics={features:city.metadata.sourceFeatures,parts:city.buildings.length,terrainVertices:terrain.positions.length/3,buildingTriangles:model.buildings.geometry.attributes.position.count/3,imagery:!!imageryTexture,modelMode:mode,coreNeighbors:neighborHighlight.userData.buildingCount??0,models:{recon:{loaded:true,featureCount:city.metadata.sourceFeatures},...sites}};
   }
   function addGround(group,meta,texture,bounds){
-    // A site basemap may be fetched wider than meta.localBounds so it reaches
-    // the holographic frame; the sidecar carries its exact footprint.
-    const [x0,x1,z0,z1]=bounds??meta?.localBounds??[-5042,4974,-5054,4984];
-    const geometry=new THREE.BufferGeometry();
-    geometry.setAttribute('position',new THREE.Float32BufferAttribute([x0,-0.5,z0,x1,-0.5,z0,x1,-0.5,z1,x0,-0.5,z1],3));
-    geometry.setAttribute('uv',new THREE.Float32BufferAttribute([0,1,1,1,1,0,0,0],2));
-    geometry.setIndex([0,2,1,0,3,2]);
-    const textureMaterial=new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide});
-    const plainMaterial=new THREE.MeshStandardMaterial({color:0x243d46,roughness:1,side:THREE.DoubleSide});
-    const plane=new THREE.Mesh(geometry,textureMaterial);
+    const geometry=siteGroundGeometry(bounds,meta.baseElevation??0);
+    // The map meets the walls at grade. Depth bias separates coincident bottom faces.
+    const surface={side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1};
+    const textureMaterial=texture?new THREE.MeshBasicMaterial({...surface,map:texture}):null;
+    const plainMaterial=new THREE.MeshStandardMaterial({...surface,color:0x243d46,roughness:1});
+    const plane=new THREE.Mesh(geometry,textureMaterial??plainMaterial);
     plane.name='TianDiTu_Imagery';
     plane.userData.textureMaterial=textureMaterial;
     plane.userData.plainMaterial=plainMaterial;
@@ -291,9 +304,13 @@ try {
     const buildingData=site.buildings
       ?fetchJSON(site.buildings).catch(error=>{console.warn(`${site.short}建筑明细加载失败`,error);return null;})
       :Promise.resolve(null);
-    const [meta,gltf,buildingsData,imageryMeta]=await Promise.all([
-      fetchJSON(`${site.base}-meta.json`),
-      new GLTFLoader().loadAsync(`${site.base}.glb`),
+    const meshData=fetchJSON(`${site.base}-meta.json`).then(async meta=>{
+      const version=meta.glb?.sha256?`?v=${meta.glb.sha256}`:'';
+      const gltf=await new GLTFLoader().loadAsync(`${site.base}.glb${version}`);
+      return {meta,gltf};
+    });
+    const [{meta,gltf},buildingsData,imageryMeta]=await Promise.all([
+      meshData,
       buildingData,
       fetchJSON(site.imagery.replace(/\.jpe?g$/i,'.json')).catch(()=>null),
     ]);
@@ -305,12 +322,17 @@ try {
     const origin=[meta.center?.[0]??0,meta.center?.[1]??0,0];
     group.userData={...group.userData,name:meta.name,origin,ecefTransform:null};
     siteParts[id]={group,buildings:buildingMesh??gltf.scene,ground:null,buildingsData};
+    let bounds=meta.localBounds,texture=null;
     try{
-      const texture=await new THREE.TextureLoader().loadAsync(site.imagery);
+      bounds=siteImageBounds(meta,imageryMeta);
+      texture=await new THREE.TextureLoader().loadAsync(site.imagery);
       texture.colorSpace=THREE.SRGBColorSpace;
       texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
-      siteParts[id].ground=addGround(group,meta,texture,imageryMeta?.localBounds);
-    }catch(error){console.warn(`${site.short}影像底图加载失败`,error);}
+    }catch(error){
+      siteParts[id].imageryError=error;
+      console.warn(`${site.short}影像底图加载失败`,error);
+    }
+    siteParts[id].ground=addGround(group,meta,texture,bounds);
     if(meta.route?.points?.length){
       const route=meta.route.points.map(point=>new THREE.Vector3(point[0],2,point[1]));
       group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(route),new THREE.LineBasicMaterial({color:0x6ce5c3,depthTest:false,transparent:true,opacity:0.95})));
@@ -369,7 +391,7 @@ try {
         neighborHighlight.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(roof),roofMaterial));
         neighborHighlight.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(base),baseMaterial));
       }
-      const cap=roofCap(building.rings[0],height+0.2,0xffc857,0.24);if(cap)neighborHighlight.add(cap);
+      const cap=roofCap(building.rings,height+0.2,0xffc857,0.24);if(cap)neighborHighlight.add(cap);
     }
     neighborHighlight.userData.buildingCount=Math.min(candidates.length,60);
     neighborHighlight.visible=true;
@@ -380,36 +402,34 @@ try {
     const xs=ring.map(point=>point[0]),zs=ring.map(point=>point[2]);
     return {x:(Math.min(...xs)+Math.max(...xs))/2,z:(Math.min(...zs)+Math.max(...zs))/2,size:Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...zs)-Math.min(...zs),30)};
   }
-  function roofCap(ring,y,color,opacity){
-    if(!ring?.length)return null;
-    const closed=ring.length>1&&ring[0][0]===ring[ring.length-1][0]&&ring[0][2]===ring[ring.length-1][2];
-    const points=(closed?ring.slice(0,-1):ring).map(point=>new THREE.Vector2(point[0],-point[2]));
-    if(points.length<3)return null;
-    const mesh=new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(points)),new THREE.MeshBasicMaterial({color,transparent:true,opacity,side:THREE.DoubleSide,depthWrite:false}));
-    mesh.rotation.x=-Math.PI/2;mesh.position.y=y;mesh.renderOrder=7;
+  function roofCap(rings,y,color,opacity){
+    if(!rings?.[0]?.length)return null;
+    const material=new THREE.MeshBasicMaterial({color,transparent:true,opacity,side:THREE.DoubleSide,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+    const mesh=new THREE.Mesh(roofHighlightGeometry(rings,y),material);
+    mesh.renderOrder=7;
     return mesh;
+  }
+  function coreDisplayHeight(core){
+    return core.id==='synthetic-venue-footprint'?0:Math.max(0,Number(core.height)||0);
   }
   function setCoreHighlight(core){
     currentCore=core||null;
     disposeCoreHighlight();
     if(!core||!core.rings?.length){coreHighlight.visible=false;coreLabel.hidden=true;return;}
-    const height=Math.max(0,Number(core.height)||0);
+    const baseY=core.rings[0][0][1],height=coreDisplayHeight(core);
     const roofMaterial=new THREE.LineBasicMaterial({color:0xffd166,depthTest:false,transparent:true,opacity:0.95});
-    const glowMaterial=new THREE.LineBasicMaterial({color:0xfff3b0,depthTest:false,transparent:true,opacity:0.35});
+    const glowMaterial=height?new THREE.LineBasicMaterial({color:0xfff3b0,depthTest:false,transparent:true,opacity:0.35}):null;
     for(const ring of core.rings){
-      const roof=ring.map(point=>new THREE.Vector3(point[0],height+0.6,point[2]));
-      const base=ring.map(point=>new THREE.Vector3(point[0],0.4,point[2]));
+      const roof=ring.map(([x,,z])=>new THREE.Vector3(x,baseY+height,z));
       coreHighlight.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(roof),roofMaterial));
-      coreHighlight.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(base),glowMaterial));
+      if(glowMaterial){
+        const base=ring.map(([x,,z])=>new THREE.Vector3(x,baseY,z));
+        coreHighlight.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(base),glowMaterial));
+      }
     }
-    const cap=roofCap(core.rings[0],height+0.2,0xffd166,0.32);if(cap)coreHighlight.add(cap);
-    const outer=core.rings[0]||[];
-    const xs=outer.map(point=>point[0]),zs=outer.map(point=>point[2]);
-    for(const [x,z] of [[Math.min(...xs),Math.min(...zs)],[Math.min(...xs),Math.max(...zs)],[Math.max(...xs),Math.min(...zs)],[Math.max(...xs),Math.max(...zs)]]){
-      coreHighlight.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x,0.4,z),new THREE.Vector3(x,height+0.6,z)]),glowMaterial));
-    }
+    const cap=roofCap(core.rings,baseY+height,0xffd166,0.32);if(cap)coreHighlight.add(cap);
     coreHighlight.visible=true;
-    coreLabel.textContent=`⌖ ${core.name||'核心建筑'}`;
+    coreLabel.textContent=`⌖ ${core.name||'核心建筑'}${height?'':'（示意范围）'}`;
     coreLabel.title=`定位${core.name||'核心建筑'}`;
     coreLabel.hidden=false;
   }
@@ -425,15 +445,15 @@ try {
     if(!currentCore)return;
     const center=coreCenter(currentCore);
     if(!center)return;
-    const target=new THREE.Vector3(center.x,(Number(currentCore.height)||0)/2,center.z);
+    const target=new THREE.Vector3(center.x,currentCore.rings[0][0][1]+coreDisplayHeight(currentCore)/2,center.z);
     const span=Math.max(center.size*1.8,120);
     tweenCamera(target.clone().add(new THREE.Vector3(span*.7,span*.85,span*.9)),target,850);
   }
   function updateCoreLabel(){
-    if(!currentCore||mode==='recon'){coreLabel.hidden=true;return;}
+    if(!currentCore||mode==='recon'||!coreHighlight.visible){coreLabel.hidden=true;return;}
     const center=coreCenter(currentCore);
     if(!center){coreLabel.hidden=true;return;}
-    const point=new THREE.Vector3(center.x,(Number(currentCore.height)||0)+18,center.z);
+    const point=new THREE.Vector3(center.x,currentCore.rings[0][0][1]+coreDisplayHeight(currentCore)+18,center.z);
     camera.updateMatrixWorld();point.project(camera);
     const visible=point.z>=-1&&point.z<=1&&Math.abs(point.x)<0.95&&Math.abs(point.y)<0.92;
     coreLabel.hidden=!visible;
@@ -452,6 +472,7 @@ try {
         if(old!==model.ground.material&&old!==imageryMaterial&&old!==reconPlainMaterial)old.dispose();
       }
     }else{
+      coreHighlight.visible=showBuildings&&!!currentCore;
       const parts=siteParts[mode];
       if(parts){
         parts.buildings.visible=showBuildings;
@@ -471,7 +492,6 @@ try {
     else if(siteMeta[next])city.metadata=siteAnalysisMetadata(siteMeta[next],SITES[next]);
     if(next==='recon'){el('count').textContent=reconCityMetadata.sourceFeatures.toLocaleString('zh-CN');el('height').textContent=reconCityMetadata.maxHeight;}
     else{const meta=siteMeta[next];el('count').textContent=(meta?.buildingCount??0).toLocaleString('zh-CN');el('height').textContent=meta?.maxHeight??'—';}
-    for(const id of ['toggle-sensors','toggle-task3','toggle-deployment']){const button=el(id);if(button)button.disabled=false;}
     const museum=el('museum-focus');if(museum)museum.hidden=next!=='recon';
     landmarks?.setActive?.(next==='recon');
     setCoreForMode(next);
@@ -479,6 +499,24 @@ try {
     task3?.setScene?.(activeSiteDescriptor());
   }
   function activeSiteDescriptor(){if(mode==='recon')return null;return {base:SITES[mode].base,label:SITES[mode].label,coreName:siteMeta[mode]?.coreBuilding?.name??SITES[mode].short};}
+  async function getTask3BuildingContext(signal){
+    const sceneId=mode;
+    if(sceneId==='recon')return {sceneKey:'recon',city,model};
+    const site=SITES[sceneId],parts=siteParts[sceneId];
+    if(!parts?.buildings)throw Error('当前地图的建筑模型尚未加载');
+    let data=parts.buildingsData;
+    if(!data){
+      const response=await fetch(site.buildings??`${site.base}.json`,{signal});
+      if(!response.ok)throw Error(`建筑明细 HTTP ${response.status}`);
+      data=await response.json();
+    }
+    signal.throwIfAborted();
+    if(sceneId!==mode)throw Error('地图已切换，请重新选点');
+    if(!data?.buildings?.length)throw Error('当前地图没有可选建筑明细');
+    if(data.buildings.length!==siteMeta[sceneId].buildingCount)throw Error('建筑明细数量与当前模型不一致');
+    parts.buildingsData=data;
+    return {sceneKey:site.base,city:data,model:parts};
+  }
   async function setMode(next){
     if(!(next==='recon'||SITES[next]))return;
     if(next===mode){frameObject(activeGroup());return;}
@@ -489,6 +527,7 @@ try {
     if(cityOpen)workspace.minimizeWindow('city');
     status('正在切换模型…');
     try{
+      task3?.setMapSwitching(true);
       // 1) hide the old map at the current square size (south -> north)
       if(hud?.playScanHide)await hud.playScanHide();
       // 2) load the new map while it is hidden
@@ -502,6 +541,11 @@ try {
       ]);
       // 4) switch visibility, then reveal the new map north -> south
       mode=next;
+      if(next==='recon')setWeatherRegion(reconBox,model.group,model.ground,[reconPlainMaterial,imageryMaterial]);
+      else{
+        const ground=siteParts[next]?.ground;
+        setWeatherRegion(new THREE.Box3().setFromObject(nextGroup),nextGroup,ground,[ground?.userData.textureMaterial,ground?.userData.plainMaterial]);
+      }
       model.group.visible=next==='recon';
       for(const [id,group] of Object.entries(siteGroups))group.visible=id===next;
       grid.visible=next==='recon';
@@ -512,26 +556,31 @@ try {
       if(hud?.playScanReveal)await hud.playScanReveal();
       updateStatus();updateDiagnostics();
     }catch(error){select.value=mode;status(`模型加载失败：${error.message}`);hud?.endSwitchScan?.();}
-    finally{select.disabled=false;if(cityOpen)workspace.restoreWindow('city');}
+    finally{select.disabled=false;task3?.setMapSwitching(false);if(cityOpen)workspace.restoreWindow('city');}
   }
   el('model-select').onchange=()=>setMode(el('model-select').value);
   el('core-focus').onclick=focusCore;
   for(const id of ['buildings','terrain','imagery'])el(id).onchange=applyModeLayers;
-  const resize=()=>{camera.aspect=viewport.clientWidth/viewport.clientHeight;camera.updateProjectionMatrix();renderer.setSize(viewport.clientWidth,viewport.clientHeight);window.__ac8Hud?.resize?.();};
+  const resize=()=>{const width=viewport.clientWidth,height=viewport.clientHeight;camera.aspect=width/height;camera.updateProjectionMatrix();renderer.setSize(width,height);weather.resize(width,height);window.__ac8Hud?.resize?.();};
   new ResizeObserver(resize).observe(viewport);resize();
-  let sensors,task3;
+  let sensors;
   const landmarks=mountLandmarks({city,scene,camera,controls,viewport,tweenCamera});
   const museumFocus=el('museum-focus');if(museumFocus)el('city-views').append(museumFocus);
   let lastHudStamp=0;
   renderer.setAnimationLoop(stamp=>{
     const dt=lastHudStamp?Math.min(.1,(stamp-lastHudStamp)/1000):0;lastHudStamp=stamp;
     controls.update();landmarks.update();updateCoreLabel();task3?.update?.(stamp);
-    window.__ac8Hud?.update?.(dt);
+    ac8Hud?.update(dt);
+    if(ac8Hud)weather.setFrame(ac8Hud.getCurrentTarget());
+    weather.update(dt);
     if(!sensors?.render())renderer.render(scene,camera);
     window.__ac8Hud?.render?.();
   });
-  disableControls(false);el('imagery').checked=!!imageryMaterial;applyModeLayers();updateStatus();
-  sensors=mountSensorUI({app,scene,camera,controls,renderer,model,city,workspace,tweenCamera,onPickView:()=>{cancelAnimationFrame(equipmentShiftFrame);equipmentShift=0;applyEquipmentShift(0);return frameObject(activeGroup(),true,1,{animate:false});}});
+  disableControls(false);el('imagery').checked=!!imageryMaterial;applyModeUI(mode);updateStatus();
+  sensors=mountSensorUI({app,scene,camera,controls,renderer,model,city,workspace,tweenCamera,
+    onWeatherChange:(environment,overcast)=>{weather.apply(environment,overcast);task3?.setAppliedWeather(environment);},
+    onPickView:()=>{cancelAnimationFrame(equipmentShiftFrame);equipmentShift=0;applyEquipmentShift(0);return frameObject(activeGroup(),true,1,{animate:false});},
+  });
   function coreCoordinateText(){
     const transform=city?.metadata?.ecefTransform;
     let position=null;
@@ -549,6 +598,7 @@ try {
   }
   const TYPE_NAMES={radar:'雷达',radio:'无线电',optical:'光电',acoustic:'声学'};
   const shortPlanName=name=>String(name??'').split(' · ')[0]||'—';
+  const pct=value=>Number.isFinite(value)?`${(value*100).toFixed(1)}%`:'—';
   function currentPlan(){
     const diag=window.task3Diagnostics,report=window.__task3Report;
     return report?.plans?.find(plan=>plan.id===diag?.planId)??report?.plans?.find(plan=>plan.id===diag?.recommendedId)??report?.plans?.[0]??null;
@@ -570,57 +620,56 @@ try {
       const profile=profiles.find(item=>item.presetId===id),type=TYPE_NAMES[profile?.type]??profile?.type??'未知',names=byType.get(type)??[];
       names.push(profile?.name??id);byType.set(type,names);
     }
-    const models=[...byType.entries()].sort(([a],[b])=>rank(a)-rank(b)).map(([type,names])=>`${type} ${[...new Set(names)].join('/')}`).join(' · ');
-    return `${ids.length} 台 / ${byType.size} 类 · ${models}`;
+    return [...byType.entries()].sort(([a],[b])=>rank(a)-rank(b)).map(([type,names])=>`${type} ${[...new Set(names)].join('、')}`).join('｜');
   }
-  function deploymentConfigText(){
-    const plan=currentPlan();
-    if(!plan)return '尚未生成';
-    const cost=Number.isFinite(plan.cost)?` · 相对成本 ${plan.cost.toFixed(1)}`:'';
-    return `${shortPlanName(plan.name)} ${plan.devices.length} 台${cost}`;
+  function deploymentInputText(){
+    if(!el('task3-scope-width'))return '等待推演输入';
+    const value=id=>el(`task3-${id}`)?.value||'—';
+    const threat=el('task3-threat')?.selectedOptions[0]?.textContent??'—';
+    const diag=window.task3Diagnostics;
+    const state=diag?.busy?' · 方案计算中':diag?.staleResult?' · 结果已过期，待重新生成':'';
+    return `范围 ${value('scope-width')} × ${value('scope-depth')} m · 网格 ${value('spacing')} m · 预算 ${value('budget')} · 设备上限 ${value('max-devices')} · 威胁 ${threat}（${value('threat-count')} 架，高度 ${value('threat-agl')} m，速度 ${value('threat-speed')} m/s）${state}`;
   }
-  function planStatusText(){
-    const diag=window.task3Diagnostics,report=window.__task3Report,plans=diag?.plans??[];
-    if(!plans.length)return '尚未生成';
-    const recommended=shortPlanName(report?.plans?.find(plan=>plan.id===diag.recommendedId)?.name);
-    return `${plans.length} 套 · 推荐${recommended} · 当前${shortPlanName(currentPlan()?.name)}`;
+  function noResultText(){return window.task3Diagnostics?.busy?'方案计算中，尚未生成':'尚未生成';}
+  function resultStateText(){
+    const diag=window.task3Diagnostics;
+    if(diag?.mobilePending)return '移动补盲计算中，显示原方案结果 · ';
+    if(diag?.busy)return '方案计算中，显示上一轮结果 · ';
+    return diag?.staleResult?'结果已过期，显示上一轮结果 · ':'';
   }
-  function coverageText(){
-    const plan=currentPlan();
-    if(!plan?.metrics?.length)return '尚未生成';
-    const current=currentMetric(plan),weakest=Math.min(...plan.metrics.map(row=>row.coverageRate));
-    return `当前工况 ${((current?.coverageRate??0)*100).toFixed(1)}% · 最弱工况 ${(weakest*100).toFixed(1)}% · 核心区覆盖 ${((current?.coreCoverageRate??0)*100).toFixed(1)}%`;
+  function planComparisonText(){
+    const report=window.__task3Report,plan=currentPlan();
+    if(!plan)return noResultText();
+    const recommended=shortPlanName(report.plans.find(row=>row.id===report.recommendedId)?.name);
+    const score=report.scoring?.plans?.find(row=>row.id===plan.id)?.score;
+    const cost=Number.isFinite(plan.cost)?plan.cost.toFixed(1):'—';
+    const scoreText=Number.isFinite(score)?score.toFixed(3):'—';
+    const scoreLabel=plan.derivation?'原方案综合分':'综合分';
+    return `${resultStateText()}${report.plans.length} 套 · 推荐 ${recommended} · 当前 ${shortPlanName(plan.name)} · 设备 ${plan.devices.length} 台 · 相对成本 ${cost} · ${scoreLabel} ${scoreText}`;
   }
-  function blindRiskText(){
+  function blindAnalysisText(){
     const diag=window.task3Diagnostics,report=window.__task3Report,plan=currentPlan();
-    if(!plan?.metrics?.length)return '尚未生成';
-    const current=currentMetric(plan),average=plan.metrics.reduce((sum,row)=>sum+(row.blindRate??0),0)/plan.metrics.length;
+    if(!plan?.metrics?.length)return noResultText();
+    const current=currentMetric(plan),weakest=Math.min(...plan.metrics.map(row=>row.coverageRate));
+    const average=plan.metrics.reduce((sum,row)=>sum+row.blindRate,0)/plan.metrics.length;
     const index=Math.max(0,report?.conditions?.findIndex(row=>row.id===diag?.condition)??0);
-    const points=report?.blindspots?.[plan.id]?.[index]?.stats?.total;
-    return `平均盲区占比 ${(average*100).toFixed(1)}% · 盲区采样点 ${points??'—'} · 核心区二重覆盖 ${((current?.coreRedundantRate??0)*100).toFixed(1)}%`;
+    const points=diag?.blindStats?.total??report.blindspots?.[plan.id]?.[index]?.stats?.total;
+    return `${resultStateText()}当前工况覆盖 ${pct(current?.coverageRate)} · 最弱工况覆盖 ${pct(weakest)} · 盲区采样点 ${points??'—'} · 平均盲区占比 ${pct(average)} · 核心区覆盖 ${pct(current?.coreCoverageRate)} / 二重覆盖 ${pct(current?.coreRedundantRate)}`;
   }
   function emcText(){
-    const diag=window.task3Diagnostics;
-    if(!diag?.ready||!diag.emcCounts)return '尚未生成';
-    const verdict={pass:'通过',degraded:'降额',fail:'不通过'}[diag.emcVerdict]??'—';
-    return `${verdict} · 严重 ${diag.emcCounts.fail??0} / 提示 ${diag.emcCounts.warning??0}`;
-  }
-  function threatText(){
-    const report=window.__task3Report;
-    const threat=report?.threatsByPlan?.[report.recommendedId]?.swarm??report?.threats?.swarm;
-    if(!threat?.summary)return '尚未生成';
-    const summary=threat.summary,detected=(threat.perTarget??[]).filter(row=>row.firstDetectionTime!==null).length;
-    return `蜂群 ${summary.targetCount??0} 架 · 检出 ${detected} 架 · 平均首报 ${summary.meanFirstDetectionTime==null?'—':`${summary.meanFirstDetectionTime.toFixed(1)} s`} · 容量溢出 ${summary.overflowedTargets??0} 架`;
+    const plan=currentPlan(),emc=window.__task3Report?.emc?.[plan?.id];
+    if(!emc)return noResultText();
+    const verdict={pass:'通过',degraded:'降额',fail:'不通过'}[emc.verdict]??'—';
+    const status=typeof plan.deployable==='boolean'?` · 部署状态 ${plan.deployable?'可部署':'不可部署'}`:'';
+    return `${resultStateText()}${verdict} · 严重 ${emc.counts?.fail??'—'} / 提示 ${emc.counts?.warning??'—'}${status}`;
   }
   const sceneSummary=()=>({
     scene:sceneLine(),
     equipmentConfig:equipmentConfigText(),
-    deploymentConfig:deploymentConfigText(),
-    planStatus:planStatusText(),
-    coverage:coverageText(),
-    blindRisk:blindRiskText(),
+    deploymentInput:deploymentInputText(),
+    planComparison:planComparisonText(),
+    blindAnalysis:blindAnalysisText(),
     emc:emcText(),
-    threat:threatText(),
   });
   mountSceneMenu({app,launchers,panel:app.querySelector('#city-panel'),workspace,camera,renderer,getInfo:sceneSummary});
   function restoreOverview(){
@@ -701,9 +750,10 @@ try {
   function updateSimulationBar(){
     if(!task3)return;
     const state=currentPlayback();
-    simStart.disabled=!!state.busy;
-    simStart.textContent=state.playing?'暂停仿真':state.enabled&&state.duration&&state.time>=state.duration?'再次仿真':state.enabled&&state.time>0?'继续仿真':'仿真模拟';
+    simStart.disabled=!!state.busy||!!state.blocked;
+    simStart.textContent=state.updatingWeather?'同步气象中…':state.playing?'暂停仿真':state.enabled&&state.duration&&state.time>=state.duration?'再次仿真':state.enabled&&state.time>0?'继续仿真':'仿真模拟';
     simStart.dataset.playing=String(!!state.playing);
+    if(simScenario&&state.key&&simScenario.value!==state.key)simScenario.value=state.key;
     if(Number(simSpeed.value)!==state.speed&&state.speed)simSpeed.value=String(state.speed);
     const progress=state.duration?Math.max(0,Math.min(100,state.time/state.duration*100)):0;
     if(!simSeeking)simProgress.value=String(progress*10);
@@ -714,17 +764,14 @@ try {
     simStart.onclick=()=>{
       const state=task3?.getThreatPlayback?.()??{};
       if(state.playing){task3.pauseThreatSimulation?.();return;}
-      const fresh=!state.enabled||!state.duration||state.time===0||state.time>=state.duration;
-      const started=task3?.startThreatSimulation?.(simMode());
-      if(started!==false&&fresh){const result=task3?.getThreatResult?.();if(result)recordSimulation(result);}
+      task3?.startThreatSimulation?.(simMode());
     };
-    simScenario?.addEventListener('change',()=>{task3?.pauseThreatSimulation?.();updateSimulationBar();});
+    simScenario?.addEventListener('change',()=>{task3?.selectThreatScenario?.(simMode());updateSimulationBar();});
     simSpeed.onchange=()=>task3?.setThreatSpeed?.(Number(simSpeed.value));
     simProgress.oninput=()=>task3?.setThreatProgress?.(Number(simProgress.value));
     simProgress.onpointerdown=()=>{simSeeking=true;};
     simProgress.onpointercancel=()=>{simSeeking=false;};
     window.addEventListener('pointerup',()=>{simSeeking=false;});
-    simStart.disabled=false;
     updateSimulationBar();
     window.setInterval(updateSimulationBar,160);
   }
@@ -734,7 +781,6 @@ try {
   let simulationHistory=[];
   try{const stored=JSON.parse(localStorage.getItem(HISTORY_KEY)||'[]');if(Array.isArray(stored))simulationHistory=stored.filter(item=>item&&typeof item==='object').slice(0,20);}catch{}
   let compareSelection=[];
-  const pct=value=>Number.isFinite(value)?`${(value*100).toFixed(1)}%`:'—';
   const secs=value=>Number.isFinite(value)?`${value.toFixed(1)} s`:'—';
   const historyTime=value=>{const date=new Date(value);return Number.isFinite(value)&&!Number.isNaN(date.getTime())?date.toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}):'—';};
   const persistHistory=()=>{try{localStorage.setItem(HISTORY_KEY,JSON.stringify(simulationHistory.slice(0,20)));}catch{}};
@@ -796,20 +842,12 @@ try {
     window.addEventListener('keydown',event=>{if(event.key==='Escape'&&!historyPanel.hidden){event.preventDefault();event.stopImmediatePropagation();hideHistory();}},true);
   }
   function activateDeploymentModule(id){
-    const run=()=>{
-      if(!task3?.showTab)return false;
-      const tab=document.querySelector('#toggle-task3');
-      if(!tab||tab.disabled)return false;
-      tab.click();
-      task3.showTab(id);
-      return true;
-    };
-    if(run())return;
-    const timer=window.setInterval(()=>{if(run())window.clearInterval(timer);},200);
-    window.setTimeout(()=>window.clearInterval(timer),15000);
+    if(!task3)return;
+    workspace.activateView('task3');
+    task3.showTab(id);
   }
-  mountHudMenu({
-    app,launchers,kind:'deployment',launcher:app.querySelector('#toggle-deployment'),
+  const deploymentMenu=mountHudMenu({
+    app,launchers,kind:'deployment',launcher:deploymentButton,
     panel:app.querySelector('#deployment-panel'),contentClass:'is-deployment',
     entries:[
       {id:'input',label:'推演输入'},
@@ -818,12 +856,32 @@ try {
       {id:'emc',label:'电磁兼容'},
     ],
     onSelect:id=>activateDeploymentModule(id),
+    onDetailExit:()=>app.dispatchEvent(new CustomEvent('view-change',{detail:'scene'})),
     onClose:()=>app.dispatchEvent(new CustomEvent('view-change',{detail:'scene'})),
   });
   import('./task3/ui.js').then(({mountTask3UI})=>{
-    task3=mountTask3UI({app,city,model,scene,camera,controls,renderer,sensors,workspace,getSite:activeSiteDescriptor});
-    applyModeUI(mode);
-  }).catch(error=>{console.warn('任务三面板挂载失败',error);el('toggle-task3').disabled=true;workspace.showWindow('deployment');el('toggle-task3').click();});
+    task3=mountTask3UI({
+      app,city,model,scene,camera,controls,renderer,sensors,workspace,getSite:activeSiteDescriptor,
+      getActiveModel:()=>mode==='recon'?model:siteParts[mode],
+      getBuildingContext:getTask3BuildingContext,
+      onThreatPlaybackStart:recordSimulation,
+      onMapPickMode:active=>{
+        mapPicking=active;
+        if(active){cameraAnimation?.cancel();deploymentMenu.minimize();}
+        else deploymentMenu.restore();
+      },
+    });
+    task3.setScene(activeSiteDescriptor());
+    task3.setMapSwitching(el('model-select').disabled);
+    deploymentButton.disabled=false;
+    updateSimulationBar();
+  }).catch(error=>{
+    console.warn('任务三面板挂载失败',error);
+    task3=null;
+    el('toggle-task3').disabled=true;
+    deploymentButton.disabled=true;
+    status('任务三加载失败，请刷新后重试。');
+  });
   document.documentElement.dataset.ready='true';
   // Expose diagnostic counts only, for reproducible headless browser verification.
   updateDiagnostics();

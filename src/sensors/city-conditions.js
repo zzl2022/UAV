@@ -1,10 +1,11 @@
-import {ENV_FIELDS,DEFAULT_ENV,DEFAULT_TARGET} from './presets.js';
+import {ENV_FIELDS,DEFAULT_ENV,DEFAULT_TARGET,WEATHER_ENV_KEYS} from './presets.js';
 import {validateEnvironment} from './engine.js';
 import {DRONE_TARGET_PRESETS,TARGET_EDITOR_FIELDS,targetDraft,targetFromDraft,importTargetDraft,readDroneCatalog,selectTargetPreset} from './target-profiles.js';
 import {createDroneLibrary} from './drone-catalog-ui.js';
 
+const weatherGroup='气象环境';
 const environmentGroups=[
- ['气象环境',['rainMmH','visibilityKm','illuminanceLux','temperatureC','windSpeed']],
+ [weatherGroup,WEATHER_ENV_KEYS],
  ['噪声环境',['trafficDb','constructionDb','crowdDb','windNoiseDb','rainNoiseDb']],
  ['电磁环境',['emNoiseDb','cochannelDb','crosstalkDb']],
 ];
@@ -16,7 +17,7 @@ export function mountCityConditions({panel,getState,onEnvironment,onTarget}){
  const pages=new Map([['scene',scene]]);let active='scene';
  const droneModels=new Map(DRONE_TARGET_PRESETS.map(model=>[model.id,model]));
  const editors={
-  environment:{name:'环境情况',groups:environmentGroups,fields:ENV_FIELDS,draft:structuredClone(getState().environment),dirty:false,group:'气象环境'},
+  environment:{name:'环境情况',groups:environmentGroups,fields:ENV_FIELDS,draft:structuredClone(getState().environment),dirty:false,group:weatherGroup,overcast:false},
   target:{name:'侦测目标',fields:TARGET_EDITOR_FIELDS,draft:draftTarget(getState().target),dirty:false},
  };
  function commitTarget(editor,draft=editor.draft){
@@ -116,7 +117,7 @@ export function mountCityConditions({panel,getState,onEnvironment,onTarget}){
       editor.group=editor.groups.find(([,keys])=>keys.includes(key))?.[0]??editor.group;renderEditor(id);throw Error(`请检查${spec.label}`);
      }
     }
-    if(id==='environment'){const value={...getState().environment};for(const [,keys] of environmentGroups)for(const key of keys)value[key]=editor.draft[key];validateEnvironment(value);onEnvironment(value);}
+    if(id==='environment'){const value={...getState().environment};for(const [,keys] of environmentGroups)for(const key of keys)value[key]=editor.draft[key];validateEnvironment(value);onEnvironment(value,editor.overcast);}
     else{
      onTarget(targetFromDraft(getState().target,editor.draft));
     }
@@ -125,7 +126,10 @@ export function mountCityConditions({panel,getState,onEnvironment,onTarget}){
   };
   apply.onclick=applyValues;form.onsubmit=event=>{event.preventDefault();applyValues();};
   reset.onclick=()=>{
-   if(id==='environment')for(const [,keys] of environmentGroups)for(const key of keys)editor.draft[key]=DEFAULT_ENV[key];
+   if(id==='environment'){
+    for(const [,keys] of environmentGroups)for(const key of keys)editor.draft[key]=DEFAULT_ENV[key];
+    editor.overcast=false;
+   }
    else editor.draft=draftTarget({...DEFAULT_TARGET,position:getState().target.position});
    editor.dirty=true;editor.apply.disabled=false;editor.message.textContent='未应用';renderEditor(id);
   };
@@ -169,7 +173,15 @@ export function mountCityConditions({panel,getState,onEnvironment,onTarget}){
     }
    });
   }
-
+  if(id==='environment'&&editor.group===weatherGroup){
+   const label=document.createElement('label');label.className='profile-field profile-switch';
+   label.innerHTML='<span class="profile-field-label">阴天</span><div class="profile-field-control"><input id="city-environment-overcast" type="checkbox"></div>';
+   const input=label.querySelector('input');input.checked=editor.overcast;
+   input.onchange=()=>{
+    editor.overcast=input.checked;editor.dirty=true;editor.apply.disabled=false;editor.message.textContent='未应用';
+   };
+   grid.append(label);
+  }
  }
  tabs.addEventListener('keydown',event=>{
   if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
