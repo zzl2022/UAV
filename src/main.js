@@ -13,6 +13,7 @@ import './ac8-theme.css';
 import {mountIntro} from './intro.js';
 import {createAc8Hud} from './ac8-hud.js';
 import {mountSceneMenu} from './scene-menu.js';
+import {createSceneWeather} from './scene-weather.js';
 import {mountCustomSites} from './custom-sites.js';
 import {mountCustomSiteCore} from './custom-site-core.js';
 import {mountHudMenu} from './hud-menu.js';
@@ -181,6 +182,7 @@ try {
   coreLabel=document.createElement('button');coreLabel.id='core-label';coreLabel.className='map-landmark';coreLabel.hidden=true;viewport.append(coreLabel);coreLabel.onclick=()=>focusCore();
   camera=new THREE.PerspectiveCamera(42,1,1,100000);
   controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.maxPolarAngle=Math.PI*0.49;controls.maxDistance=90000;controls.minDistance=20;
+  const weather=createSceneWeather({scene,camera,controls,mapCanvas:renderer.domElement});
   const ambient=new THREE.HemisphereLight(0xd9efff,0x63757b,2.3);scene.add(ambient);
   const sun=new THREE.DirectionalLight(0xffeed5,3);sun.position.set(-4000,8000,3000);scene.add(sun);
   const renderPlaybackSurfaces=buildings=>{
@@ -204,6 +206,20 @@ try {
     }catch(error){imageryError=error;console.warn('影像加载失败',error);}
   }
   const reconBox=new THREE.Box3().setFromObject(model.group);
+  function setWeatherRegion(bounds,group,ground,alternateGroundMaterials){
+    const materials=new Set(alternateGroundMaterials.filter(Boolean));
+    group.traverse(object=>{
+      if(object.isMesh)for(const material of [].concat(object.material))materials.add(material);
+    });
+    if(ground===model.ground){
+      weather.setRegion(bounds,(x,z)=>terrainSampler(ground.geometry)(x,z),materials);
+      return;
+    }
+    const groundBounds=ground?new THREE.Box3().setFromObject(ground):bounds;
+    const {min,max}=groundBounds;
+    weather.setRegion(bounds,(x,z)=>x>=min.x&&x<=max.x&&z>=min.z&&z<=max.z?min.y:null,materials);
+  }
+  setWeatherRegion(reconBox,model.group,model.ground,[reconPlainMaterial,imageryMaterial]);
   const reconSize=reconBox.getSize(new THREE.Vector3());
   const span=Math.max(reconSize.x,reconSize.z);
   const activeGroup=()=>mode==='recon'?model.group:siteGroups[mode];
@@ -589,6 +605,9 @@ try {
       ]);
       // 4) switch visibility, then reveal the new map north -> south
       mode=next;
+      const nextGround=next==='recon'?model.ground:siteParts[next]?.ground;
+      const nextGroundMaterials=next==='recon'?[reconPlainMaterial,imageryMaterial]:[nextGround?.userData?.textureMaterial,nextGround?.userData?.plainMaterial];
+      setWeatherRegion(next==='recon'?reconBox:new THREE.Box3().setFromObject(nextGroup),nextGroup,nextGround,nextGroundMaterials);
       model.group.visible=next==='recon';
       for(const [id,group] of Object.entries(siteGroups))group.visible=id===next;
       grid.visible=next==='recon';
@@ -605,7 +624,7 @@ try {
   el('model-select').onchange=()=>setMode(el('model-select').value);
   el('core-focus').onclick=focusCore;
   for(const id of ['buildings','terrain','imagery'])el(id).onchange=applyModeLayers;
-  const resize=()=>{camera.aspect=viewport.clientWidth/viewport.clientHeight;camera.updateProjectionMatrix();renderer.setSize(viewport.clientWidth,viewport.clientHeight);window.__ac8Hud?.resize?.();};
+  const resize=()=>{camera.aspect=viewport.clientWidth/viewport.clientHeight;camera.updateProjectionMatrix();renderer.setSize(viewport.clientWidth,viewport.clientHeight);weather.resize(viewport.clientWidth,viewport.clientHeight);window.__ac8Hud?.resize?.();};
   new ResizeObserver(resize).observe(viewport);resize();
   let sensors;
   const landmarks=mountLandmarks({city,scene,camera,controls,viewport,tweenCamera});
@@ -617,6 +636,8 @@ try {
     consecutiveSlowFrames=dt>slowFrameSeconds?Math.min(consecutiveSlowFrames+1,slowFramesRequired):0;
     controls.update();landmarks.update();updateCoreLabel();task3?.update?.(stamp);
     window.__ac8Hud?.update?.(dt);
+    if(ac8Hud)weather.setFrame(ac8Hud.getCurrentTarget());
+    weather.update(dt);
     if(!task3?.renderDeviceDemo()&&!sensors?.render()){
       if(!task3?.isPlayingRecordedFlight())usePlaybackMapCache=false;
       else if(consecutiveSlowFrames===slowFramesRequired)usePlaybackMapCache=true;
@@ -629,7 +650,9 @@ try {
     window.__ac8Hud?.render?.();
   });
   disableControls(false);el('imagery').checked=!!imageryMaterial;applyModeUI(mode);updateStatus();
-  sensors=mountSensorUI({app,scene,camera,controls,renderer,model,city,workspace,tweenCamera,toast,onPickView:()=>{cancelAnimationFrame(equipmentShiftFrame);equipmentShift=0;applyEquipmentShift(0);return frameObject(activeGroup(),true,1,{animate:false});}});
+  sensors=mountSensorUI({app,scene,camera,controls,renderer,model,city,workspace,tweenCamera,toast,
+    onWeatherChange:(environment,overcast)=>{weather.apply(environment,overcast);task3?.setAppliedWeather(environment);},
+    onPickView:()=>{cancelAnimationFrame(equipmentShiftFrame);equipmentShift=0;applyEquipmentShift(0);return frameObject(activeGroup(),true,1,{animate:false});}});
   function coreCoordinateText(){
     const transform=city?.metadata?.ecefTransform;
     let position=null;

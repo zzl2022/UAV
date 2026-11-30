@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {PRESETS,TYPES} from '../sensors/presets.js';
+import {PRESETS,TYPES,WEATHER_ENV_KEYS} from '../sensors/presets.js';
 import {BLIND_COLORS,BLIND_CATEGORIES,TASK3_VERSION,METRIC_WEIGHTS,THREAT_SCENARIOS,DEFAULT_THREAT_CONFIGS,EQUIPMENT_FACTS} from './constants.js';
 import {STAGE_NAMES,resolveTask3EquipmentSelection} from './pipeline.js';
 import {parseTask3Spacing,resolveTask3Settings} from './scope.js';
@@ -225,6 +225,17 @@ export function mountTask3UI({app,city,model,scene,camera,controls,renderer,sens
  const deviceById=new Map(),deviceMeshById=new Map(),activeHalos=new Map(),changedHalos=new Set();
  const trackedCameraPosition=new THREE.Vector3(),trackingOffset=new THREE.Vector3(900,1100,900);
  let hudTargetCount=0,hudDetectedCount=0,hudDirty=false,lastHudUpdate=-Infinity,playbackInvalidated=false;
+ let appliedWeather=sensors.getScenarioSnapshot().environment;
+ const sameWeather=(a,b)=>WEATHER_ENV_KEYS.every(key=>a?.[key]===b?.[key]);
+ const weatherMismatch=()=>!!report&&!sameWeather(appliedWeather,report.environment);
+ function setAppliedWeather(environment){
+  if(sameWeather(appliedWeather,environment))return;
+  appliedWeather={...environment};
+  if(weatherMismatch()){
+   playbackInvalidated=true;
+   if(threatPlaying||pendingThreatKey)stopThreatPlayback();
+  }
+ }
  let lastDiagnosticUpdate=-Infinity,projectionDirty=true,playbackDiagnosticsDirty=false,markersById=new Map();
  const targetDiagnostics=new Map();
  const projectionScratch=new THREE.Vector3(),projectedCamera=new THREE.Matrix4(),projectedLens=new THREE.Matrix4();
@@ -615,7 +626,7 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
  function playbackAvailability(record=threatForPlan()){
   return resolvePlaybackAvailability({
    custom:!!getSite?.()?.custom,mapSwitching,selectingBuildings:buildingSelector.active,
-   invalidConstraints:constraintsInvalid,deviceDemo:deviceDemo.active,busy,staleResult:playbackInvalidated,hasPlan:!!plan,record,
+   invalidConstraints:constraintsInvalid,deviceDemo:deviceDemo.active,busy,staleResult:playbackInvalidated||weatherMismatch(),hasPlan:!!plan,record,
   });
  }
  function getThreatPlayback(){
@@ -843,7 +854,7 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
     const v=data.value;$('task3-progress-side').value=v.total?v.completed/v.total:0;setStatus(`${request.updateReason} · ${STAGE_NAMES[v.stage]??v.stage} ${v.completed}/${v.total}`);
    }else if(data.type==='report'){
     const request=activePipelineRequest;if(!request||data.requestId!==request.id||!scheduler.succeed(request.id))return;
-    activePipelineRequest=null;busy=false;mobilePending=false;mobileReportRequestId=null;mobileRequestId++;mobileSnapshots=new Map();if(request.updateReason!=='修复当前方案提示')previousInputs=comparisonInputs(report);report=data.report;run=data.run;constraintsInvalid=false;playbackInvalidated=false;selectedDevices.clear();
+    activePipelineRequest=null;busy=false;mobilePending=false;mobileReportRequestId=null;mobileRequestId++;mobileSnapshots=new Map();if(request.updateReason!=='修复当前方案提示')previousInputs=comparisonInputs(report);report=data.report;run=data.run;constraintsInvalid=false;playbackInvalidated=false;appliedWeather={...sensors.getScenarioSnapshot().environment};selectedDevices.clear();
     report.requestId=request.id;report.updateReason=request.updateReason;report.equipmentSnapshot=request.snapshot.equipmentSnapshot;run.requestId=request.id;run.updateReason=request.updateReason;run.equipmentSnapshot=request.snapshot.equipmentSnapshot;
     const previousPlanId=plan?.id;originalRun=run;plan=report.plans.find(p=>p.id===previousPlanId)??report.plans.find(p=>p.id===report.recommendedId)??report.plans[0];
     if(!scheduler.getState().staleResult)threatConfigs=structuredClone(report.settings.threatConfigs);
@@ -1044,7 +1055,7 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
   stopBuildingSelection();buildingError='';buildingSelector.refresh();constraintsInvalid=false;selectedDevices.clear();
   activePipelineRequest=null;lastRequestSnapshot=null;worker?.terminate();worker=null;
   mobileReportRequestId=null;mobileRequestId++;
-  previousInputs=null;ruleView=null;report=null;run=null;originalRun=null;plan=null;deviceDisplay=createDeviceDisplayMap();mobileSnapshots=new Map();mobilePending=false;busy=false;pendingThreatKey=null;threatFrameIndex=0;threatFrameTime=0;scheduler.cancel();
+  previousInputs=null;ruleView=null;appliedWeather=sensors.getScenarioSnapshot().environment;report=null;run=null;originalRun=null;plan=null;deviceDisplay=createDeviceDisplayMap();mobileSnapshots=new Map();mobilePending=false;busy=false;pendingThreatKey=null;threatFrameIndex=0;threatFrameTime=0;scheduler.cancel();
   setThreatTracking(false);stopThreatPlayback();destroyLayer();rebuildThreatGround();
   $('task3-mobile-repair').checked=false;setMobileStatus('完成推演后可启用移动补盲。');
   for(const id of ['task3-plans-table','task3-plan','task3-plan-detail','task3-device-list','task3-emc','task3-condition','task3-blind-compare','task3-blind-list'])$(id).replaceChildren();
@@ -1060,7 +1071,7 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
   if(value){deviceDemo.stop();resetCustomEditing();stopBuildingSelection();setThreatTracking(false);stopThreatPlayback();pendingThreatKey=null;}
   controlsEnabled();updateLayerVisibility();updateDiagnostics();
  }
- return {panel,layer,setStatus,setScene,setMapSwitching,getPlanChatContext,showTab(id){if(!TABS[id])return;activeTab=id;activeSub=TABS[id].subs[0]?.[0]??null;applyTab();},setMapActive(value){mapActive=!!value;if(!mapActive){deviceDemo.stop();resetCustomEditing();stopBuildingSelection();}updateLayerVisibility();updateDiagnostics();},selectThreatScenario,startThreatSimulation,pauseThreatSimulation,getThreatPlayback,getThreatResult,setThreatSpeed,setThreatProgress,renderDeviceDemo:deviceDemo.render,isPlayingRecordedFlight:()=>threatPlaying,update(stamp){
+ return {panel,layer,setStatus,setScene,setMapSwitching,setAppliedWeather,getPlanChatContext,showTab(id){if(!TABS[id])return;activeTab=id;activeSub=TABS[id].subs[0]?.[0]??null;applyTab();},setMapActive(value){mapActive=!!value;if(!mapActive){deviceDemo.stop();resetCustomEditing();stopBuildingSelection();}updateLayerVisibility();updateDiagnostics();},selectThreatScenario,startThreatSimulation,pauseThreatSimulation,getThreatPlayback,getThreatResult,setThreatSpeed,setThreatProgress,renderDeviceDemo:deviceDemo.render,isPlayingRecordedFlight:()=>threatPlaying,update(stamp){
   if(threatPlaying)threatPlayLoop(stamp);
   if(layer.visible){
    if(activeHalos.size){
