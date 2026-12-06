@@ -382,7 +382,7 @@ def test_brief_modular_real_pdf_is_fixed_3n_pages(count,tmp_path):
     ids=["balanced","coverage","economy"][:count]
     req=fixture(plan_ids=ids)
     outcome=plan_export_document(req,outdir=tmp_path/str(count))
-    assert outcome["data"] and outcome["pages"]==3*count
+    assert outcome["data"] and outcome["pages"]==3*count, outcome["problems"]
     assert outcome["payload"]["selectedPlanIds"]==ids
     assert [module["activePlan"]["id"] for module in outcome["payload"]["briefModules"]]==ids
     expected_title="合成街区区域反无装备优化部署方案（精简版）（"+"、".join(
@@ -435,6 +435,13 @@ def test_explicit_outdir_keeps_delivery_without_scratch(monkeypatch,tmp_path):
     assert docx.exists() and docx.parent==tmp_path
     assert list(tmp_path.iterdir())==[docx]
     assert created and all(not path.exists() for path in created)
+
+
+@pytest.mark.parametrize("absolute_path",["/tmp/合成街区/report.docx",r"C:\合成街区\report.docx"])
+def test_converter_preserves_native_absolute_path(monkeypatch,absolute_path):
+    from backend.plan_export import convert as convert_module
+    monkeypatch.setattr(convert_module.os.path,"abspath",lambda path:absolute_path)
+    assert convert_module._abs("report.docx")==absolute_path
 
 
 def test_temp_root_environment_override_is_used_and_cleaned(monkeypatch,tmp_path):

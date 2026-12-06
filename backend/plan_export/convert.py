@@ -59,7 +59,7 @@ def controlled_tempdir(prefix, *, defer_cleanup=False):
 
 
 def _abs(path):
-    return os.path.abspath(str(path)).replace("/", "\\")
+    return os.path.abspath(str(path))
 
 
 def _writable_dir(path):
