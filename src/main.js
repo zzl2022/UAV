@@ -331,7 +331,10 @@ try {
     }
     const ground=addGround(group,meta,texture,meta.localBounds,terrainData);
     siteMeta[id]=meta;
-    siteParts[id]={group,buildings,ground,ranges,buildingsData:siteCity,imageryError};
+    siteParts[id]={group,buildings,ground,ranges,buildingsData:siteCity,imageryError,
+      reportScene:{buildingCount:meta.buildingCount,minHeight:meta.minHeight,maxHeight:meta.maxHeight,
+        terrainModel:terrainData?'地形网格':'平面地表',terrainCRS:meta.terrain?.crs,
+        terrainResolution:meta.terrain?.resolution}};
     scene.add(group);siteGroups[id]=group;
   }
   async function ensureSite(id){
@@ -557,7 +560,7 @@ try {
     if(mode==='recon')return null;
     const site=SITES[mode],meta=siteMeta[mode];
     const coreName=meta?.coreName??siteCoreBuildings(meta)[0]?.name??(site.custom?null:site.short);
-    return {base:site.base,label:site.label,custom:!!site.custom,coreName};
+    return {id:mode,base:site.base,label:site.label,custom:!!site.custom,coreName};
   }
   async function getTask3BuildingContext(signal){
     const sceneId=mode;
@@ -859,7 +862,7 @@ try {
     if(simStart.disabled!==disabled)simStart.disabled=disabled;
     if(simStart.title!==message)simStart.title=message;
     if(simScenario.disabled!==scenarioDisabled)simScenario.disabled=scenarioDisabled;
-    const visibleMessage=['scene-unavailable','device-demo','no-recording','stale'].includes(state.status)?state.message:'';
+    const visibleMessage=['scene-unavailable','device-demo','no-recording','stale','route-editing','route-conflict'].includes(state.status)?state.message:'';
     if(simStatus.textContent!==visibleMessage)simStatus.textContent=visibleMessage;
     const showStatus=!!visibleMessage;
     if(simStatus.hidden===showStatus)simStatus.hidden=!showStatus;
@@ -971,7 +974,7 @@ try {
       {id:'input',label:'推演输入'},
       {id:'plans',label:'方案对比'},
       {id:'blindspots',label:'盲区分析'},
-      {id:'rules',label:'通用布设规则'},
+      {id:'rules',label:'通用规则'},
       {id:'emc',label:'电磁兼容'},
     ],
     onSelect:id=>activateDeploymentModule(id),

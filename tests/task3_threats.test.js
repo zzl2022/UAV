@@ -7,12 +7,29 @@ import {THREAT_SCENARIOS} from '../src/task3/constants.js';
 import {createDevice,DEFAULT_ENV,DEFAULT_TARGET} from '../src/sensors/presets.js';
 import {createModel} from '../src/model.js';
 import {createSceneQuery} from '../src/sensors/scene.js';
+import {createSyntheticTask3Fixture} from './fixtures/task3-baseline.js';
 
 const bounds={west:-1000,east:1000,south:-1000,north:1000,core:[0,0,0]};
 const flatQuery={
  groundAt:()=>0,surfaceAt:()=>0,
  trace:(a,b)=>({blocked:false,buildingCount:0,clearance:0,obstacleDistance:null,sensorGround:0,targetGround:0,known:true}),
 };
+const testTerrain={positions:[-700,0,-700,700,0,-700,700,0,700,-700,0,700],indices:[0,2,1,0,3,2]};
+function queryWithRing(ring,height){
+ const building={id:'custom-obstacle',height,foundationDepth:0,rings:[ring]};
+ return createSceneQuery(createModel({buildings:[building],metadata:{}},testTerrain));
+}
+function assertCustomRouteClear(query,route){
+ assert.equal(route.blockedSegments,0);assert.equal(route.geometryVerified,true);assert.ok(Math.abs(route.duration-route.length/route.speed)<1e-9);
+ let length=0;
+ for(let i=0;i<route.points.length;i++){
+  const point=route.points[i],[x,y,z]=point.position,ground=query.groundAt(x,z),surface=query.surfaceAt(x,z);
+  assert.ok(Number.isFinite(ground)&&Number.isFinite(surface));assert.ok(y-ground>=-.001&&y-ground<=100.001);assert.ok(surface<=ground+.01||y>surface+.01);
+  if(!i)continue;const previous=route.points[i-1],distance=Math.hypot(...point.position.map((value,index)=>value-previous.position[index]));length+=distance;
+  assert.ok(point.time>previous.time);assert.ok(Math.abs((point.time-previous.time)*route.speed-distance)<1e-8);assert.equal(query.trace(previous.position,point.position).blocked,false);
+ }
+ assert.ok(Math.abs(route.length-length)<1e-8);assert.equal(route.points.at(-1).time,route.duration);
+}
 
 test('automatic route starts 1 km outside deployment and crosses core to symmetric endpoint',()=>{
  const r=buildRadialRoute(flatQuery,bounds,{azimuthDeg:0,aglM:45,speedMps:15,id:'t0',startDelayS:5});
@@ -148,8 +165,7 @@ test('custom polyline preserves waypoint order and shares elevation, segmentatio
  }
  const faster=buildCustomRoute(flatQuery,{waypoints:[[0,0],[50,0],[50,40]],aglM:45,speedMps:20});assert.equal(faster.duration,4.5);
  const elevated={...flatQuery,groundAt:()=>100,surfaceAt:()=>120};
- const clearance=buildCustomRoute(elevated,{waypoints:[[0,0],[20,0]],aglM:10,speedMps:15});
- assert.ok(clearance.points.every(p=>p.position[1]===145),'表面上方 25 米净空优先于过低的地面+AGL');
+ assert.throws(()=>buildCustomRoute(elevated,{waypoints:[[0,0],[20,0]],aglM:10,speedMps:15}),/第 1 段起点不可行.*建筑相交/);
  const agl=buildCustomRoute(elevated,{waypoints:[[0,0],[20,0]],aglM:60,speedMps:15});
  assert.ok(agl.points.every(p=>p.position[1]===160),'地面+AGL 高于表面净空时保持指定 AGL');
 });
@@ -159,19 +175,52 @@ test('custom polyline rejects malformed, terrain-less and non-distinct waypoints
  for(const waypoints of [[[0,0],[NaN,0]],[[0,0],[Infinity,0]],[[0,0],[1,2,3,4]],[[0,0],null]])assert.throws(()=>buildCustomRoute(flatQuery,{waypoints,aglM:45,speedMps:15}),/有限数值数组/);
  const missingGround={...flatQuery,groundAt:(x)=>x===50?null:0};
  assert.throws(()=>buildCustomRoute(missingGround,{waypoints:[[0,0],[50,0]],aglM:45,speedMps:15}),/无有效地形高程/);
- assert.throws(()=>buildCustomRoute(flatQuery,{waypoints:[[0,0],[20,0]],aglM:0,speedMps:15}),/离地高度/);
+ assert.throws(()=>buildCustomRoute(flatQuery,{waypoints:[[0,0],[20,0]],aglM:101,speedMps:15}),/离地高度/);
  assert.throws(()=>buildCustomRoute(flatQuery,{waypoints:[[0,0],[20,0]],aglM:45,speedMps:0}),/速度/);
  const deduplicated=buildCustomRoute(flatQuery,{waypoints:[[0,0],[0,0],[20,0]],aglM:45,speedMps:15});
  assert.deepEqual(deduplicated.waypoints,[[0,0],[20,0]]);assert.equal(deduplicated.points.length,2);
+ assert.throws(()=>buildCustomRoute(flatQuery,{waypoints:[[0,0],[20,0],[40,0]],aglM:[20,30],speedMps:15}),/数量.*一致/);
+ assert.throws(()=>buildCustomRoute(flatQuery,{waypoints:[[0,0],[20,0]],aglM:[20,101],speedMps:15}),/路点 2.*离地高度/);
+ assert.throws(()=>buildCustomRoute(flatQuery,{waypoints:[[0,0],[0,0],[20,0]],aglM:[20,30,40],speedMps:15}),/重复.*高度不同/);
+});
+
+test('逐节点 AGL 支持 0 和 100 米边界，兼容单值及单元素数组并保持速度计时',()=>{
+ const route=buildCustomRoute(flatQuery,{waypoints:[[0,0],[20,0],[40,0]],aglM:[0,50,100],speedMps:20});
+ assert.deepEqual(route.waypointAglM,[0,50,100]);assert.deepEqual(route.nodes.filter(node=>node.source==='user').map(node=>node.position),[[0,0,0],[20,50,0],[40,100,0]]);
+ assert.ok(Math.abs(route.length-2*Math.hypot(20,50))<1e-9);assertCustomRouteClear(flatQuery,route);
+ const broadcast=buildCustomRoute(flatQuery,{waypoints:[[0,0],[20,0]],aglM:[25],speedMps:15});assert.deepEqual(broadcast.waypointAglM,[25,25]);
+ const legacy=buildCustomRoute(flatQuery,{waypoints:[[0,0],[20,0]],aglM:25,speedMps:15});assert.deepEqual(legacy.waypointAglM,[25,25]);assert.equal(legacy.aglM,25);
+});
+
+test('矩形和连续多障碍优先水平绕行，用户节点顺序不变且结果确定',()=>{
+ const fixture=createSyntheticTask3Fixture(),route=buildCustomRoute(fixture.query,fixture.customRouteInput);
+ assert.ok(route.repairs>0);assert.ok(route.length>280);assert.ok(route.nodes.some(node=>node.source==='auto-horizontal'));assert.ok(route.nodes.filter(node=>node.automatic).every(node=>node.aglM===30&&node.clearanceM>0));
+ assert.deepEqual(route.nodes.filter(node=>node.source==='user').map(node=>node.position),[[-100,30,0],[180,30,0]]);assertCustomRouteClear(fixture.query,route);
+ assert.deepEqual(buildCustomRoute(fixture.query,fixture.customRouteInput),route,'相同输入必须得到同一条确定性路线');
+});
+
+test('凹形建筑从内部凹腔到外部仍可找到不穿墙的水平出口',()=>{
+ const ring=[[-40,0,-60],[40,0,-60],[40,0,60],[20,0,60],[20,0,-20],[-20,0,-20],[-20,0,60],[-40,0,60],[-40,0,-60]],query=queryWithRing(ring,70);
+ assert.equal(query.trace([0,30,0],[80,30,0]).blocked,true);
+ const route=buildCustomRoute(query,{waypoints:[[0,0],[80,0]],aglM:30,speedMps:15});
+ assert.ok(route.nodes.some(node=>node.source==='auto-horizontal'));assertCustomRouteClear(query,route);
+});
+
+test('长墙允许垂直越障，100 米是可达上界，超高且绕不开时指出具体不可行段',()=>{
+ const ring=[[-10,0,-400],[10,0,-400],[10,0,400],[-10,0,400],[-10,0,-400]],input={waypoints:[[-30,0],[30,0]],aglM:30,speedMps:10};
+ const over=buildCustomRoute(queryWithRing(ring,40),input);assert.ok(over.nodes.some(node=>node.source==='auto-vertical'&&node.aglM>30));assertCustomRouteClear(queryWithRing(ring,40),over);
+ const boundaryQuery=queryWithRing(ring,99),boundary=buildCustomRoute(boundaryQuery,input);assert.equal(Math.max(...boundary.points.map(point=>point.position[1])),100);assertCustomRouteClear(boundaryQuery,boundary);
+ assert.throws(()=>buildCustomRoute(queryWithRing(ring,120),input),/第 1 段不可行.*0–100/);
 });
 
 test('custom single worker result merges as one single record with real detections and capacity limits',async()=>{
  const device=createDevice('radio-tdoa','d1',[0,50,0]);device.parameters.capacity=1;
- const input={plan:{id:'plan-a',devices:[device]},waypoints:[[-50,0],[50,0],[50,50]],aglM:45,speedMps:15,target:{...DEFAULT_TARGET},environment:{...DEFAULT_ENV},core:[0,0,0],coreRadius:700,interval:2};
+ const input={plan:{id:'plan-a',devices:[device]},waypoints:[[-50,0],[50,0],[50,50]],aglM:[45,50,55],speedMps:15,target:{...DEFAULT_TARGET},environment:{...DEFAULT_ENV},core:[0,0,0],coreRadius:700,interval:2};
  const output=await computeCustomSingleThreat({query:flatQuery,input});
  assert.equal(output.planId,'plan-a');assert.equal(output.scenarioKey,'single');assert.equal(output.single.custom,true);assert.equal(output.single.config.custom,true);
  assert.equal(output.single.routes.length,1);assert.equal(output.single.routes[0].kind,'custom');assert.equal(output.single.summary.targetCount,1);
- assert.deepEqual(output.single.config.waypoints,[[-50,0],[50,0],[50,50]]);assert.ok(output.single.frames.length>0);assert.ok(output.single.text.includes('1 架'));
+ assert.deepEqual(output.single.config.waypoints,[[-50,0],[50,0],[50,50]]);assert.deepEqual(output.single.config.waypointAglM,[45,50,55]);assert.ok(output.single.frames.length>0);assert.ok(output.single.text.includes('1 架'));
+ const route=output.single.routes[0];assert.equal(output.single.frames.at(-1).time,route.duration);assert.ok(route.points.every(point=>output.single.frames.some(frame=>frame.time===point.time)),'主页面记录必须包含全部已验证自定义采样点');
  for(const frame of output.single.frames){
   assert.equal(frame.targets.length,1);assert.equal(frame.targets[0].id,'single-custom');assert.ok(frame.targets[0].detectedBy.length<=device.parameters.capacity,'每帧检出数不得超过设备并发容量');assert.equal(frame.targets[0].detectedBy.length,1);assert.equal(frame.targets[0].detectedBy[0].id,'d1');assert.equal(frame.overflow.length,0);
  }

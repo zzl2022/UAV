@@ -30,6 +30,23 @@ else
   exit 1
 fi
 
+echo "==> 安装 PDF 导出依赖（LibreOffice + 中文字体）"
+if command -v dnf >/dev/null 2>&1; then
+  for pkg in libreoffice-writer libreoffice; do
+    if dnf install -y "$pkg"; then break; fi
+  done
+  for pkg in google-noto-sans-cjk-ttc-fonts google-noto-sans-cjk-fonts wqy-zenhei-fonts; do
+    if dnf install -y "$pkg"; then break; fi
+  done
+elif command -v apt-get >/dev/null 2>&1; then
+  apt-get install -y libreoffice-writer fonts-noto-cjk fonts-wqy-zenhei || true
+fi
+if command -v soffice >/dev/null 2>&1; then
+  echo "LibreOffice 已就绪：$(command -v soffice)"
+else
+  echo "警告：未找到 soffice，正式 PDF 导出将不可用；请手动安装 LibreOffice 与中文字体。" >&2
+fi
+
 PY=""
 for candidate in python3.11 python3.12 python3.10; do
   if command -v "$candidate" >/dev/null 2>&1; then

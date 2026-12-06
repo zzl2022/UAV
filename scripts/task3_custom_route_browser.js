@@ -4,8 +4,14 @@ import {mkdir} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {createServer} from 'vite';
 import {chromium} from 'playwright-core';
+import {TASK3_VERSION} from '../src/task3/constants.js';
+import {openSceneMenu,closeSceneMenu} from './city_menu_helper.js';
 
 const root=fileURLToPath(new URL('..',import.meta.url));
+const sceneId=process.env.TASK3_MAP_ID??'recon';
+assert.ok(['recon','wuxi'].includes(sceneId),'自定义轨迹验收地图须为 recon 或 wuxi');
+const sceneKey=sceneId==='recon'?'recon':`./data/sites/${sceneId}/${sceneId}-gba`;
+const shot=name=>`artifacts/task3/custom-route/${sceneId}/${name}.png`;
 const executablePath=process.env.CHROMIUM_PATH||[
  'C:/Program Files/Google/Chrome/Application/chrome.exe',
  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
@@ -21,7 +27,7 @@ try{
  browser=await chromium.launch({executablePath,headless:true,args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader']});
  const page=await browser.newPage({viewport:{width:1500,height:1000}}),errors=[];
  page.on('pageerror',error=>errors.push(error.message));
- await mkdir('artifacts/task3',{recursive:true});
+ await mkdir(`artifacts/task3/custom-route/${sceneId}`,{recursive:true});
  await page.addInitScript(()=>{
   const NativeWorker=window.Worker;window.__task3Requests=[];
   window.Worker=new Proxy(NativeWorker,{construct(Target,args){
@@ -32,6 +38,13 @@ try{
  });
  await page.goto(`${url}?intro=0&demo=0`,{timeout:120000});
  await page.waitForFunction(()=>document.documentElement.dataset.ready==='true'&&window.task3Diagnostics,null,{timeout:120000});
+ assert.equal(await page.evaluate(()=>window.task3Diagnostics.version),TASK3_VERSION);
+ if(sceneId!=='recon'){
+  await openSceneMenu(page,'scene');await page.selectOption('#model-select',sceneId);
+  await page.waitForFunction(id=>window.cityDiagnostics?.modelMode===id&&!document.querySelector('#model-select').disabled,sceneId,{timeout:180000});
+  await closeSceneMenu(page);
+  await page.waitForFunction(key=>window.task3Diagnostics.sceneKey===key&&!window.task3Diagnostics.ready,sceneKey);
+ }
 
  const expandMainMenu=async()=>{
   if(await page.locator('#ac8-main-menu').evaluate(node=>node.classList.contains('is-main-collapsed'))&&await page.locator('#ac8-main-menu-toggle').count())await page.locator('#ac8-main-menu-toggle').click();
@@ -68,9 +81,9 @@ try{
  assert.equal(baseline.singleSummary.targetCount,1);
  await page.locator('#task3-custom-route').click();
  await page.locator('#task3-custom-editor').waitFor({state:'visible'});
- assert.equal(await page.locator('#task3-custom-editor .task3-custom-hint').textContent(),'右键功能暂时无效，当前左键替代原右键功能');
+ assert.equal(await page.locator('#task3-custom-editor .task3-custom-hint').textContent(),'左键选点，拖动调整视角。');
  assert.equal(await page.evaluate(()=>window.__ac8DeploymentMenu?.isOpen()),false,'编辑时部署浮层不得挡住地图');
- assert.equal((await customState()).scene,'recon');
+ assert.equal((await customState()).scene,sceneKey);
 
  const used=new Set();
  const pickPoint=async expected=>{
@@ -84,7 +97,7 @@ try{
   const hitTarget=await page.evaluate(({x,y})=>{const element=document.elementFromPoint(x,y);return {tag:element?.tagName,id:element?.id,class:element?.className};},{x:box.x+marker.x,y:box.y+marker.y});
   await page.mouse.click(box.x+marker.x,box.y+marker.y);
   try{await page.waitForFunction(count=>window.task3Diagnostics.customEditor.waypointCount===count,expected,{timeout:10000});}
-  catch(error){console.error('地图拾取失败诊断',JSON.stringify({expected,box,marker,hitTarget,state:await customState(),status:await page.locator('#task3-custom-status').textContent()}));await page.screenshot({path:'artifacts/task3/custom-route-pick-failure.png'});throw error;}
+  catch(error){console.error('地图拾取失败诊断',JSON.stringify({expected,box,marker,hitTarget,state:await customState(),status:await page.locator('#task3-custom-status').textContent()}));await page.screenshot({path:shot('pick-failure')});throw error;}
   return {box,marker};
  };
  const first=await pickPoint(1);
@@ -110,13 +123,16 @@ try{
  assert.ok(cameraDrift(await cameraAt(),dragBefore)>1,'编辑模式下拖动仍需旋转视角');
  await pickPoint(2);
  assert.equal((await customState()).lineCount,1);assert.equal((await customState()).markers.length,2);
- await page.screenshot({path:'artifacts/task3/custom-route-desktop.png'});
+ const heightInputs=page.locator('#task3-custom-agls input');assert.equal(await heightInputs.count(),2);await heightInputs.nth(0).fill('30');await heightInputs.nth(1).fill('45');
+ assert.deepEqual((await customState()).waypointAgls,[30,45]);
+ await page.screenshot({path:shot('desktop')});
  await page.locator('#task3-custom-clear').click();await page.waitForFunction(()=>window.task3Diagnostics.customEditor.waypointCount===0);
  assert.equal((await customState()).lineCount,0);used.clear();
  await page.locator('#ac8-sim-scenario').selectOption('multi');await page.waitForFunction(()=>!window.task3Diagnostics.customEditor.active&&document.querySelector('#task3-custom-editor').hidden);
  assert.equal((await customState()).waypointCount,0,'主页面切换威胁类型必须清理编辑状态');
  await openThreat();await page.locator('#task3-threat').selectOption('single');await page.locator('#task3-custom-route').click();await page.locator('#task3-custom-editor').waitFor({state:'visible'});
  await pickPoint(1);await pickPoint(2);
+ await page.locator('#task3-custom-agls input').nth(0).fill('30');await page.locator('#task3-custom-agls input').nth(1).fill('45');
 
  await page.setViewportSize({width:390,height:844});
  await page.waitForFunction(()=>document.querySelector('#viewport').clientWidth===390,null,{timeout:5000});
@@ -124,7 +140,7 @@ try{
  const editorRect=await page.locator('#task3-custom-editor').boundingBox();
  assert.ok(editorRect.x>=0&&editorRect.x+editorRect.width<=390&&editorRect.y>=0&&editorRect.y+editorRect.height<=844,'小视口编辑窄列必须完整位于屏幕内');
  await page.locator('#task3-custom-complete').scrollIntoViewIfNeeded();
- await page.screenshot({path:'artifacts/task3/custom-route-390.png'});
+ await page.screenshot({path:shot('390')});
  await page.locator('#task3-custom-complete').click();
  await page.waitForFunction(()=>window.task3Diagnostics.customEditor.appliedCustom&&!window.task3Diagnostics.customEditor.pending,null,{timeout:300000});
 
@@ -132,14 +148,17 @@ try{
  assert.equal(requests.filter(request=>request.type==='pipeline').length,1,'自定义计算不得再次启动完整优化');
  assert.equal(requests.filter(request=>request.type==='mobile-repair').length,0,'自定义计算不得混入移动补盲');
  const customRequests=requests.filter(request=>request.type==='custom-single-threat');assert.equal(customRequests.length,1);
- const customRequest=customRequests[0],input=customRequest.input;
+ const pipelineRequests=requests.filter(request=>request.type==='pipeline');assert.equal(pipelineRequests.length,1);
+ assert.equal(pipelineRequests[0].site?.id??'recon',sceneId,'完整推演必须使用当前地图');
+ const customRequest=customRequests[0],input=customRequest.input;assert.equal(customRequest.site?.id??'recon',sceneId,'自定义轨迹必须使用当前地图');
  for(const key of ['plan','waypoints','aglM','speedMps','target','environment','core','coreRadius','interval'])assert.ok(key in input,`自定义请求缺少 ${key}`);
- assert.equal(input.plan.id,baseline.planId);assert.equal(input.waypoints.length,2);assert.ok(input.waypoints.every(point=>point.length===3&&point.every(Number.isFinite)));
+ assert.equal(input.plan.id,baseline.planId);assert.equal(input.waypoints.length,2);assert.ok(input.waypoints.every(point=>point.length===3&&point.every(Number.isFinite)));assert.deepEqual(input.aglM,[30,45]);
  const custom=await page.evaluate(planId=>{
   const report=window.__task3Report,single=report.threatsByPlan[planId].single;
-  return {single:{custom:single.custom,config:single.config,routeIds:single.routes.map(route=>route.id),routeKind:single.routes[0].kind,frames:single.frames.length,summary:single.summary},recommendedSingleCustom:report.threats.single.custom,multiSummary:report.threatsByPlan[planId].multi.summary,swarmSummary:report.threatsByPlan[planId].swarm.summary};
+  return {single:{custom:single.custom,config:single.config,routeIds:single.routes.map(route=>route.id),routeKind:single.routes[0].kind,nodes:single.routes[0].nodes,frames:single.frames.length,summary:single.summary},recommendedSingleCustom:report.threats.single.custom,multiSummary:report.threatsByPlan[planId].multi.summary,swarmSummary:report.threatsByPlan[planId].swarm.summary};
  },baseline.planId);
- assert.equal(custom.single.custom,true);assert.equal(custom.single.routeKind,'custom');assert.deepEqual(custom.single.routeIds,['single-custom']);assert.ok(custom.single.frames>0);assert.equal(custom.single.summary.targetCount,1);
+ assert.equal(custom.single.custom,true);assert.equal(custom.single.routeKind,'custom');assert.deepEqual(custom.single.routeIds,['single-custom']);assert.deepEqual(custom.single.config.waypointAglM,[30,45]);assert.ok(custom.single.frames>0);assert.equal(custom.single.summary.targetCount,1);
+ const preview=await customState();assert.equal(preview.markers.length,custom.single.nodes.length);assert.equal(preview.autoPointCount,custom.single.nodes.filter(node=>node.automatic).length);
  assert.deepEqual(custom.single.config.waypoints,input.waypoints.map(point=>[point[0],point[2]]),'UI 三维路点只能以 x/z 参与路线，y 不得覆盖 AGL');
  if(baseline.planId===baseline.recommendedId)assert.equal(custom.recommendedSingleCustom,true,'推荐方案兼容字段必须同步');
  assert.deepEqual(custom.multiSummary,baseline.multiSummary);assert.deepEqual(custom.swarmSummary,baseline.swarmSummary);
@@ -171,7 +190,7 @@ try{
  await page.locator('#ac8-sim-progress').evaluate(input=>{input.value='500';input.dispatchEvent(new Event('input',{bubbles:true}));});
  await page.waitForFunction(()=>Math.abs(window.task3Diagnostics.threatFrameTime-window.task3Diagnostics.threatDuration*.5)<1e-6);
  assert.equal(await page.evaluate(()=>window.task3Diagnostics.threatPlaying),false,'拖动进度不得擅自恢复播放');
- await page.screenshot({path:'artifacts/task3/custom-route-playback.png'});
+ await page.screenshot({path:shot('playback')});
 
  await page.locator('#ac8-sim-scenario').selectOption('multi');
  await page.waitForFunction(()=>window.task3Diagnostics.threatScenario==='multi'&&!window.task3Diagnostics.threatPlaying,null,{timeout:10000});
@@ -185,10 +204,11 @@ try{
  await page.waitForFunction(routeId=>window.task3Diagnostics.threatPlaying&&window.task3Diagnostics.threatRouteCount===1&&window.task3Diagnostics.threatTargets[0]?.id===routeId,baseline.singleRoutes[0],{timeout:30000});
  await page.locator('#ac8-sim-start').click();await page.waitForFunction(()=>!window.task3Diagnostics.threatPlaying);
  await page.locator('#ac8-sim-scenario').selectOption('multi');await page.locator('#ac8-sim-start').click();
- await page.waitForFunction(()=>window.task3Diagnostics.threatPlaying&&window.task3Diagnostics.threatScenario==='multi'&&window.task3Diagnostics.threatRouteCount===4,null,{timeout:30000});
+ await page.waitForFunction(()=>window.task3Diagnostics.threatPlaying&&window.task3Diagnostics.threatScenario==='multi'&&window.task3Diagnostics.threatRouteCount===4&&window.task3Diagnostics.threatTargets.length>1&&window.task3Diagnostics.threatFrameIndex>0,null,{timeout:30000});
+ const multiPlayback=await page.evaluate(()=>({routes:window.task3Diagnostics.threatRouteCount,targets:window.task3Diagnostics.threatTargets.length,frame:window.task3Diagnostics.threatFrameIndex}));
  await page.locator('#ac8-sim-start').click();await page.waitForFunction(()=>!window.task3Diagnostics.threatPlaying);
  assert.deepEqual(errors,[],'浏览器不得出现 pageerror');
- console.log(JSON.stringify({result:'PASS',realPipelineRequests:1,customRequests:customRequests.length,waypoints:input.waypoints,customFrames:custom.single.frames,playback:{frameIndex:played.diag.threatFrameIndex,position:played.diag.threatTargets[0].position,heading:'current route direction',detectionSegments:expectedDetectionSegments,pausedAt:frozen,seekTo:'50%',speed:30},scenarioCleanup:'multi switch removed custom visuals and preserved stored single',restored:{routes:restored.routeIds.length,azimuths:restored.azimuths},multi:'4 routes playable',viewports:['1500×1000','390×844'],pageErrors:errors,screenshots:['artifacts/task3/custom-route-desktop.png','artifacts/task3/custom-route-390.png','artifacts/task3/custom-route-playback.png']},null,2));
+ console.log(JSON.stringify({result:'PASS',scene:sceneId,realPipelineRequests:1,customRequests:customRequests.length,multiPlayback,waypoints:input.waypoints,customFrames:custom.single.frames,playback:{frameIndex:played.diag.threatFrameIndex,position:played.diag.threatTargets[0].position,heading:'current route direction',detectionSegments:expectedDetectionSegments,pausedAt:frozen,seekTo:'50%',speed:30},scenarioCleanup:'multi switch removed custom visuals and preserved stored single',restored:{routes:restored.routeIds.length,azimuths:restored.azimuths},multi:'4 routes playable',viewports:['1500×1000','390×844'],pageErrors:errors,screenshots:[shot('desktop'),shot('390'),shot('playback')]},null,2));
 }finally{
  if(browser)await browser.close();
  await server.close();

@@ -56,7 +56,8 @@ try{
   assert.equal(derivedPlan.devices.reduce((sum,device)=>sum+derivedPlan.coverageContributions[device.id][conditionIndex].independentSamples,0),row.filter(count=>count===1).length);
  }
  const derivedRun=await exportJson('#task3-export-run');assert.equal(derivedRun.mobileRepair.summary.addedDeviceCount,summary.addedDeviceCount);assert.equal(derivedRun.mobileRepair.plan.devices.length,derivedPlan.devices.length);
- const deployActions=derivedRun.mobileRepair.summary.actions.filter(action=>action.action==='deploy-mobile-radar');assert.equal(deployActions.length,summary.addedDeviceCount);assert.deepEqual(new Set(deployActions.flatMap(action=>action.newlyCoveredSampleIds)),new Set(summary.coveredSampleIds));assert.ok(deployActions.every(action=>addedIds.has(action.deviceId)&&action.presetId===summary.radarPresetId));
+ const deployActions=derivedRun.mobileRepair.summary.actions.filter(action=>action.action==='deploy-mobile-radar');assert.equal(deployActions.length,summary.addedDeviceCount);assert.deepEqual(new Set(deployActions.flatMap(action=>action.newlyCoveredSampleIds)),new Set(summary.coveredSampleIds));
+ assert.ok(deployActions.every(action=>addedIds.has(action.deviceId)&&action.presetId===derivedPlan.devices.find(d=>d.id===action.deviceId)?.presetId));
  assert.match(await page.locator('#task3-threat-summary').textContent(),/威胁结果仍采用原推荐方案，未对移动派生方案重新计算/);
  await openModule('电磁兼容');assert.match(await page.locator('#task3-emc').textContent(),/新增 fail 0/);
  const otherIndex=(ci+1)%derivedReport.conditions.length,otherCondition=derivedReport.conditions[otherIndex];await openModule('盲区分布');await page.locator('#task3-condition').selectOption(otherCondition.id);

@@ -83,6 +83,15 @@ ssh -i ~/.ssh/uav_server_ed25519 root@182.92.226.203 \
 4. 后端只监听 127.0.0.1，由 Nginx 转发能力、问答和自定义区域请求。
 5. 静态资源缓存：`/assets/` 一年 immutable；`.glb/.jpg/.png` 7 天；`.json` 每次回源校验。
 
+## PDF 导出依赖
+
+正式方案 PDF 由 `backend/plan_export/` 生成 DOCX，再调用 Word（Windows）或 LibreOffice（Linux）转 PDF。
+
+- Python 依赖已加入 `requirements.txt`：`python-docx`、`PyMuPDF`。
+- Linux 需要 `soffice` 和中文字体；`deploy/install_linux.sh` 会尝试安装 `libreoffice-writer` 与 Noto CJK/文泉驿字体。
+- Nginx 需要为 `/api/export` 放宽请求体与超时；配置已包含 `client_max_body_size 32m`、`proxy_read_timeout 300s`。
+- 若 `curl http://127.0.0.1:8765/api/export/plan/health` 返回的 `converters` 为空，检查 `soffice --version` 和中文字体是否已安装。
+
 ## 资源与扩容
 
 - 当前 2C4G 足够 1–20 人演示；20–50 人评审建议先观察 `free -m` 与带宽。

@@ -1,6 +1,8 @@
 import {readFile,writeFile,mkdir} from 'node:fs/promises';
 const root=new URL('../../',import.meta.url),out=new URL('artifacts/cross-map-study/',root);
 const data=JSON.parse(await readFile(new URL('dashboard-data.json',out),'utf8'));
+// Use the published case book; older dashboard snapshots lack per-case device references.
+data.rules=JSON.parse(await readFile(new URL('public/data/cross-map-deployment-rules.json',root),'utf8'));
 const dictionary=JSON.parse(await readFile(new URL('parameter-dictionary.json',out),'utf8'));
 for(const rule of data.rules.acceptedRules){
  rule.evidenceClass=rule.id==='R09'?'exploratory-cross-map-comparison':'model-consistency-and-map-check';

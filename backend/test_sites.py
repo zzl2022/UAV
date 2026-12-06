@@ -26,7 +26,7 @@ def running_server(storage):
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
 
-        def call(method, path='/api/sites', body=None, headers=None):
+        def call(method, path='/api/sites', body=None, headers=None, return_headers=False):
             headers = dict(headers or {})
             if isinstance(body, dict):
                 body = json.dumps(body).encode()
@@ -38,7 +38,8 @@ def running_server(storage):
                 payload = response.read()
                 if response.getheader('Content-Type', '').startswith('application/json'):
                     payload = json.loads(payload)
-                return response.status, payload
+                result = response.status, payload
+                return result + (dict(response.getheaders()),) if return_headers else result
             finally:
                 with_connection.close()
 
@@ -311,6 +312,17 @@ def test_upload_rejects_invalid_requests(api, monkeypatch):
     assert call('PUT', session + '/another.shp', b'a')[0] == 413
     assert call('DELETE', session)[0] == 200
     assert call('POST', session + '/build', {'name': '已取消'})[0] == 404
+
+
+def test_rejected_upload_body_does_not_reset_following_requests(api, monkeypatch):
+    call, _ = api
+    session = upload(call, {'file.shp': b'a'})
+    monkeypatch.setattr('backend.sites.MAX_TOTAL', 1)
+    for _ in range(6):
+        status, result, headers = call('PUT', session + '/another.shp', b'aa', return_headers=True)
+        assert status == 413 and '总大小不能超过' in result['error']
+        assert headers.get('Connection') == 'close'
+        assert call('GET')[0] == 200
 
 
 def test_cancel_queued_build_and_require_login(api, monkeypatch):

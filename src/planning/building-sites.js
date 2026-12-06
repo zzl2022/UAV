@@ -5,10 +5,10 @@ function inBounds(x,z,bounds){
  return x>=bounds.west&&x<bounds.east&&z>=bounds.south&&z<bounds.north;
 }
 
-function makeSite(building,position,ground,kind,supportY,mount,installation){
+function makeSite(building,position,ground,kind,supportY,mount,installation,details={}){
  const aboveGroundM=position[1]-ground;
  return {buildingId:building?.id??null,name:building?.name??'地面候选点',position,mountKind:kind,supportY,mountHeightM:mount,aboveGroundM,
-  installationProxy:1+(aboveGroundM-2)/100,installation};
+  installationProxy:1+(aboveGroundM-2)/100,installation,...details};
 }
 
 // Use the renderer's Three.js / Earcut triangulation for concavities and holes.
@@ -40,14 +40,41 @@ function* roofSites(building,query,bounds,guard,mount){
  }
 }
 
+function facadeLevels(building,base){
+ const height=building.height,levels=[];
+ if(Array.isArray(building.floorLevelsM)&&building.floorLevelsM.length){
+  for(const [index,heightM] of building.floorLevelsM.entries())levels.push({supportY:base+Number(heightM),supportSource:'floor-levels',floorLevelIndex:index,
+   installation:`源数据楼层相对标高 ${Number(heightM).toFixed(1)} m；实际固定条件待核`});
+ }else{
+  const count=[building.numFloors,building.num_floors,building.floorCount].find(value=>Number.isInteger(value)&&value>=1);
+  if(count){
+   for(let floor=2;floor<=Math.floor(count);floor++){
+    const heightM=(floor-1)*height/count;
+    levels.push({supportY:base+heightM,supportSource:'floor-count',floorNumber:floor,
+     installation:`源数据楼层数 ${count}；第 ${floor} 层支承按等层高折算（相对楼底 ${heightM.toFixed(1)} m）；实际层高与固定条件待核`});
+   }
+  }else for(const fraction of [1/3,2/3]){
+   const heightM=fraction*height,label=fraction===1/3?'1/3':'2/3';
+   levels.push({supportY:base+heightM,supportSource:'height-fraction-proxy',heightFraction:fraction,
+    installation:`无楼层字段，采用楼高 ${label} 高度分位代理支承（相对楼底 ${heightM.toFixed(1)} m）；不代表实际楼层或已核实施工条件`});
+  }
+ }
+ const seen=new Set();
+ return levels.filter(level=>{
+  const heightM=level.supportY-base,key=Number(heightM).toFixed(6);
+  if(!Number.isFinite(heightM)||heightM<=0||heightM>=height||seen.has(key))return false;
+  seen.add(key);return true;
+ });
+}
+
 function* facadeSites(building,query,bounds,guard,mount){
  const rim=building.rings[0],base=rim[0][1],top=base+building.height;
  const edges=rim.map((a,i)=>{
   const b=rim[(i+1)%rim.length],dx=b[0]-a[0],dz=b[2]-a[2];
   return {x:(a[0]+b[0])/2,z:(a[2]+b[2])/2,dx,dz,length:Math.hypot(dx,dz)};
  }).filter(e=>e.length>0).sort((a,b)=>b.length-a.length);
- for(const fraction of [1/3,2/3]){
-  const supportY=base+fraction*building.height,y=supportY+mount;
+ for(const level of facadeLevels(building,base)){
+  const {supportY}=level,y=supportY+mount;
   if(y>=top)continue;
   for(const edge of edges){
    const nx=-edge.dz/edge.length*.25,nz=edge.dx/edge.length*.25;
@@ -58,7 +85,8 @@ function* facadeSites(building,query,bounds,guard,mount){
     if(guard.blocked([x,y,z],building.id))continue;
     const ground=query.groundAt(x,z),surface=query.surfaceAt(x,z);
     if(!Number.isFinite(ground)||!Number.isFinite(surface)||supportY<=Math.max(ground,surface))continue;
-    yield makeSite(building,[x,y,z],ground,'facade',supportY,mount,`外立面模拟支承标高 ${(supportY-base).toFixed(1)} m（相对楼底），架设 ${mount} m；实际楼层与固定条件待核`);
+    const {installation,...details}=level;
+    yield makeSite(building,[x,y,z],ground,'facade',supportY,mount,`${installation}；架设 ${mount} m`,details);
     placed=true;break;
    }
    if(placed)break;
@@ -114,7 +142,9 @@ export function buildingSites(city,query,settings,bounds,guard){
  const roofs=roundRobin(groups.map(group=>inCell(group,roofSites)));
  const facades=roundRobin(groups.map(group=>inCell(group,facadeSites)));
  const ground=groundSites(query,bounds,guard,mount,settings.siteSpacing);
- const order=[roofs,facades,roofs,ground];
+ // One roof and two default facade supports per building give a 1:2 ratio;
+ // ground still participates from the first cycle instead of trailing all roofs.
+ const order=[roofs,facades,facades,ground];
  const sites=[];
  // Keep some of a large site budget available to the existing residual-site search.
  const limit=settings.maxSites-Math.min(64,Math.max(0,settings.maxSites-128));

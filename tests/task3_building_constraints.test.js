@@ -34,6 +34,11 @@ test('真实流水线所有方案与补点遵守建筑约束，约束可追溯�
  const sites=base.report.plans[0].sites.filter(s=>s.buildingId);assert.ok(sites.length);
  settings.buildingExclusions={sceneKey:'recon',buildingIds:[sites[0].buildingId]};
  const {report,run}=await runTask3Pipeline({city,query,settings,withThreatFrames:false}),guard=createDeploymentExclusion(city,settings);
- for(const p of report.plans)guard.assertDevices(p.devices,p.sites);
+ for(const p of report.plans){
+  guard.assertDevices(p.devices,p.sites);assert.deepEqual(p.exclusionEvidence.buildingIds,guard.buildingIds);
+  for(const [index,device] of p.devices.entries()){
+   const evidence=p.exclusionEvidence.devices[device.id];assert.equal(evidence.checked,true);assert.equal(evidence.blocked,false);assert.deepEqual(evidence.position,device.position);assert.equal(evidence.siteId,p.sites[index].id);assert.equal(evidence.buildingId,p.sites[index].buildingId??null);
+  }
+ }
  assert.deepEqual(report.settings.buildingExclusions,run.settings.buildingExclusions);assert.ok(report.settings.buildingExclusions.buildingIds.includes(sites[0].buildingId));
 });

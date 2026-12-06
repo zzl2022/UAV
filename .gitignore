@@ -20,3 +20,10 @@ public/uav.key
 equipment_models/*/outputs/*
 !equipment_models/optical/outputs/optical_demo.json
 !equipment_models/acoustic/outputs/acoustic_demo.json
+
+# 导出模板调试产物
+_tmp/
+
+# Word COM 转换缓存与临时产物
+.cache/
+pytest-of-*/

@@ -1,3 +1,6 @@
 -r requirements.txt
 -e ./equipment_models/optical[test]
 -e ./equipment_models/acoustic[test]
+python-docx==1.2.0
+PyMuPDF>=1.24
+pywin32==312; platform_system == "Windows"

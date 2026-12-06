@@ -4,7 +4,7 @@ import {BLIND_COLORS,BLIND_CATEGORIES,TASK3_VERSION,METRIC_WEIGHTS,THREAT_SCENAR
 import {STAGE_NAMES,resolveTask3EquipmentSelection} from './pipeline.js';
 import {parseTask3Spacing,resolveTask3Settings} from './scope.js';
 import {createTask3RequestSnapshot,createTask3RunScheduler} from './live-optimization.js';
-import {comparisonInputs} from './rule-matches.js';
+import {createRuleComparisonSnapshot} from './rule-matches.js';
 import {renderRuleBook,renderEmcReview} from './review-panels.js';
 import {mountFleetPanel} from './fleet-panel.js';
 import {createPlanChatSummary} from './plan-chat-context.js';
@@ -14,8 +14,12 @@ import {createDeviceHover} from './device-hover.js';
 import {createTask3DeviceDemo} from './device-demo.js';
 import {recordedScenariosForPlan,recordedDuration,resolvePlaybackAvailability} from './playback-availability.js';
 import {applyMobileRepairResult,restoreMobileRepairSnapshot} from './mobile-repair.js';
-import {exportDeploymentPdf,exportDeviceExplanationPdf} from './deployment-pdf.js';
+import {captureDeviceEvidence,capturePlatformPanel,captureReportView} from './report-views.js';
+import {exportDeviceExplanationPdf} from './deployment-pdf.js';
+import {briefPlanDisplayName,buildPlanExportPayload,downloadBlob,orderedBriefPlanIds,planExportFilename,postPlanExport,representativeDeviceIds,selectBriefDevicePair} from './plan-export-payload.js';
 import {mountBuildingSelector} from './building-selector.js';
+import {recordedConflict} from './route-review.js';
+import {createSceneQuery} from '../sensors/scene.js';
 import {normalizeThreatConfig} from './threats.js';
 import {advanceRecordedFrame,createRecordedPlaybackVisuals,seekRecordedFrame} from './recorded-playback.js';
 import {flightTelemetry} from '../planning/telemetry.js';
@@ -62,7 +66,7 @@ export function mountTask3UI({app,city,model,scene,camera,controls,renderer,sens
   <button type="button" data-tab="input" aria-selected="true">推演输入</button>
   <button type="button" data-tab="plans" aria-selected="false">方案对比</button>
   <button type="button" data-tab="blindspots" aria-selected="false">盲区分析</button>
-  <button type="button" data-tab="rules" aria-selected="false">通用布设规则</button>
+  <button type="button" data-tab="rules" aria-selected="false">通用规则</button>
   <button type="button" data-tab="emc" aria-selected="false">电磁兼容</button>
  </nav>
  <div class="task3-body">
@@ -71,8 +75,8 @@ export function mountTask3UI({app,city,model,scene,camera,controls,renderer,sens
  </div>
  <div class="task3-footer">
   <button id="task3-restore-defaults">恢复默认</button>
-  <button id="task3-export-pdf" hidden disabled tabindex="-1">导出已生成方案 PDF ↓</button>
-  <button id="task3-export-brief" hidden disabled tabindex="-1">导出精简版方案 PDF ↓</button>
+  <button id="task3-export-pdf" hidden disabled tabindex="-1">生成当前方案PDF</button>
+  <button id="task3-export-brief" hidden disabled tabindex="-1">生成精简版方案PDF</button>
  </div>`;
  workspace.mountSidebarPanel(panel,'task3');
  const $=id=>app.querySelector('#'+id);
@@ -81,7 +85,7 @@ export function mountTask3UI({app,city,model,scene,camera,controls,renderer,sens
  const customEditLayer=new THREE.Group();customEditLayer.name='Task3_Custom_Route_Editor';customEditLayer.visible=false;scene.add(customEditLayer);
  const view=renderer.domElement.parentElement;
  const customEditPanel=document.createElement('aside');customEditPanel.id='task3-custom-editor';customEditPanel.hidden=true;customEditPanel.setAttribute('aria-label','自定义单机轨迹编辑');
- customEditPanel.innerHTML=`<h3>自定义单机轨迹</h3><p class="task3-custom-hint">右键功能暂时无效，当前左键替代原右键功能</p><p class="task3-custom-help">在当前地图左键单击建筑或地表，按顺序生成红点与连线；拖动视角不会加点。</p><div class="task3-custom-count">已输入 <strong id="task3-custom-count">0</strong> 个路点</div><div class="task3-custom-actions"><button id="task3-custom-complete" class="primary" type="button">完成并计算</button><button id="task3-custom-clear" type="button">清除轨迹</button><button id="task3-custom-cancel" type="button">取消编辑</button><button id="task3-custom-restore" type="button">恢复默认单机航线</button></div><div id="task3-custom-status" role="status">请至少单击两个不同位置。</div>`;
+ customEditPanel.innerHTML=`<h3>自定义单机轨迹</h3><p class="task3-custom-hint">左键选点，拖动调整视角。</p><p class="task3-custom-help">在当前地图左键单击建筑或地表，浅蓝线为地面投影与高度辅助线。每个用户节点的 AGL 均可编辑，范围为 0–100 米；绿色方块是自动避障插入点。</p><div class="task3-custom-count">已输入 <strong id="task3-custom-count">0</strong> 个路点</div><div id="task3-custom-agls" class="task3-custom-agls" aria-label="逐节点离地高度"></div><div id="task3-custom-auto" class="task3-custom-auto"></div><div class="task3-custom-actions"><button id="task3-custom-complete" class="primary" type="button">完成并计算</button><button id="task3-custom-clear" type="button">清除轨迹</button><button id="task3-custom-cancel" type="button">取消编辑</button><button id="task3-custom-restore" type="button">恢复默认单机航线</button></div><div id="task3-custom-status" role="status">请至少单击两个不同位置。</div>`;
  view.append(customEditPanel);
  const ce$=id=>customEditPanel.querySelector('#'+id);
  const threatHud=document.createElement('section');threatHud.id='threat-hud';threatHud.hidden=true;
@@ -139,7 +143,7 @@ export function mountTask3UI({app,city,model,scene,camera,controls,renderer,sens
  <div class="buttons"><button id="task3-run-side" class="primary" type="button">▶ 生成方案</button><button id="task3-cancel-side" type="button" disabled>取消</button></div>
  <progress id="task3-progress-side" max="1" value="0"></progress>
  <div id="task3-status-side" class="hint" role="status">待命</div>`;
- const plansPane=document.createElement('div');plansPane.className='task3-pane';plansPane.innerHTML=`<div id="task3-plans-table"></div><label>当前方案<select id="task3-plan"></select></label><div id="task3-plan-detail"></div><details><summary>当前方案设备（类型 / 型号）</summary><div id="task3-device-list"></div><button id="task3-device-explanation" type="button" disabled>设备部署解释明细下载</button><p id="task3-device-explanation-status" class="hint" role="status">请勾选需要解释的设备。</p></details>`;
+ const plansPane=document.createElement('div');plansPane.className='task3-pane';plansPane.innerHTML=`<div id="task3-plans-table"></div><label>当前方案<select id="task3-plan"></select></label><div id="task3-plan-detail"></div><details id="task3-threat-evidence" open><summary>当前方案威胁推演结果</summary><div id="task3-threat-summary"></div></details><details><summary>当前方案设备（类型 / 型号）</summary><div id="task3-device-list"></div><button id="task3-device-explanation" type="button" disabled>设备部署解释明细下载</button><p id="task3-device-explanation-status" class="hint" role="status">请勾选需要解释的设备。</p></details>`;
  const blindspotsPane=document.createElement('div');blindspotsPane.className='task3-pane';blindspotsPane.innerHTML=`<label>覆盖工况<select id="task3-condition"></select></label>
   <div id="task3-blind-compare" class="task3-blind-compare"></div>
   <div id="task3-blind-legend" class="task3-legend">${Object.entries(BLIND_CATEGORIES).map(([key,name])=>`<label><input type="checkbox" data-category="${key}" checked><i style="background:#${BLIND_COLORS[key].toString(16).padStart(6,'0')}"></i>${name}<b data-count="${key}"></b></label>`).join('')}</div>
@@ -165,17 +169,22 @@ export function mountTask3UI({app,city,model,scene,camera,controls,renderer,sens
   }
   const current=busy||constraintsInvalid||scheduler.getState().staleResult?null:plan;
   if(ruleView&&ruleView.plan===current&&ruleView.report===report)return;
-  ruleView={plan:current,report};renderRuleBook(rulesPane,ruleBook,current?report:null,current,previousInputs);
+  ruleView={plan:current,report};renderRuleBook(rulesPane,ruleBook,current?report:null,current,previousInputs,run);
  }
- const fleet=mountFleetPanel(mobilePane,()=>({
-  summary:plan?.derivation,planId:plan?.id,runId:run?.runId,
-  fresh:!!report&&!busy&&!constraintsInvalid&&!scheduler.getState().staleResult,pending:mobilePending,
-  condition:$('task3-condition').value,
-  name:[getSite?.()?.label??report?.sceneName??'当前地图',plan?.name,report?.conditions.find(c=>c.id===$('task3-condition').value)?.name].filter(Boolean).join(' · '),
-  blindCount:plan?.coverage?.[conditionIndex()]?.filter(n=>n===0).length??0
- }),()=>{
-  const toggle=$('task3-mobile-repair');if(activeTab==='blindspots'&&activeSub==='mobile'&&!toggle.checked&&!toggle.disabled)toggle.click();
- });
+ function mobileInput(basePlan){
+  return {site:getSite?.()??null,baseURL:new URL('./',location.href).href,
+   input:{plan:basePlan,sampling:report.sampling,equipment:report.equipment,settings:report.settings,environment:report.environment,target:report.target,conditionId:$('task3-condition').value,equipmentSnapshot:report.equipmentSnapshot}};
+ }
+ const fleet=mountFleetPanel(mobilePane,()=>{
+  const basePlan=mobileSnapshots.get(plan?.id)?.plan??plan,condition=$('task3-condition').value,coverageRow=basePlan?.coverage?.[conditionIndex()];
+  return {basePlan,summary:plan?.derivation?.conditionId===condition?plan.derivation:null,planId:plan?.id,runId:run?.runId,
+   fresh:!!report&&!busy&&!constraintsInvalid&&!mapSwitching&&!scheduler.getState().staleResult,pending:mobilePending,condition,
+   name:[getSite?.()?.label??report?.sceneName??'当前地图',plan?.name,report?.conditions.find(c=>c.id===condition)?.name].filter(Boolean).join(' · '),
+   blindSamples:report&&coverageRow?report.sampling.samples.filter((sample,index)=>coverageRow[index]===0).map(sample=>({id:sample.id,position:[...sample.position],core:!!sample.core,weight:sample.weight})):[],
+   blindCount:coverageRow?.filter(n=>n===0).length??0};
+ },mobileInput,{app,pauseThreat:pauseThreatSimulation,scene,siteId:()=>getSite?.()?.id??'recon',
+  visible:()=>task3WindowVisible&&mapActive&&!mapSwitching&&activeTab==='blindspots'&&activeSub==='mobile'});
+ app.addEventListener('task3-fleet-update',updateDiagnostics);
  const TABS={rules:{subs:[],pane:rulesPane},input:{subs:[['scope','参数约束',scopePane],['weights','权重成本',weightsPane],['threat','威胁场景',threatPane],['generate','方案生成',generatePane]],top:equipPane},plans:{subs:[],pane:plansPane},blindspots:{subs:[['blind','盲区分析',blindspotsPane],['mobile','警车部署',mobilePane]]},emc:{subs:[],pane:emcPane}};
  let activeTab='input',activeSub='scope',task3WindowVisible=false,mapActive=true,mapSwitching=false;
  contentBox.append(equipPane,scopePane,weightsPane,threatPane,mobilePane,generatePane,plansPane,blindspotsPane,emcPane,rulesPane);
@@ -217,7 +226,7 @@ export function mountTask3UI({app,city,model,scene,camera,controls,renderer,sens
  let lastPlanChatStatus;
  const buildingContexts=new Map([['recon',{sceneKey:'recon',city,model}]]);
  let buildingLoad=null,buildingError='';
- const selectedDevices=new Set();
+ const selectedDevices=new Set(),briefPlanIds=new Set();
  let threatPlaying=false,threatFrameIndex=0,threatFrameTime=0,threatLastStamp=0,threatDuration=0,threatSpeed=10;
  document.addEventListener('visibilitychange',()=>{threatLastStamp=0;});
  let threatHudTimer=null,pendingThreatKey=null,threatGroundAt=null,threatTracking=false,lastThreatTelemetry=null;
@@ -247,20 +256,34 @@ export function mountTask3UI({app,city,model,scene,camera,controls,renderer,sens
   targetMeshCount:0,detectionLineGeometryCount:0};
  const playbackAllocationStart={geometries:0,materials:0};
  controls.addEventListener('change',()=>{projectionDirty=true;});
+ const routeChecks=new WeakMap();
  let customWorker=null,customPending=null,customRequestId=0,customDefaultSingles=new Map();
- const customEdit={active:false,waypoints:[],pointer:null,scene:'recon',planId:null};
+ const customEdit={active:false,waypoints:[],waypointAgls:[],nodes:[],defaultAgl:30,applied:false,renderedCount:-1,pointer:null,scene:'recon',planId:null};
  const setMobileStatus=(text,tone='')=>{const status=$('task3-mobile-status');status.textContent=text;status.dataset.tone=tone;};
  const parseThreatList=value=>String(value).split(/[,，\s]+/).filter(Boolean).map(Number);
 function renderThreatConfig(){
   const key=$('task3-threat').value,config=threatConfigs[key];if(!config)return;
-  const single=key==='single',count=$('task3-threat-count');
+  const single=key==='single',custom=single&&report?.threatsByPlan?.[plan?.id]?.single?.custom,count=$('task3-threat-count');
   $('task3-custom-route').hidden=key!=='single';
   count.readOnly=single;count.max=single?'1':'128';
   count.value=single?1:config.count;$('task3-threat-azimuths').value=config.azimuthsDeg.join(',');$('task3-threat-agl').value=config.aglM.join(',');$('task3-threat-speed').value=config.speedMps;
+  $('task3-threat-azimuths').disabled=!!custom;
+  $('task3-threat-speed').readOnly=!!custom;$('task3-threat-agl').readOnly=!!custom;
+  if(custom){
+   const record=report.threatsByPlan[plan.id].single;
+   if(record.config){
+    $('task3-threat-speed').value=record.config.speedMps;
+    $('task3-threat-agl').value=(record.config.waypointAglM??record.config.aglM).join(',');
+   }
+   const state=playbackAvailability(record);
+   $('task3-threat-coordinate-hint').textContent=state.status==='route-conflict'?state.message:'当前方案已选用自定义轨迹，主页按这份记录的时间和高度播放。';
+   return;
+  }
   $('task3-threat-coordinate-hint').textContent=(single?'单机单点入侵固定为1架目标，只设置一个来向和一个离地高度。':'多个角度、高度用逗号分隔。')+'以核心目标正北为0°，顺时针增加。自动航线从部署范围外1公里飞向核心，穿过核心至对称位置，超出地图时截至边界；手绘轨迹保留原路径。高度为离地高度，速度为轨迹标称速度。修改参数后请重新生成方案。';
 }
 function saveThreatConfigForm(){
   const key=$('task3-threat').value,azimuthsDeg=parseThreatList($('task3-threat-azimuths').value),aglM=parseThreatList($('task3-threat-agl').value);
+  if(key==='single'&&report?.threatsByPlan?.[plan?.id]?.single?.custom)return;
   if(key==='single')$('task3-threat-count').value=1;
   threatConfigs[key]={...threatConfigs[key],count:key==='single'?1:Number($('task3-threat-count').value),directions:azimuthsDeg.length,azimuthsDeg,aglM,speedMps:Number($('task3-threat-speed').value)};
 }
@@ -270,6 +293,17 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
   app.classList.toggle('task3-custom-editing',customEdit.active);customEditPanel.hidden=!customEdit.active;customEditPanel.dataset.pending=String(!!customPending);
   ce$('task3-custom-count').textContent=String(customEdit.waypoints.length);
   ce$('task3-custom-complete').disabled=!!customPending;
+  for(const input of ce$('task3-custom-agls').querySelectorAll('input'))input.disabled=!!customPending;
+  if(customEdit.renderedCount!==customEdit.waypoints.length){
+   const rows=customEdit.waypoints.map((point,index)=>{
+    const label=document.createElement('label');label.textContent=`节点 ${index+1} · AGL / m`;
+    const input=document.createElement('input');input.type='number';input.min='0';input.max='100';input.step='1';input.dataset.waypointAgl=String(index);input.value=String(customEdit.waypointAgls[index]??'');input.setAttribute('aria-label',`节点 ${index+1} 离地高度`);label.append(input);return label;
+   });
+   ce$('task3-custom-agls').replaceChildren(...rows);customEdit.renderedCount=customEdit.waypoints.length;
+   for(const input of ce$('task3-custom-agls').querySelectorAll('input'))input.disabled=!!customPending;
+  }
+  const automatic=customEdit.nodes.filter(node=>node.automatic).map(node=>{const row=document.createElement('p');row.className='hint';row.textContent=`第 ${node.segmentIndex} 段 · ${node.source==='auto-vertical'?'自动三维越障':'自动水平绕行'} · AGL ${node.aglM.toFixed(1)} m · 净空 ${node.clearanceM} m`;return row;});
+  ce$('task3-custom-auto').replaceChildren(...automatic);
  }
  function disposeCustomEditVisuals(){
   for(const child of [...customEditLayer.children]){child.traverse(object=>{object.geometry?.dispose();if(Array.isArray(object.material))object.material.forEach(material=>material.dispose());else object.material?.dispose();});customEditLayer.remove(child);}
@@ -277,28 +311,39 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
  }
  function drawCustomEdit(){
   disposeCustomEditVisuals();if(!customEdit.active)return;
-  const points=customEdit.waypoints.map(point=>new THREE.Vector3(point[0],point[1]+4,point[2]));
+  const records=customEdit.nodes.length?customEdit.nodes:customEdit.waypoints.map(([x,,z],index)=>{const groundM=threatGroundAt?.(x,z)??0,aglM=customEdit.waypointAgls[index];return {position:[x,groundM+(Number.isFinite(aglM)?aglM:0),z],groundM,aglM,source:'user',automatic:false,userIndex:index+1};});
+  const points=records.map(record=>new THREE.Vector3(...record.position));
+  const bases=records.map((record,index)=>new THREE.Vector3(record.position[0],record.groundM??threatGroundAt?.(record.position[0],record.position[2])??0,record.position[2]));
+  const guides=bases.flatMap((p,i)=>[p,points[i]]);
+  if(guides.length)customEditLayer.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(guides),new THREE.LineBasicMaterial({color:0xa5d9ff,depthTest:false})));
+  if(bases.length>1)customEditLayer.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(bases),new THREE.LineBasicMaterial({color:0xa5d9ff,depthTest:false})));
   for(const [index,point] of points.entries()){
-   const marker=new THREE.Mesh(new THREE.SphereGeometry(12,12,8),new THREE.MeshBasicMaterial({color:0xff342e,depthTest:false}));
-   marker.position.copy(point);marker.renderOrder=68;marker.name=`Custom_Waypoint_${index+1}`;marker.userData={customWaypoint:true,index};customEditLayer.add(marker);
+   const record=records[index],automatic=!!record.automatic,marker=new THREE.Mesh(automatic?new THREE.BoxGeometry(16,16,16):new THREE.SphereGeometry(12,12,8),new THREE.MeshBasicMaterial({color:automatic?0x69e2bd:0xff342e,depthTest:false}));
+   marker.position.copy(point);marker.renderOrder=68;marker.name=automatic?`Custom_Auto_${index+1}`:`Custom_Waypoint_${record.userIndex??index+1}`;marker.userData={customWaypoint:true,customUserWaypoint:!automatic,index,source:record.source,automatic,aglM:record.aglM};customEditLayer.add(marker);
   }
   if(points.length>1){const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),new THREE.LineBasicMaterial({color:0xff443d,transparent:true,opacity:.95,depthTest:false}));line.renderOrder=67;line.name='Custom_Waypoint_Connections';line.userData.customConnection=true;customEditLayer.add(line);}
   customEditLayer.visible=true;customEditLayer.userData.scene=customEdit.scene;syncCustomEditor();updateDiagnostics();
  }
+ ce$('task3-custom-agls').addEventListener('input',event=>{
+  const input=event.target.closest('input[data-waypoint-agl]');if(!input)return;
+  const index=Number(input.dataset.waypointAgl);customEdit.waypointAgls[index]=input.value.trim()===''?NaN:Number(input.value);customEdit.nodes=[];customEdit.applied=false;
+  drawCustomEdit();setCustomStatus('节点高度已修改，请重新完成计算。');
+ });
  function cancelCustomRequest(){
   customRequestId++;customPending=null;
   if(customWorker){customWorker.terminate();customWorker=null;}
  }
  function resetCustomEditing(){
-  cancelCustomRequest();customEdit.active=false;customEdit.pointer=null;customEdit.waypoints=[];customEdit.planId=null;
+  cancelCustomRequest();customEdit.active=false;customEdit.pointer=null;customEdit.waypoints=[];customEdit.waypointAgls=[];customEdit.nodes=[];customEdit.applied=false;customEdit.renderedCount=-1;customEdit.planId=null;
   if(renderer.domElement.dataset.buildingSelecting!=='true')renderer.domElement.style.cursor='';disposeCustomEditVisuals();syncCustomEditor();
  }
  function enterCustomEditor(){
   stopBuildingSelection();
   if(threatKey()!=='single')return;
   deviceHover.closePin();resetCustomEditing();window.__ac8DeploymentMenu?.close?.();
+  const current=report?.threatsByPlan?.[plan?.id]?.single,configured=current?.custom?current.config?.waypointAglM??current.config?.aglM:threatConfigs.single.aglM,defaultAgl=Number(configured?.[0]);customEdit.defaultAgl=Number.isFinite(defaultAgl)?defaultAgl:30;
   const mainToggle=$('ac8-main-menu-toggle');if(mainToggle?.getAttribute('aria-expanded')!=='false')mainToggle?.click();
-  customEdit.active=true;customEdit.scene=task3SceneKey;customEdit.planId=plan?.id??null;mapActive=true;updateLayerVisibility();
+  pauseThreatSimulation();customEdit.active=true;customEdit.scene=task3SceneKey;customEdit.planId=plan?.id??null;mapActive=true;updateLayerVisibility();
   renderer.domElement.style.cursor='crosshair';setCustomStatus(report&&plan?'请在当前地图单击至少两个不同位置，完成后后台计算自定义帧。':'可以编辑路点；完成计算前请先生成部署方案。');drawCustomEdit();
  }
  function customSurfaceAt(clientX,clientY){
@@ -322,11 +367,11 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
   const hit=customSurfaceAt(event.clientX,event.clientY);if(!hit){setCustomStatus('未选中当前模型的建筑或地表，请重新单击。','warning');return;}
   // 不可拦截 pointerup：OrbitControls 在 document 上监听 pointerup 来结束旋转，
   // 若在此吞掉事件，轨道控制器会停留在旋转状态，松开左键后镜头仍随鼠标移动。
-  customEdit.waypoints.push(hit.point.toArray());drawCustomEdit();setCustomStatus(customEdit.waypoints.length<2?'再单击一个不同位置后即可完成。':`已输入 ${customEdit.waypoints.length} 个路点，可继续加点或完成计算。`);
+  customEdit.waypoints.push(hit.point.toArray());customEdit.waypointAgls.push(customEdit.defaultAgl);customEdit.nodes=[];customEdit.applied=false;drawCustomEdit();setCustomStatus(customEdit.waypoints.length<2?'再单击一个不同位置后即可完成。':`已输入 ${customEdit.waypoints.length} 个路点，可继续加点、编辑各节点高度或完成计算。`);
  },true);
  renderer.domElement.addEventListener('pointercancel',()=>{customEdit.pointer=null;},true);
  ce$('task3-custom-complete').onclick=()=>completeCustomRoute();
- ce$('task3-custom-clear').onclick=()=>{if(!customEdit.active)return;cancelCustomRequest();customEdit.waypoints=[];drawCustomEdit();setCustomStatus('已清除未提交的路点，请重新单击至少两个位置。');};
+ ce$('task3-custom-clear').onclick=()=>{if(!customEdit.active)return;cancelCustomRequest();customEdit.waypoints=[];customEdit.waypointAgls=[];customEdit.nodes=[];customEdit.applied=false;drawCustomEdit();setCustomStatus('已清除未提交的路点，请重新单击至少两个位置。');};
  ce$('task3-custom-cancel').onclick=()=>{resetCustomEditing();setStatus('已取消自定义轨迹编辑，已生成方案保持不变。');updateDiagnostics();};
  ce$('task3-custom-restore').onclick=()=>{restoreDefaultSingle();};
  $('task3-custom-route').onclick=enterCustomEditor;
@@ -335,11 +380,18 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
   const baseline=customDefaultSingles.get(plan.id);if(!baseline){setStatus('当前单机威胁已使用默认单机航线结果。');updateDiagnostics();return false;}
   report.threatsByPlan??={};report.threatsByPlan[plan.id]??={};report.threatsByPlan[plan.id].single=structuredClone(baseline);
   if(report.recommendedId===plan.id)report.threats={...report.threats,single:report.threatsByPlan[plan.id].single};
-  resetThreatVisuals();setStatus('已恢复默认单机航线；多方向和蜂群结果保持不变。');updateDiagnostics();return true;
+  threatConfigs.single=structuredClone(baseline.config??report.settings.threatConfigs.single);
+  resetThreatVisuals();renderThreatConfig();setStatus('已恢复默认单机航线；多方向和蜂群结果保持不变。');updateDiagnostics();return true;
  }
  function failCustomRequest(requestId,text){
   if(!customPending||customPending.id!==requestId)return;
-  cancelCustomRequest();syncCustomEditor();setCustomStatus(`自定义帧计算失败：${friendlyError(text)}。路点已保留，可调整后重试。`,'error');setStatus(`自定义单机威胁计算失败：${friendlyError(text)}`,'error');updateDiagnostics();
+  cancelCustomRequest();customEdit.nodes=[];customEdit.applied=false;drawCustomEdit();
+  const match=/第 (\d+) 段/.exec(text),index=match?Number(match[1])-1:-1;
+  const markers=customEditLayer.children.filter(child=>child.userData.customUserWaypoint);
+  if(markers[index]&&markers[index+1]){
+   const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints([markers[index].position,markers[index+1].position]),new THREE.LineBasicMaterial({color:0xffc400,depthTest:false}));line.renderOrder=70;customEditLayer.add(line);
+  }
+  syncCustomEditor();setCustomStatus(`自定义帧计算失败：${friendlyError(text)}。路点已保留，可调整后重试。`,'error');setStatus(`自定义单机威胁计算失败：${friendlyError(text)}`,'error');updateDiagnostics();
  }
  function getCustomWorker(){
   if(customWorker)return customWorker;
@@ -349,13 +401,13 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
    const pending=customPending;
    if(data.type==='custom-single-threat-result'){
     if(!pending||data.requestId!==pending.id)return;
-    const result=data.result,valid=report&&plan&&task3SceneKey===pending.scene&&report.requestId===pending.reportRequestId&&plan.id===pending.planId&&result?.planId===pending.planId&&result?.scenarioKey==='single'&&result.single?.frames?.length;
+    const result=data.result,valid=report===pending.report&&plan===pending.plan&&!busy&&!constraintsInvalid&&task3SceneKey===pending.scene&&report.requestId===pending.reportRequestId&&data.sceneKey===pending.scene&&data.reportRequestId===pending.reportRequestId&&plan.id===pending.planId&&result?.planId===pending.planId&&result?.scenarioKey==='single'&&result.single?.frames?.length;
     if(!valid){resetCustomEditing();setStatus('方案或场景已变化，旧自定义计算结果未应用。','warning');updateDiagnostics();return;}
-    customPending=null;
+    customPending=null;routeChecks.set(result.single,'');
     report.threatsByPlan??={};report.threatsByPlan[plan.id]??={};report.threatsByPlan[plan.id].single=result.single;
     if(report.recommendedId===plan.id)report.threats={...report.threats,single:result.single};
-    resetThreatVisuals();syncCustomEditor();
-    setCustomStatus(`已生成 ${result.single.frames.length} 帧自定义单机威胁数据，请通过主页面“仿真模拟”播放。`);setStatus('自定义单机轨迹计算完成，已绑定当前方案；未启动完整优化。');updateDiagnostics();
+    customEdit.nodes=structuredClone(result.single.routes[0].nodes??[]);customEdit.applied=true;drawCustomEdit();resetThreatVisuals();renderThreatConfig();
+    const automatic=customEdit.nodes.filter(node=>node.automatic).length;setCustomStatus(`已生成 ${result.single.frames.length} 帧自定义单机威胁数据，含 ${automatic} 个自动插入点；请通过主页面“仿真模拟”播放。`);setStatus('自定义单机轨迹计算完成，已绑定当前方案；未启动完整优化。');updateDiagnostics();
    }else if(data.type==='error'&&data.operation==='custom-single-threat')failCustomRequest(data.requestId,data.message);
   };
   instance.onerror=event=>{if(instance!==customWorker)return;event.preventDefault?.();if(customPending)failCustomRequest(customPending.id,event.message||'后台自定义计算失败');};
@@ -366,16 +418,16 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
   if(customEdit.scene!==task3SceneKey){resetCustomEditing();return;}
   if(!report||!plan){setCustomStatus('请先在“推演输入 → 方案生成”中生成方案，再完成自定义帧计算。','warning');return;}
   if(customEdit.waypoints.length<2){setCustomStatus('至少需要两个不同有效路点，请继续在当前地图单击。','warning');return;}
-  let config;
-  try{saveThreatConfigForm();config=normalizeThreatConfig('single',threatConfigs.single);}catch(error){setCustomStatus(`无法计算：${friendlyError(error.message)}`,'error');return;}
+  let aglM,speedMps;
+  try{aglM=customEdit.waypointAgls.map(Number);speedMps=Number($('task3-threat-speed').value);if(aglM.length!==customEdit.waypoints.length||aglM.some(value=>!Number.isFinite(value)||value<0||value>100))throw Error('每个自定义路点的离地高度范围均为 0 至 100 米');if(!Number.isFinite(speedMps)||speedMps<=0||speedMps>100)throw Error('自定义速度范围为大于 0 且不超过 100 米/秒');}catch(error){setCustomStatus(`无法计算：${friendlyError(error.message)}`,'error');return;}
   const baseline=report.threatsByPlan?.[plan.id]?.single??(report.recommendedId===plan.id?report.threats?.single:null);
   if(baseline&&!baseline.custom&&!customDefaultSingles.has(plan.id))customDefaultSingles.set(plan.id,structuredClone(baseline));
   const requestId=++customRequestId;
-  customPending={id:requestId,planId:plan.id,scene:task3SceneKey,reportRequestId:report.requestId};customEdit.planId=plan.id;
+  customPending={id:requestId,plan,report,planId:plan.id,scene:task3SceneKey,reportRequestId:report.requestId};customEdit.planId=plan.id;customEdit.nodes=[];customEdit.applied=false;
   const condition=report.conditions?.[0]??{};
-  const input={plan,waypoints:customEdit.waypoints.map(point=>[...point]),aglM:config.aglM[0],speedMps:config.speedMps,target:{...report.target,...condition.target},environment:{...report.environment,...condition.environment},core:report.sampling.bounds.core,coreRadius:report.settings.coreRadius,interval:2};
-  syncCustomEditor();setCustomStatus('正在后台生成路线与单机威胁帧，请勿切换场景或方案；清除/取消可中止。');setStatus('自定义单机威胁后台计算中，不会启动完整优化。');updateDiagnostics();
-  try{getCustomWorker().postMessage({type:'custom-single-threat',site:getSite?.()??null,requestId,baseURL:new URL('./',location.href).href,input});}
+  const input={plan,waypoints:customEdit.waypoints.map(point=>[...point]),aglM:[...aglM],speedMps,target:{...report.target,...condition.target},environment:{...report.environment,...condition.environment},core:report.sampling.bounds.core,coreRadius:report.settings.coreRadius,interval:2};
+  drawCustomEdit();setCustomStatus('正在后台生成路线与单机威胁帧，请勿切换场景或方案；清除/取消可中止。');setStatus('自定义单机威胁后台计算中，不会启动完整优化。');updateDiagnostics();
+  try{getCustomWorker().postMessage({type:'custom-single-threat',site:getSite?.()??null,requestId,reportRequestId:report.requestId,baseURL:new URL('./',location.href).href,input});}
   catch(error){failCustomRequest(requestId,error.message);}
  }
  function restoreMobileRepair(){
@@ -601,7 +653,7 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
   if(!THREAT_SCENARIOS[key])return;
   const changed=key!==threatKey();if(changed)resetCustomEditing();
   $('task3-threat').value=key;renderThreatConfig();
-  if(changed)resetThreatVisuals();else pauseThreatSimulation();
+  if(changed||playbackVisuals.record!==threatForPlan())resetThreatVisuals();else pauseThreatSimulation();
   updateDiagnostics();
  }
  function startThreatSimulation(key){
@@ -624,6 +676,14 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
  }
  function pauseThreatSimulation(){if(!threatPlaying){pendingThreatKey=null;hideThreatHud(0);}pauseThreatPlayback();}
  function playbackAvailability(record=threatForPlan()){
+  if(record?.custom&&!mapSwitching){
+   if(!routeChecks.has(record)){
+    try{const active=getActiveModel?.();routeChecks.set(record,recordedConflict(record,active?.buildings?.isMesh&&active.ground?.isMesh?createSceneQuery(active):null));}
+    catch{routeChecks.set(record,'当前地图的轨迹校验未通过。');}
+   }
+   if(routeChecks.get(record))return {status:'route-conflict',blocked:true,message:routeChecks.get(record)+' 已阻止播放。'};
+  }
+  if(customEdit.active&&!customEdit.applied&&threatKey()==='single')return {status:'route-editing',blocked:true,message:'完成或取消自定义轨迹编辑后可播放。'};
   return resolvePlaybackAvailability({
    custom:!!getSite?.()?.custom,mapSwitching,selectingBuildings:buildingSelector.active,
    invalidConstraints:constraintsInvalid,deviceDemo:deviceDemo.active,busy,staleResult:playbackInvalidated||weatherMismatch(),hasPlan:!!plan,record,
@@ -656,13 +716,14 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
  th$('threat-track').onclick=()=>setThreatTracking(!threatTracking);
  function renderPlans(){
   const t=report.comparison,table=document.createElement('table');table.className='task3-table';
-  table.innerHTML=`<thead><tr><th>排名</th><th>方案</th><th>设备</th><th>覆盖完整性</th><th>盲区占比</th><th>成本*</th><th>可行性</th><th>EMC</th><th>得分</th></tr></thead>`;
+  table.innerHTML=`<thead><tr><th>精简版导出</th><th>排名</th><th>方案</th><th>设备</th><th>覆盖完整性</th><th>盲区占比</th><th>成本*</th><th>可行性</th><th>EMC</th><th>得分</th></tr></thead>`;
   const tbody=document.createElement('tbody');
   for(const r of t.rows){const tr=document.createElement('tr');if(r.id===report.recommendedId)tr.classList.add('recommended');if(r.id===plan.id)tr.classList.add('selected-plan');const emc=mobileSnapshots.get(r.id)?.emc??report.emc[r.id];
-   tr.innerHTML=`<td>${r.rank}</td><td>${r.name}${r.id===report.recommendedId?' ★':''}${r.id===plan.id?' · 当前':''}</td><td>${r.deviceCount}</td><td>${percent(r.coverage)}</td><td>${percent(r.blindRatio)}</td><td>${r.cost.toFixed(1)}</td><td>${r.feasibility.toFixed(2)}</td><td>${VERDICT[emc.verdict]}</td><td>${r.score.toFixed(3)}</td>`;
+   tr.innerHTML=`<td><input type="checkbox" data-brief-plan-id="${r.id}" aria-label="精简版导出：${r.name}"${briefPlanIds.has(r.id)?' checked':''}></td><td>${r.rank}</td><td>${r.name}${r.id===report.recommendedId?' ★':''}${r.id===plan.id?' · 当前':''}</td><td>${r.deviceCount}</td><td>${percent(r.coverage)}</td><td>${percent(r.blindRatio)}</td><td>${r.cost.toFixed(1)}</td><td>${r.feasibility.toFixed(2)}</td><td>${VERDICT[emc.verdict]}</td><td>${r.score.toFixed(3)}</td>`;
    tbody.append(tr);}
   table.append(tbody);$('task3-plans-table').replaceChildren(table);
-  $('task3-plans-table').insertAdjacentHTML('beforeend',`<p class="hint">* 相对成本单位，非人民币报价。上表始终是原方案比较结果。${plan.derivation?' 当前为后加移动补盲派生方案，新增设备与成本不参与原排名。':''}</p>`);
+  $('task3-plans-table').insertAdjacentHTML('beforeend',`<p class="hint">* 相对成本单位，非人民币报价。上表始终是原方案比较结果。${plan.derivation?' 当前为后加移动补盲派生方案，新增设备与成本不参与原排名。':''}</p><p id="task3-brief-selection-status" class="hint" role="status"></p>`);
+  updateBriefSelectionStatus();
   $('task3-plan').replaceChildren(...report.plans.map(p=>new Option(`${p.name}${p.derivation?' + 移动补盲':''} · ${p.devices.length} 台`,p.id,false,p.id===plan.id)));
   const s=report.scoring.plans.find(r=>r.id===plan.id),m=plan.metrics[conditionIndex()],derived=plan.derivation;
   $('task3-plan-detail').innerHTML='';const rows=[['当前工况采样覆盖',`${m.covered}/${m.total} · ${percent(m.coverageRate)}`],['采样盲区占比',percent(m.blindRate)],['核心区覆盖 / 二重覆盖',`${percent(m.coreCoverageRate)} / ${percent(m.coreRedundantRate)}`],[derived?'原方案施工可行性代理':'施工可行性代理',s.indicators.feasibility.toFixed(3)],['EMC 结论',`${VERDICT[report.emc[plan.id].verdict]}（严重 ${report.emc[plan.id].counts.fail} · 提示 ${report.emc[plan.id].counts.warning}）`]];
@@ -672,6 +733,14 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
   const devices=document.createElement('table');devices.className='task3-table task3-device-table';devices.innerHTML='<thead><tr><th>设备</th><th>类型</th><th>型号</th><th>部署</th></tr></thead>';
   const deviceRows=document.createElement('tbody');for(const [index,entry] of deviceDisplay.entries.entries()){const tr=document.createElement('tr'),mobile=plan.devices[index].mobileRepair?.platform==='police-car';tr.innerHTML=`<td><label class="task3-device-choice"><input type="checkbox">${entry.displayName}</label></td><td>${entry.typeName}</td><td>${entry.modelName}</td><td>${mobile?'警车移动部署':'原方案'}</td>`;const checkbox=tr.querySelector('input');checkbox.dataset.deviceId=plan.devices[index].id;checkbox.setAttribute('aria-label',`选择 ${entry.displayName} 部署解释`);checkbox.checked=selectedDevices.has(plan.devices[index].id);deviceRows.append(tr);}devices.append(deviceRows);$('task3-device-list').replaceChildren(devices);
   for(const id of selectedDevices)if(!plan.devices.some(d=>d.id===id))selectedDevices.delete(id);updateExplanationButton();
+  const threatBox=$('task3-threat-summary');threatBox.replaceChildren();
+  const threatRows=Object.entries(report.threatsByPlan?.[plan.id]??{}).filter(([,record])=>record?.summary);
+  if(!threatRows.length)threatBox.textContent='当前方案尚未运行威胁推演，不生成威胁结果截图。';
+  else{
+   const table=document.createElement('table');table.className='task3-table';table.innerHTML='<thead><tr><th>场景</th><th>目标</th><th>平均检出</th><th>最差帧</th><th>首次发现/s</th><th>容量溢出</th></tr></thead>';
+   const body=document.createElement('tbody');for(const [key,record] of threatRows){const s=record.summary,tr=document.createElement('tr');tr.innerHTML=`<td>${THREAT_SCENARIOS[key]?.name??key}</td><td>${s.targetCount??'—'}</td><td>${percent(s.meanDetectedFraction??0)}</td><td>${percent(s.minDetectedFraction??0)}</td><td>${s.meanFirstDetectionTime?.toFixed?.(2)??'—'}</td><td>${s.overflowEvents??0}</td>`;body.append(tr);}
+   table.append(body);threatBox.append(table);const note=document.createElement('p');note.className='hint';note.textContent='逐帧感知模型实判结果；容量溢出按最终组合记录。';threatBox.append(note);
+  }
  }
  function renderEmc(){
   const e=report.emc[plan.id],box=$('task3-emc');box.replaceChildren();
@@ -756,9 +825,10 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
   playbackPerf.detectionLineGeometryCount=playbackVisuals.lines?1:0;
  }
  function updateLiveDiagnostics(stamp){
-  const diag=window.task3Diagnostics;
+  const diag=window.task3Diagnostics,fleetPlaying=fleet.isPlaying();
   if(!diag||stamp-lastDiagnosticUpdate<DIAGNOSTICS_INTERVAL_MS)return;
-  if(!layer.visible&&!customEdit.active&&!buildingSelector.active&&!threatPlaying&&!playbackDiagnosticsDirty)return;
+  if(fleetPlaying)diag.fleetSchedule=fleet.getDiagnostics();
+  if(!layer.visible&&!customEdit.active&&!buildingSelector.active&&!threatPlaying&&!fleetPlaying&&!playbackDiagnosticsDirty)return;
   const projectionChanged=projectionDirty||!projectedCamera.equals(camera.matrixWorld)||!projectedLens.equals(camera.projectionMatrix)||
    projectedWidth!==projectionViewport.clientWidth||projectedHeight!==projectionViewport.clientHeight;
   if(projectionChanged){
@@ -770,7 +840,7 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
     marker.visible=customEditLayer.visible&&marker.visible;
    }
   }
-  if(threatPlaying||playbackDiagnosticsDirty||projectionChanged||activeHalos.size)publishPlaybackDiagnostics(diag,stamp);
+  if(threatPlaying||fleetPlaying||playbackDiagnosticsDirty||projectionChanged||activeHalos.size)publishPlaybackDiagnostics(diag,stamp);
  }
  function updateDiagnostics(){
   const requestState=scheduler.getState(),freshness=$('task3-result-freshness');
@@ -789,21 +859,21 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
   });
   markersById=new Map(deviceMarkers.map(marker=>[marker.deviceId,marker]));
   const diag={
-   buildingSelection:selection,constraintsInvalid,selectedDeviceIds:[...selectedDevices],cameraPosition:camera.position.toArray(),pinnedDeviceId:deviceHover.pinnedDeviceId,deviceDemo:deviceDemo.diagnostics(),
+   buildingSelection:selection,constraintsInvalid,selectedDeviceIds:[...selectedDevices],briefPlanIds:orderedBriefPlanIds(report,briefPlanIds),cameraPosition:camera.position.toArray(),pinnedDeviceId:deviceHover.pinnedDeviceId,deviceDemo:deviceDemo.diagnostics(),
    playbackStatus:playbackAvailability(record).status,
    ready:!!report,busy,mobilePending,version:TASK3_VERSION,plans:report?.plans.map(p=>({id:p.id,devices:p.devices.length,cost:p.cost})),recommendedId:report?.recommendedId,planId:plan?.id,blindStats:report&&plan?report.blindspots[plan.id]?.[conditionIndex()]?.stats:null,mobileRepair:report?.mobileRepair??null,emcVerdict:report&&plan?report.emc[plan.id].verdict:null,emcCounts:report&&plan?{...report.emc[plan.id].counts}:null,
    condition:$('task3-condition').value,threatScenario:threatKey(),threatDuration:recordedDuration(record),sceneKey:task3SceneKey,threatGroundAvailable:typeof threatGroundAt==='function',activeTab,activeSub,
-   detectedDeviceIds:[],threatTargets:[],deviceMarkers,perf:playbackPerf,
+   detectedDeviceIds:[],threatTargets:[],deviceMarkers,perf:playbackPerf,fleetSchedule:fleet.getDiagnostics(),
    requestId:requestState.requestId,reportRequestId:report?.requestId??null,layerVisible:layer.visible,mapActive,updateReason:requestState.updateReason,staleResult:requestState.staleResult,lastError:requestState.lastError,lastSuccessfulRequestId:requestState.lastSuccessfulRequestId,autoUpdatePending:requestState.pending,pendingUpdateReasons:requestState.pendingUpdateReasons,lastEquipmentSnapshot:lastRequestSnapshot?.equipmentSnapshot??report?.equipmentSnapshot??null,inputSummary:lastRequestSnapshot?{settings:lastRequestSnapshot.settings,weights:lastRequestSnapshot.weights,presetIds:lastRequestSnapshot.presetIds,planTypes:lastRequestSnapshot.planTypes,environment:lastRequestSnapshot.environment,target:lastRequestSnapshot.target}:null,
-   customEditor:{active:customEdit.active,pending:!!customPending,requestId:customPending?.id??null,scene:customEdit.scene,planId:customEdit.planId,waypointCount:customEdit.waypoints.length,waypoints:customEdit.waypoints.map(point=>[...point]),lineCount:customEditLayer.children.filter(child=>child.userData.customConnection).length,appliedCustom:!!report?.threatsByPlan?.[plan?.id]?.single?.custom,defaultAvailable:customDefaultSingles.has(plan?.id),markers:customEditLayer.children.filter(child=>child.userData.customWaypoint).map(mesh=>{
-    const marker=projectMarker(mesh,{index:mesh.userData.index,position:mesh.position.toArray()});
+   customEditor:{active:customEdit.active,pending:!!customPending,requestId:customPending?.id??null,scene:customEdit.scene,planId:customEdit.planId,waypointCount:customEdit.waypoints.length,waypoints:customEdit.waypoints.map(point=>[...point]),waypointAgls:[...customEdit.waypointAgls],autoPointCount:customEdit.nodes.filter(node=>node.automatic).length,lineCount:customEditLayer.children.filter(child=>child.userData.customConnection).length,appliedCustom:!!report?.threatsByPlan?.[plan?.id]?.single?.custom,defaultAvailable:customDefaultSingles.has(plan?.id),markers:customEditLayer.children.filter(child=>child.userData.customWaypoint).map(mesh=>{
+    const marker=projectMarker(mesh,{index:mesh.userData.index,position:mesh.position.toArray(),source:mesh.userData.source,automatic:mesh.userData.automatic,aglM:mesh.userData.aglM});
     marker.visible=customEditLayer.visible&&marker.visible;return marker;
    })},
   };
   publishPlaybackDiagnostics(diag,performance.now());
   window.task3Diagnostics=diag;
   // 供浏览器冒烟测试读取完整数据（替代已移除的 JSON 导出按钮）。
-  window.__task3Report=report;window.__task3Run=run;window.__task3Export=()=>({report,activePlanId:plan?.id,deviceDisplay:deviceDisplay.toJSON()});
+  window.__task3Report=report;window.__task3Run=run;window.__task3FleetSchedule=fleet.getSchedule();window.__task3Export=()=>({report,activePlanId:plan?.id,selectedPlanIds:orderedBriefPlanIds(report,briefPlanIds),deviceDisplay:deviceDisplay.toJSON()});
   const chatStatus=planChatStatus(requestState);
   if(chatStatus!==lastPlanChatStatus){
    lastPlanChatStatus=chatStatus;
@@ -811,11 +881,23 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
   }
  }
  let pdfExporting=false;
+ let pdfController=null;
+ function selectedBriefPlans(source=report){
+  const ids=orderedBriefPlanIds(source,briefPlanIds),byId=new Map((source?.plans??[]).map(item=>[item.id,item]));
+  return ids.map(id=>byId.get(id)).filter(Boolean);
+ }
+ function updateBriefSelectionStatus(){
+  const status=$('task3-brief-selection-status');if(!status)return;
+  const count=selectedBriefPlans().length;
+  status.textContent=count===0?'请至少勾选一套精简版导出方案；未勾选时不能生成精简版 PDF。':count>3?'精简版一次最多勾选 3 套方案。':`精简版已勾选 ${count} 套方案，将按本表顺序生成一个 ${count*3} 页 PDF（每套 2 页正文 + 1 页附录）。`;
+  status.dataset.tone=count>=1&&count<=3?'':'warning';
+ }
  function updatePdfVisibility(){
   const visible=activeTab==='plans'||(activeTab==='input'&&activeSub==='generate');
   const enabled=visible&&!busy&&!pdfExporting&&!!report&&!constraintsInvalid&&!scheduler.getState().staleResult;
-  for(const id of ['task3-export-pdf','task3-export-brief']){const button=$(id);if(!button)continue;button.hidden=!visible;button.disabled=!enabled;button.tabIndex=enabled?0:-1;}
-  refreshRules();fleet.refresh();
+  const briefEnabled=enabled&&selectedBriefPlans().length>=1&&selectedBriefPlans().length<=3;
+  for(const id of ['task3-export-pdf','task3-export-brief']){const button=$(id);if(!button)continue;const active=id==='task3-export-brief'?briefEnabled:enabled;button.hidden=!visible;button.disabled=!active;button.tabIndex=active?0:-1;if(id==='task3-export-brief')button.title=briefEnabled?'按方案对比顺序导出全部勾选方案':'请先在方案对比表勾选 1–3 套方案';}
+  updateBriefSelectionStatus();refreshRules();fleet.refresh();
   const fix=$('task3-repair-warnings');
   if(fix)fix.disabled=busy||constraintsInvalid||scheduler.getState().staleResult||!!plan?.derivation||!report?.emc?.[plan?.id]?.counts.warning||!!plan?.emcRemediation?.warningReview;
  }
@@ -854,16 +936,17 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
     const v=data.value;$('task3-progress-side').value=v.total?v.completed/v.total:0;setStatus(`${request.updateReason} · ${STAGE_NAMES[v.stage]??v.stage} ${v.completed}/${v.total}`);
    }else if(data.type==='report'){
     const request=activePipelineRequest;if(!request||data.requestId!==request.id||!scheduler.succeed(request.id))return;
-    activePipelineRequest=null;busy=false;mobilePending=false;mobileReportRequestId=null;mobileRequestId++;mobileSnapshots=new Map();if(request.updateReason!=='修复当前方案提示')previousInputs=comparisonInputs(report);report=data.report;run=data.run;constraintsInvalid=false;playbackInvalidated=false;appliedWeather={...sensors.getScenarioSnapshot().environment};selectedDevices.clear();
+    activePipelineRequest=null;busy=false;mobilePending=false;mobileReportRequestId=null;mobileRequestId++;mobileSnapshots=new Map();if(request.updateReason!=='修复当前方案提示')previousInputs=[createRuleComparisonSnapshot(report,run),...(previousInputs??[])].filter(Boolean).slice(0,12);report=data.report;run=data.run;constraintsInvalid=false;playbackInvalidated=false;appliedWeather={...sensors.getScenarioSnapshot().environment};selectedDevices.clear();
     report.requestId=request.id;report.updateReason=request.updateReason;report.equipmentSnapshot=request.snapshot.equipmentSnapshot;run.requestId=request.id;run.updateReason=request.updateReason;run.equipmentSnapshot=request.snapshot.equipmentSnapshot;
     const previousPlanId=plan?.id;originalRun=run;plan=report.plans.find(p=>p.id===previousPlanId)??report.plans.find(p=>p.id===report.recommendedId)??report.plans[0];
+    briefPlanIds.clear();briefPlanIds.add(plan.id);
     if(!scheduler.getState().staleResult)threatConfigs=structuredClone(report.settings.threatConfigs);
     $('task3-mobile-repair').checked=false;
     $('task3-progress-side').value=1;$('task3-condition').replaceChildren(...report.conditions.map(c=>new Option(c.name,c.id)));renderAll();publishSimulation();
     if(pendingThreatKey){const pending=pendingThreatKey;pendingThreatKey=null;startThreatSimulation(pending);}
     setMobileStatus('可勾选启用；只搜索当前方案、当前工况的盲点。');setStatus(`推演完成 · ${request.updateReason} · ${report.candidateCount} 候选 / ${report.sampling.samples.length} 采样 / ${(report.durationMs/1000).toFixed(1)} s · 推荐「${plan.name}」`);controlsEnabled();updateDiagnostics();
    }else if(data.type==='mobile-progress'){
-    if(data.requestId!==mobileRequestId||!mobilePending)return;const v=data.value,label={search:'搜索地表候选并逐点实判','fine-search':'警车移位细搜剩余盲点（25 米网格）',select:'贪心选择并校核 EMC',recalculate:'重算全部工况与设备贡献'}[v.stage]??'移动补盲';
+    if(data.requestId!==mobileRequestId||!mobilePending)return;const v=data.value,label={search:'检查首批候选驻点','fine-search':'复查剩余采样点的周边地表','area-search':'检查本次建模范围内的地表网格',select:'选择驻点并复核电磁兼容',recalculate:'重算全部工况与设备贡献'}[v.stage]??'移动补盲';
     setMobileStatus(`${label} ${v.completed}/${v.total}`);setStatus(`移动补盲后台计算中：${label} ${v.completed}/${v.total}`);updateDiagnostics();
    }else if(data.type==='mobile-repair-result'){
     if(data.requestId!==mobileRequestId||!mobilePending||mobileReportRequestId!==report?.requestId)return;const result=data.result;if(result.planId!==plan.id){mobileFail('方案已变化，结果未应用');return;}
@@ -887,7 +970,7 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
   const size=`东西 ${scope.widthM.toFixed(0)} m × 南北 ${scope.depthM.toFixed(0)} m`;status.dataset.tone=scope.clipped?'warning':'';
   status.textContent=scope.clipped?`地形数据未覆盖全部请求范围，已按有效区域裁切（${size}）；仅计算有数据的区域，不外推覆盖。`:`本次范围：${size}。采样与覆盖未外推无数据区域。`;
  }
- function renderAll(){refreshRules();fleet.refresh();deviceDisplay=createDeviceDisplayMap(plan.devices);renderScopeStatus();renderPlans();renderEmc();drawCommon();updateDiagnostics();}
+ function renderAll(){renderThreatConfig();refreshRules();fleet.refresh();deviceDisplay=createDeviceDisplayMap(plan.devices);renderScopeStatus();renderPlans();renderEmc();drawCommon();updateDiagnostics();}
  // 飞行模块由 planning/ui.js 独立维护，任务三只负责推演与工况数据。
  function publishSimulation(){}
  function startPipeline({requestId,updateReason}){
@@ -982,6 +1065,7 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
   $('task3-device-explanation-status').textContent=explanationExporting?'正在生成中文 PDF…':!valid?'请先生成当前参数下的有效方案。':`已勾选 ${selectedDevices.size} 台设备，下载包含技术说明与通俗解释的合并 PDF。`;
  }
  $('task3-device-list').addEventListener('change',event=>{const id=event.target.dataset.deviceId;if(!id)return;if(event.target.checked)selectedDevices.add(id);else selectedDevices.delete(id);updateExplanationButton();updateDiagnostics();});
+ $('task3-plans-table').addEventListener('change',event=>{const id=event.target.dataset.briefPlanId;if(!id)return;if(event.target.checked)briefPlanIds.add(id);else briefPlanIds.delete(id);pdfController?.abort();updatePdfVisibility();updateDiagnostics();});
  $('task3-device-explanation').onclick=async()=>{
   if(!report||!plan||busy||constraintsInvalid||scheduler.getState().staleResult||!selectedDevices.size||explanationExporting)return;
   const input=structuredClone({report,run,activePlanId:plan.id,conditionId:report.conditions[conditionIndex()].id,deviceIds:[...selectedDevices]});
@@ -990,14 +1074,14 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
   catch(error){setStatus(`解释明细下载失败：${error.message}`,'error');}
   finally{explanationExporting=false;updateExplanationButton();}
  };
- const markInputsChanged=()=>{playbackInvalidated=true;if(threatPlaying||pendingThreatKey)stopThreatPlayback();scheduler.markStale();controlsEnabled();updateDiagnostics();};
+ const markInputsChanged=()=>{if(customPending)resetCustomEditing();playbackInvalidated=true;if(threatPlaying||pendingThreatKey)stopThreatPlayback();scheduler.markStale();controlsEnabled();updateDiagnostics();};
  sensors.subscribeEquipmentChanges(snapshot=>{renderEquipmentSelection(snapshot);markInputsChanged();});
  sensors.subscribeScenarioChanges(markInputsChanged);
  const pipelineInputSelector='#task3-scope-width,#task3-scope-depth,#task3-spacing,#task3-budget,#task3-max-devices,#task3-weights input,#task3-costs input,#task3-plan-types input,#task3-threat-count,#task3-threat-azimuths,#task3-threat-agl,#task3-threat-speed';
  panel.addEventListener('input',event=>{if(event.target.matches(pipelineInputSelector))markInputsChanged();});
  // 事件
  function setTask3Visibility(visible){
-  task3WindowVisible=visible;
+  task3WindowVisible=visible;fleet.refresh();
   if(!visible){deviceDemo.stop();resetCustomEditing();stopBuildingSelection();}
   updateLayerVisibility();
   deviceHover.hide();deviceHover.closePin();
@@ -1005,11 +1089,15 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
  button.onclick=()=>{workspace.activateView('task3');setTask3Visibility(true);};
  app.addEventListener('view-change',event=>setTask3Visibility(event.detail==='task3'));
  $('task3-threat').replaceChildren(...Object.entries(THREAT_SCENARIOS).map(([k,s])=>new Option(s.name,k)));
- $('task3-threat').onchange=()=>selectThreatScenario($('task3-threat').value);
+ $('task3-threat').onchange=()=>{
+  const key=$('task3-threat').value;
+  $('ac8-sim-scenario').value=key;
+  selectThreatScenario(key);
+ };
  for(const id of ['task3-threat-count','task3-threat-azimuths','task3-threat-agl','task3-threat-speed']){
   $(id).addEventListener('input',saveThreatConfigForm);$(id).addEventListener('change',saveThreatConfigForm);
  }
- $('task3-threat-defaults').onclick=()=>{const key=$('task3-threat').value,restored=key==='single'?restoreDefaultSingle():false;if(key!=='single')resetCustomEditing();threatConfigs[key]=structuredClone(DEFAULT_THREAT_CONFIGS[key]);renderThreatConfig();if(restored)updateDiagnostics();else markInputsChanged();};
+ $('task3-threat-defaults').onclick=()=>{const key=$('task3-threat').value,restored=key==='single'?restoreDefaultSingle():false;if(key!=='single')resetCustomEditing();threatConfigs[key]=structuredClone(DEFAULT_THREAT_CONFIGS[key]);renderThreatConfig();if(restored&&JSON.stringify(normalizeThreatConfig(key,report.settings.threatConfigs[key]))===JSON.stringify(normalizeThreatConfig(key,threatConfigs[key])))updateDiagnostics();else markInputsChanged();};
  $('task3-restore-defaults').onclick=()=>{
   stopBuildingSelection();buildingSelector.clear();
   $('task3-scope-width').value=2400;$('task3-scope-depth').value=2400;$('task3-spacing').value=500;$('task3-budget').value=600;$('task3-max-devices').value=64;
@@ -1018,7 +1106,7 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
   resetThreatVisuals();threatConfigs=structuredClone(DEFAULT_THREAT_CONFIGS);renderThreatConfig();
   markInputsChanged();
  };
- $('task3-plan').onchange=()=>{selectedDevices.clear();restoreMobileRepair();$('task3-mobile-repair').checked=false;setMobileStatus('已切换方案并清理移动补盲，可按当前方案重新启用。');plan=report.plans.find(p=>p.id===$('task3-plan').value);renderAll();publishSimulation();setStatus(`已切换到「${plan.name}」：地图、盲区、EMC、方案详情已同步更新。`);};
+ $('task3-plan').onchange=()=>{resetCustomEditing();selectedDevices.clear();restoreMobileRepair();$('task3-mobile-repair').checked=false;setMobileStatus('已切换方案并清理移动补盲，可按当前方案重新启用。');plan=report.plans.find(p=>p.id===$('task3-plan').value);renderAll();publishSimulation();setStatus(`已切换到「${plan.name}」：地图、盲区、EMC、方案详情已同步更新。`);};
  $('task3-condition').onchange=()=>{
   deviceDemo.stop();deviceHover.hide();deviceHover.closePin();resetCustomEditing();fleet.refresh();
   renderPlans();drawBlindCoverage();publishSimulation();updateDiagnostics();
@@ -1028,31 +1116,155 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
   if(!checkbox.checked){restoreMobileRepair();renderAll();publishSimulation();setMobileStatus('已取消移动补盲，恢复原方案设备、盲点、覆盖贡献与 EMC。');setStatus('已恢复原方案。');return;}
   if(mobileSnapshots.has(plan.id))return; // 重复勾选不叠加设备或重复请求。
   busy=true;mobilePending=true;mobileReportRequestId=report.requestId;const requestId=++mobileRequestId;deviceHover.hide();setMobileStatus('正在后台搜索当前盲点附近的有效地表候选…');setStatus('移动补盲后台计算中，不会重跑整套流水线。');controlsEnabled();updateDiagnostics();
-  getWorker().postMessage({type:'mobile-repair',site:getSite?.()??null,requestId,baseURL:new URL('./',location.href).href,equipmentSnapshot:report.equipmentSnapshot,input:{plan,sampling:report.sampling,equipment:report.equipment,settings:report.settings,environment:report.environment,target:report.target,conditionId:$('task3-condition').value,equipmentSnapshot:report.equipmentSnapshot}});
+  getWorker().postMessage({type:'mobile-repair',requestId,...mobileInput(plan)});
  };
  for(const cb of app.querySelectorAll('#task3-blind-legend input'))cb.onchange=()=>{for(const [cat,{mesh}] of Object.entries(blindMeshes))mesh.visible=app.querySelector(`input[data-category="${cat}"]`).checked;};
+ for(const id of ['task3-plan','task3-condition','task3-device-list']){
+  $(id).addEventListener('change',()=>pdfController?.abort());
+ }
+ function requestExportCoverage(input,site,signal,onProgress){
+  return new Promise((resolve,reject)=>{
+   let instance,done=false;
+   const finish=(callback,value)=>{if(done)return;done=true;signal?.removeEventListener('abort',abort);instance?.terminate();callback(value);};
+   const abort=()=>finish(reject,new DOMException('导出已取消','AbortError'));
+   if(signal?.aborted){abort();return;}
+   try{instance=new Worker(new URL('./worker.js',import.meta.url),{type:'module'});}catch(error){finish(reject,error);return;}
+   const requestId=crypto.randomUUID?.()??`export-${Date.now()}-${Math.random()}`;
+   instance.onmessage=({data})=>{
+    if(data.requestId!==requestId)return;
+    if(data.type==='export-coverage-progress')onProgress?.(data.value);
+    else if(data.type==='export-coverage-result')finish(resolve,{...data.result,sceneKey:data.sceneKey});
+    else if(data.type==='error')finish(reject,Error(data.message));
+   };
+   instance.onerror=event=>{event.preventDefault?.();finish(reject,Error(event.message||'导出覆盖后台计算失败'));};
+   signal?.addEventListener('abort',abort,{once:true});
+   try{instance.postMessage({type:'export-coverage',requestId,site:site??null,baseURL:new URL('./',location.href).href,input});}
+   catch(error){finish(reject,error);}
+  });
+ }
+ async function captureCurrentPlatformViews(identity,isCurrent,includeThreats){
+  const original={tab:activeTab,sub:activeSub},captures={};
+  const definitions=[
+   ['parameters','input','scope','当前推演输入与参数设置'],
+   ['comparison','plans',null,'当前方案对比与量化结果'],
+   ['blindspots','blindspots','blind','当前工况盲区分析'],
+   ['mobile','blindspots','mobile','当前警车补盲与日常调度'],
+   ['emc','emc',null,'当前方案电磁兼容校核'],
+   ['threats','plans',null,'当前方案已运行威胁推演'],
+  ];
+  try{
+   for(const [id,tab,sub,title] of definitions){
+    if(id==='threats'&&!includeThreats)continue;
+    if(!isCurrent())throw Error('当前方案已变化，请重新导出。');
+    activeTab=tab;activeSub=sub;applyTab();
+    const element=panel.closest('#task3-window')??panel;
+    if(id==='threats')$('task3-threat-evidence').open=true;
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    setStatus(`正在采集平台截图：${title}…`);
+    captures[id]=await capturePlatformPanel({element,identity,panel:id,title});
+   }
+   return captures;
+  }finally{activeTab=original.tab;activeSub=original.sub;applyTab();}
+ }
  async function exportReport(brief){
-  if(!report||!run||busy||pdfExporting||constraintsInvalid||scheduler.getState().staleResult)return;
+  if(!report||!run||!plan||busy||pdfExporting||constraintsInvalid||scheduler.getState().staleResult)return;
   const currentReport=report,currentRun=run,currentPlan=plan,conditionId=$('task3-condition').value;
-  const isCurrent=()=>report===currentReport&&run===currentRun&&currentPlan===plan&&conditionId===$('task3-condition').value&&!busy&&!constraintsInvalid&&!scheduler.getState().staleResult;
-  pdfExporting=true;updatePdfVisibility();setStatus(brief?'正在生成精简版 PDF…':'正在生成完整版 PDF…');
+  const selectedIds=[...selectedDevices],siteKey=task3SceneKey,briefPlans=brief?selectedBriefPlans(currentReport):[];
+  if(brief&&(briefPlans.length<1||briefPlans.length>3)){setStatus('请先在方案对比表勾选 1–3 套精简版导出方案。','warning');updatePdfVisibility();return;}
+  const briefIds=briefPlans.map(item=>item.id),controller=new AbortController();
+  pdfController=controller;
+  const isCurrent=()=>!controller.signal.aborted&&siteKey===task3SceneKey&&selectedIds.length===selectedDevices.size&&selectedIds.every(id=>selectedDevices.has(id))&&report===currentReport&&run===currentRun&&currentPlan===plan&&conditionId===$('task3-condition').value&&(!brief||JSON.stringify(orderedBriefPlanIds(report,briefPlanIds))===JSON.stringify(briefIds))&&!busy&&!constraintsInvalid&&!scheduler.getState().staleResult;
+  const kind=brief?'brief':'full',suffix=brief?'精简版':'完整版';
+  pdfExporting=true;updatePdfVisibility();setStatus(brief?`正在生成 ${briefPlans.length} 套方案的精简版 PDF…`:'正在生成完整版 PDF…');
+  const cancelWatch=setInterval(()=>{if(!isCurrent())controller.abort();},250);
   try{
    const book=await loadRuleBook();
    if(!isCurrent())throw Error('当前方案已变化，请重新导出。');
-   const review={book,previousInputs,sceneName:report.sceneName??getSite?.()?.label,daily:fleet.getEstimate()};
-   await exportDeploymentPdf({report,run,activePlanId:plan.id,conditionId,review,brief,isCurrent});
-   setStatus(`已生成${brief?'精简版':'完整版'}方案 PDF。`);
-  }catch(error){setStatus(`无法生成部署方案 PDF：${error.message}`,'error');}
-  finally{pdfExporting=false;controlsEnabled();}
+   const site=getSite?.(),sceneId=site?.id??'recon',metadata=city.metadata??{};
+   const sceneName=currentReport.sceneName??site?.label??metadata.name??'当前场景';
+   const model=getActiveModel();
+   const identity={sceneId,runId:currentRun.runId,planId:currentPlan.id,conditionId},captureIdentity={...identity,sceneName};
+   const ids=brief?[]:representativeDeviceIds(currentPlan,conditionId,selectedIds);
+   if(brief){
+    const briefCoverageByPlan={};
+    for(const [index,modulePlan] of briefPlans.entries()){
+     const pairIds=selectBriefDevicePair(modulePlan,currentReport.sampling.bounds.core).deviceIds;
+     setStatus(`正在实判「${briefPlanDisplayName(modulePlan)}」设备对真实覆盖（${index+1}/${briefPlans.length}）…`);
+     const coverage=await requestExportCoverage({plan:modulePlan,samples:currentReport.sampling.samples,
+      settings:currentReport.settings,environment:currentReport.environment,target:currentReport.target,
+      conditionId,deviceIds:pairIds,runId:currentRun.runId,reportRequestId:currentReport.requestId},site,controller.signal,
+      value=>{if(isCurrent())setStatus(`正在实判「${briefPlanDisplayName(modulePlan)}」设备覆盖 ${value.completed}/${value.total}…`);});
+     if(!isCurrent())throw Error('当前方案已变化，请重新导出。');
+     if(coverage.sceneKey!==siteKey||coverage.planId!==modulePlan.id||coverage.conditionId!==conditionId||
+      coverage.runId!==currentRun.runId||coverage.reportRequestId!==currentReport.requestId||
+      coverage.sampleCount!==currentReport.sampling.samples.length||JSON.stringify(coverage.deviceIds)!==JSON.stringify(pairIds))throw Error('设备覆盖计算身份与当前导出快照不一致。');
+     for(const id of pairIds)if(!Array.isArray(coverage.masks?.[id])||coverage.masks[id].length!==currentReport.sampling.samples.length)throw Error(`设备 ${id} 缺少等长真实覆盖掩膜。`);
+     briefCoverageByPlan[modulePlan.id]={...coverage,sceneId,runId:currentRun.runId,planId:modulePlan.id,conditionId,sceneName,
+      origin:[...currentReport.sampling.bounds.core]};
+    }
+    const review={book,previousInputs,sceneName,daily:briefPlans.some(item=>item.id===currentPlan.id)?fleet.getEstimate():null,
+     scene:{...(model.reportScene??{buildingCount:metadata.sourceFeatures,minHeight:metadata.minHeight,
+      maxHeight:metadata.maxHeight,terrainModel:metadata.terrain?.rows?'地形网格':null,
+      terrainResolution:metadata.terrain?.resolution,terrainCRS:metadata.terrain?.crs}),
+      imagery:Boolean(model.ground?.material?.map)},briefCoverageByPlan};
+    const payload=buildPlanExportPayload({report:currentReport,run:currentRun,activePlanId:currentPlan.id,conditionId,review,sceneId,sceneName,kind,selectedPlanIds:briefIds});
+    const blob=await postPlanExport(payload,{signal:controller.signal});
+    if(!isCurrent())throw Error('导出期间方案、工况或勾选已变化，请重新导出。');
+    downloadBlob(blob,planExportFilename({sceneName:payload.sceneName,kind,plans:briefPlans}));
+    setStatus(`已生成 ${briefPlans.length} 套方案、共 ${briefPlans.length*3} 页的精简版 PDF。`);return;
+   }
+   if(!ids.length)throw Error('当前方案没有可导出的代表设备。');
+   setStatus('正在按当前工况重新逐点判定代表设备覆盖…');
+   const coverage=await requestExportCoverage({plan:currentPlan,samples:currentReport.sampling.samples,
+    settings:currentReport.settings,environment:currentReport.environment,target:currentReport.target,
+    conditionId,deviceIds:ids,runId:currentRun.runId,reportRequestId:currentReport.requestId},site,controller.signal,
+    value=>{if(isCurrent())setStatus(`正在实判设备覆盖 ${value.completed}/${value.total}…`);});
+   if(!isCurrent())throw Error('当前方案已变化，请重新导出。');
+   if(coverage.sceneKey!==siteKey||coverage.planId!==currentPlan.id||coverage.conditionId!==conditionId||
+    coverage.runId!==currentRun.runId||coverage.reportRequestId!==currentReport.requestId||
+    coverage.sampleCount!==currentReport.sampling.samples.length||JSON.stringify(coverage.deviceIds)!==JSON.stringify(ids))throw Error('设备覆盖计算身份与当前导出快照不一致。');
+   const capture=device=>({...identity,deviceId:device?.id??null,image:captureReportView({model,renderer,scene,camera,device})});
+   const figureModel=coverage.buildings?.length?{...model,ranges:coverage.buildings.map(building=>({building}))}:model;
+   const includeThreats=Object.values(currentReport.threatsByPlan?.[currentPlan.id]??{}).some(record=>record?.summary);
+   const platformViews=await captureCurrentPlatformViews(captureIdentity,isCurrent,includeThreats);
+   const review={book,previousInputs,sceneName,daily:fleet.getEstimate(),sceneView:capture(null),platformViews,
+    scene:{...(model.reportScene??{buildingCount:metadata.sourceFeatures,minHeight:metadata.minHeight,
+     maxHeight:metadata.maxHeight,terrainModel:metadata.terrain?.rows?'地形网格':null,
+     terrainResolution:metadata.terrain?.resolution,terrainCRS:metadata.terrain?.crs}),
+     imagery:Boolean(model.ground?.material?.map)},
+    selection:{planId:currentPlan.id,deviceIds:ids},deviceEvidence:{[currentPlan.id]:{}}};
+   for(const id of ids){
+    if(!isCurrent())throw Error('当前方案已变化，请重新导出。');
+    const device=currentPlan.devices.find(d=>d.id===id),coverageMask=coverage.masks[id];
+    if(!device)throw Error('当前方案缺少所选设备。');
+    if(!Array.isArray(coverageMask)||coverageMask.length!==currentReport.sampling.samples.length)throw Error(`设备 ${id} 缺少等长真实覆盖掩膜。`);
+    setStatus(`正在绘制设备 ${device.name??id} 的部署、覆盖与三维证据…`);
+    review.deviceEvidence[currentPlan.id][id]=captureDeviceEvidence({model:figureModel,renderer,scene,camera,device,
+     devices:currentPlan.devices,identity:captureIdentity,samples:currentReport.sampling.samples,coverageMask,
+     buildingExclusions:currentReport.settings.buildingExclusions,core:currentReport.sampling.bounds.core,
+     coreRadiusM:currentReport.settings.coreRadius});
+    await new Promise(resolve=>requestAnimationFrame(resolve));
+   }
+   if(!isCurrent())throw Error('当前方案已变化，请重新导出。');
+   const payload=buildPlanExportPayload({report:currentReport,run:currentRun,activePlanId:currentPlan.id,conditionId,review,sceneId,sceneName,kind});
+   const blob=await postPlanExport(payload,{signal:controller.signal});
+   if(!isCurrent())throw Error('导出期间方案或工况已变化，请重新导出。');
+   downloadBlob(blob,planExportFilename({sceneName:payload.sceneName,planName:currentPlan.name,kind}));
+   setStatus(`已生成${suffix}方案 PDF。`);
+  }catch(error){
+   if(!isCurrent())setStatus('当前方案、工况或精简版勾选已变化，已取消 PDF 导出。');
+   else setStatus(`无法生成部署方案 PDF：${error.message}`,'error');
+  }finally{clearInterval(cancelWatch);pdfController=null;pdfExporting=false;controlsEnabled();}
  }
  $('task3-export-pdf').onclick=()=>exportReport(false);
  $('task3-export-brief').onclick=()=>exportReport(true);
  function setScene(site,{coreChanged=false}={}){
   const key=site?.base??'recon';if(key===task3SceneKey&&!coreChanged)return;task3SceneKey=key;
+  pdfController?.abort();
   deviceDemo.clearScene();
   generatePane.querySelector('.hint').textContent='选择一套或多套方案后生成；未勾选的方案不会进入方案对比、威胁验证和 PDF 导出。';
   resetCustomEditing();customDefaultSingles=new Map();
-  stopBuildingSelection();buildingError='';buildingSelector.refresh();constraintsInvalid=false;selectedDevices.clear();
+  stopBuildingSelection();buildingError='';buildingSelector.refresh();constraintsInvalid=false;selectedDevices.clear();briefPlanIds.clear();
   activePipelineRequest=null;lastRequestSnapshot=null;worker?.terminate();worker=null;
   mobileReportRequestId=null;mobileRequestId++;
   previousInputs=null;ruleView=null;appliedWeather=sensors.getScenarioSnapshot().environment;report=null;run=null;originalRun=null;plan=null;deviceDisplay=createDeviceDisplayMap();mobileSnapshots=new Map();mobilePending=false;busy=false;pendingThreatKey=null;threatFrameIndex=0;threatFrameTime=0;scheduler.cancel();
@@ -1071,7 +1283,8 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
   if(value){deviceDemo.stop();resetCustomEditing();stopBuildingSelection();setThreatTracking(false);stopThreatPlayback();pendingThreatKey=null;}
   controlsEnabled();updateLayerVisibility();updateDiagnostics();
  }
- return {panel,layer,setStatus,setScene,setMapSwitching,setAppliedWeather,getPlanChatContext,showTab(id){if(!TABS[id])return;activeTab=id;activeSub=TABS[id].subs[0]?.[0]??null;applyTab();},setMapActive(value){mapActive=!!value;if(!mapActive){deviceDemo.stop();resetCustomEditing();stopBuildingSelection();}updateLayerVisibility();updateDiagnostics();},selectThreatScenario,startThreatSimulation,pauseThreatSimulation,getThreatPlayback,getThreatResult,setThreatSpeed,setThreatProgress,renderDeviceDemo:deviceDemo.render,isPlayingRecordedFlight:()=>threatPlaying,update(stamp){
+ return {panel,layer,setStatus,setScene,setMapSwitching,setAppliedWeather,getPlanChatContext,showTab(id){if(!TABS[id])return;activeTab=id;activeSub=TABS[id].subs[0]?.[0]??null;applyTab();},setMapActive(value){mapActive=!!value;fleet.refresh();if(!mapActive){deviceDemo.stop();resetCustomEditing();stopBuildingSelection();}updateLayerVisibility();updateDiagnostics();},selectThreatScenario,startThreatSimulation,pauseThreatSimulation,getThreatPlayback,getThreatResult,setThreatSpeed,setThreatProgress,renderDeviceDemo:deviceDemo.render,isPlayingRecordedFlight:()=>threatPlaying,update(stamp){
+  fleet.update(stamp);
   if(threatPlaying)threatPlayLoop(stamp);
   if(layer.visible){
    if(activeHalos.size){

@@ -62,6 +62,10 @@ Windows 下双击 `启动平台.bat`，按下方说明自动准备依赖并启�
 
 无需手动运行 `requirements.txt` 或 `prepare_data.py`。之后每次双击即可启动。
 
+依赖安装完成后，也可以在 PowerShell 运行 `npm.cmd run dev`。该命令使用项目 `.venv`，同时启动 Python 后端和 Vite 前端，检查 `/api/sites` 与设备目录接口后打开浏览器；按 Ctrl+C 同时停止两者。`npm run dev:integrated` 是同一入口。若提示 `.venv` 的 Python 路径失效，用已安装的 Python 3.12+ 执行 `python -m venv --upgrade .venv`。
+
+已有旧的开发服务时，先在原终端按 Ctrl+C 关闭，避免端口占用。可用 `npm.cmd run dev -- --no-browser --port 5174 --api-port 8766` 指定其他端口。仅调试前端且已自行启动后端时，使用 `npm run dev:frontend`；它通过 `CAPABILITY_API_URL`（默认 `http://127.0.0.1:8765`）连接后端。
+
 仓库已包含准备好的基础场景和深圳、杭州、无锡等站点模型；北京故宫、大兴机场、北京—通州铁路的数据作为归档保留。使用站点场景时，请确保 `public/data` 中对应的模型文件已完整下载。
 
 ### macOS / Linux

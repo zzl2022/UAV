@@ -65,6 +65,13 @@ test('task3 pipeline: 装备选择注入生效，非法预设被拒',async()=>{
  assert.deepEqual([...types].sort(),['radar-03d','radio-tdoa'].sort());
 });
 
+test('task3 pipeline: 第四方案门控未通过时网页仍只有三个正式方案',()=>{
+ const source=readFileSync(new URL('../src/task3/ui.js',import.meta.url),'utf8');
+ const options=[...source.matchAll(/data-plan-type="([^"]+)"/g)].map(match=>match[1]);
+ assert.deepEqual(options,['economy','balanced','enhanced']);
+ assert.doesNotMatch(source,/data-plan-type="(?:calibrated|compiled|search|zero-sum)"/);
+});
+
 test('task3 pipeline: 方案生成仅包含勾选的方案类型',async()=>{
  const base={city,query,weights:{...METRIC_WEIGHTS},progress:()=>{},yieldTask};
  const only=await runTask3Pipeline({...base,planTypes:['economy']});

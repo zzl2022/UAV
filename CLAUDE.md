@@ -66,8 +66,10 @@ npm ci
 # Windows 一体化启动（页面 5173，Python 服务 8765）
 .\启动平台.bat
 
-# 仅前端（光电/声学的资料基础评估不可用）
+# 一体化启动（Python 8765 + Vite 5173，自动打开浏览器）
 npm.cmd run dev
+# 仅前端（光电/声学的资料基础评估不可用；需自行启动后端）
+npm.cmd run dev:frontend
 ```
 
 浏览器打开 `http://127.0.0.1:5173/`。页面和 Python 服务都要运行才能做光电/声学评估；静态部署 `dist/` 时需另配 `/api/capabilities` 反向代理到 Python 服务。
