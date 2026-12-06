@@ -8,7 +8,7 @@ import {DEFAULT_THREAT_CONFIGS,THREAT_CONFIG_LIMITS} from './constants.js';
 const DEG=Math.PI/180,STEP=20,CLEARANCE=25;
 const GEOMETRY_FAIL=['近距盲区','超出标称距离','超出方位视场','超出俯仰视场','目标无线电静默','目标信号不在接收频段'];
 
-// 径向与自定义折线共用坡度包络、建筑净空修复和三维距离计时，保证两类路线口径一致。
+// 默认径向场景使用坡度包络。手绘轨迹单独校验，不移动用户的点。
 function finalizeRoute(query,positions,speedMps,startDelayS){
  const slopeEnvelope=()=>{
   for(let i=1;i<positions.length;i++){const d=Math.hypot(positions[i][0]-positions[i-1][0],positions[i][2]-positions[i-1][2]);positions[i][1]=Math.max(positions[i][1],positions[i-1][1]-d/3);}
@@ -63,31 +63,135 @@ export function buildRadialRoute(query,bounds,{azimuthDeg,aglM,speedMps,id,start
  return {id,azimuthDeg,...finalizeRoute(query,positions,speedMps,startDelayS),speed:speedMps,aglM,startDelayS,skipped,launch:{requestedBufferM:LAUNCH_BUFFER_M,actualBufferM:distanceToBounds(positions[0][0],positions[0][2],bounds),clippedByMap:startRadius<requestedRadius-1e-6,startRadiusM:startRadius,endRadiusM:endRadius},notes:'按来向角直线穿越核心至对称位置；起点距部署范围 1000 m，起终点受有效地图边界限制；高程取 max(地面+agl, 表面+25)，坡度包络 ±1/3，建筑阻挡抬升；不是真实导航方案。'};
 }
 
-// 用户路点接受 [x,z] 或 [x,y,z]；输入 y 不参与飞行高度，高度统一由当前地形、AGL 与表面净空计算。
+// 自定义路线采用有限网格：先找同一高度剖面上的水平绕行，再允许在 0–100 m AGL 内爬升/下降。
+const CUSTOM_GRID=20,CUSTOM_DETOUR=240,CUSTOM_CLEARANCE=1,CUSTOM_MAX_STATES=120000;
+const customDistance=(a,b)=>Math.hypot(...a.map((value,index)=>value-b[index]));
+function customPositionConflict(query,position,clearance=CUSTOM_CLEARANCE){
+ const [x,y,z]=position,ground=query.groundAt(x,z),surface=query.surfaceAt(x,z);
+ if(!Number.isFinite(ground))return '缺少有效地形高程';
+ if(!Number.isFinite(surface))return '缺少有效表面高程';
+ if(y-ground<-.001||y-ground>100.001)return '离地高度超出 0–100 米';
+ if(surface>ground+.01&&y<surface+clearance-.001)return '与建筑相交或安全净空不足';
+ return '';
+}
+function customSegmentConflict(query,a,b){
+ const steps=Math.max(1,Math.ceil(customDistance(a,b)/(STEP/2)));
+ for(let i=0;i<=steps;i++){
+  const t=i/steps,position=a.map((value,index)=>value+(b[index]-value)*t),conflict=customPositionConflict(query,position);
+  if(conflict)return conflict;
+ }
+ const hit=query.trace(a,b);
+ return !hit||hit.blocked||hit.known===false?'与地图模型相交或缺少地形':'';
+}
+function customAxis(a,b){
+ const low=Math.min(a,b)-CUSTOM_DETOUR,high=Math.max(a,b)+CUSTOM_DETOUR,values=[low,a,b,high];
+ for(let value=Math.ceil(low/CUSTOM_GRID)*CUSTOM_GRID;value<high;value+=CUSTOM_GRID)values.push(value);
+ return values.sort((x,y)=>x-y).filter((value,index,array)=>!index||value!==array[index-1]);
+}
+function customGridSearch(query,start,end,startAgl,endAgl,vertical,segmentIndex){
+ const xs=customAxis(start[0],end[0]),zs=customAxis(start[2],end[2]);
+ const levels=vertical?[...Array.from({length:11},(_,index)=>index*10),startAgl,endAgl].sort((a,b)=>a-b).filter((value,index,array)=>!index||Math.abs(value-array[index-1])>1e-8):[null];
+ if(xs.length*zs.length*levels.length>CUSTOM_MAX_STATES)throw Error(`第 ${segmentIndex} 段超出 ${CUSTOM_MAX_STATES} 状态的有界搜索上限`);
+ const startKey=`${xs.indexOf(start[0])},${zs.indexOf(start[2])},${vertical?levels.findIndex(value=>Math.abs(value-startAgl)<1e-8):0}`;
+ const endKey=`${xs.indexOf(end[0])},${zs.indexOf(end[2])},${vertical?levels.findIndex(value=>Math.abs(value-endAgl)<1e-8):0}`;
+ const states=new Map(),validity=new Map();
+ function state(key){
+  if(states.has(key))return states.get(key);
+  const [ix,iz,il]=key.split(',').map(Number),x=xs[ix],z=zs[iz],ground=query.groundAt(x,z);
+  let agl=levels[il];
+  if(!vertical){const dx=end[0]-start[0],dz=end[2]-start[2],scale=dx*dx+dz*dz,t=scale?Math.max(0,Math.min(1,((x-start[0])*dx+(z-start[2])*dz)/scale)):0;agl=startAgl+(endAgl-startAgl)*t;}
+  const value={key,ix,iz,il,position:[x,ground+agl,z]};states.set(key,value);return value;
+ }
+ function valid(key){
+  if(!validity.has(key))validity.set(key,!customPositionConflict(query,state(key).position));
+  return validity.get(key);
+ }
+ if(!valid(startKey)||!valid(endKey))return null;
+ const offsets=vertical?[[1,0,0],[0,1,0],[-1,0,0],[0,-1,0],[1,1,0],[1,-1,0],[-1,1,0],[-1,-1,0],[0,0,1],[0,0,-1]]:[[1,0],[0,1],[-1,0],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+ const goal=state(endKey),heuristic=key=>{const current=state(key),horizontal=Math.hypot(current.position[0]-goal.position[0],current.position[2]-goal.position[2]),rise=Math.abs(current.position[1]-goal.position[1]);return vertical?horizontal+rise:Math.hypot(horizontal,rise);};
+ const open=new Set([startKey]),closed=new Set(),scores=new Map([[startKey,0]]),parents=new Map();
+ while(open.size){
+  let currentKey=null,bestF=Infinity,bestH=Infinity;
+  for(const key of open){const h=heuristic(key),f=scores.get(key)+h;if(f<bestF||(f===bestF&&(h<bestH||(h===bestH&&key<currentKey)))){currentKey=key;bestF=f;bestH=h;}}
+  if(currentKey===endKey){const keys=[currentKey];while(parents.has(keys[0]))keys.unshift(parents.get(keys[0]));return keys.map(key=>state(key).position);}
+  open.delete(currentKey);closed.add(currentKey);const current=state(currentKey);
+  for(const [dx,dz,dl=0] of offsets){
+   const ix=current.ix+dx,iz=current.iz+dz,il=current.il+dl;
+   if(ix<0||iz<0||il<0||ix>=xs.length||iz>=zs.length||il>=levels.length)continue;
+   const key=`${ix},${iz},${il}`;if(closed.has(key)||!valid(key))continue;
+   const next=state(key);if(customSegmentConflict(query,current.position,next.position))continue;
+   const horizontal=Math.hypot(next.position[0]-current.position[0],next.position[2]-current.position[2]),rise=Math.abs(next.position[1]-current.position[1]);
+   const score=scores.get(currentKey)+(vertical?horizontal+3*rise:customDistance(current.position,next.position));
+   if(score<(scores.get(key)??Infinity)){scores.set(key,score);parents.set(key,currentKey);open.add(key);}
+  }
+ }
+ return null;
+}
+function compressCustomPath(path){
+ if(path.length<3)return path;
+ const result=[path[0]];
+ for(let i=1;i<path.length-1;i++){
+  const a=result.at(-1),b=path[i],c=path[i+1],ab=b.map((value,index)=>value-a[index]),bc=c.map((value,index)=>value-b[index]);
+  const cross=Math.hypot(ab[1]*bc[2]-ab[2]*bc[1],ab[2]*bc[0]-ab[0]*bc[2],ab[0]*bc[1]-ab[1]*bc[0]),dot=ab.reduce((sum,value,index)=>sum+value*bc[index],0);
+  if(cross>1e-7||dot<=0)result.push(b);
+ }
+ result.push(path.at(-1));return result;
+}
+// 用户路点接受 [x,z] 或 [x,y,z]；输入 y 不参与飞行高度。aglM 可为旧版单值或逐节点数组。
 export function buildCustomRoute(query,{waypoints,aglM,speedMps,id='single-custom'}){
  const limits=THREAT_CONFIG_LIMITS;
- if(!Number.isFinite(aglM)||aglM<=0||aglM>limits.maxAglM)throw Error(`自定义折线离地高度必须是 (0,${limits.maxAglM}] 米内的有限数值`);
  if(!Number.isFinite(speedMps)||speedMps<=0||speedMps>limits.maxSpeedMps)throw Error(`自定义折线速度必须是 (0,${limits.maxSpeedMps}] 米/秒内的有限数值`);
  if(!Array.isArray(waypoints)||waypoints.length<2)throw Error('自定义折线至少需要两个不同有效路点');
+ const heights=Array.isArray(aglM)?(aglM.length===1?Array(waypoints.length).fill(aglM[0]):[...aglM]):Array(waypoints.length).fill(aglM);
+ if(heights.length!==waypoints.length)throw Error('自定义折线逐节点离地高度数量必须与路点数量一致');
  const normalized=waypoints.map((point,i)=>{
   if(!Array.isArray(point)||![2,3].includes(point.length)||point.some(v=>!Number.isFinite(v)))throw Error(`自定义折线路点 ${i+1} 必须是 [x,z] 或 [x,y,z] 有限数值数组`);
+  if(!Number.isFinite(heights[i])||heights[i]<0||heights[i]>100)throw Error(`自定义折线路点 ${i+1} 离地高度必须是 [0,100] 米内的有限数值`);
   return point.length===2?[point[0],point[1]]:[point[0],point[2]];
  });
- if(new Set(normalized.map(p=>p.join(','))).size<2)throw Error('自定义折线至少需要两个不同有效路点');
- const ordered=normalized.filter((point,i)=>!i||point[0]!==normalized[i-1][0]||point[1]!==normalized[i-1][1]);
- for(const [i,[x,z]] of ordered.entries())if(!Number.isFinite(query.groundAt(x,z)))throw Error(`自定义折线路点 ${i+1} 无有效地形高程`);
- const positions=[];let skipped=0;
- const append=(x,z)=>{
-  const ground=query.groundAt(x,z);if(!Number.isFinite(ground)){skipped++;return;}
-  const surface=query.surfaceAt(x,z);positions.push([x,Math.max(ground+aglM,(surface??ground)+CLEARANCE),z]);
- };
- for(let i=1;i<ordered.length;i++){
-  const a=ordered[i-1],b=ordered[i],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/STEP));
-  for(let j=0;j<n;j++){const f=j/n;append(a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f);}
+ const ordered=[],orderedHeights=[];
+ for(const [index,point] of normalized.entries()){
+  if(ordered.length&&point[0]===ordered.at(-1)[0]&&point[1]===ordered.at(-1)[1]){
+   if(heights[index]!==orderedHeights.at(-1))throw Error(`自定义折线路点 ${index+1} 与前一节点水平位置重复但离地高度不同`);
+   continue;
+  }
+  ordered.push(point);orderedHeights.push(heights[index]);
  }
- append(...ordered.at(-1));
- if(positions.length<2)throw Error(`自定义折线全段无有效地形点（跳过 ${skipped} 点）`);
- return {id,kind:'custom',azimuthDeg:null,waypoints:ordered.map(p=>[...p]),...finalizeRoute(query,positions,speedMps,0),speed:speedMps,startDelayS:0,aglM,skipped,notes:'用户有序路点构成的运动学折线；高程取 max(地面+agl, 表面+25)，坡度包络 ±1/3，建筑阻挡抬升；不是真实导航方案。'};
+ if(ordered.length<2)throw Error('自定义折线至少需要两个不同有效路点');
+ const positions=ordered.map(([x,z],index)=>{
+  const ground=query.groundAt(x,z);if(!Number.isFinite(ground))throw Error(`自定义折线路点 ${index+1} 无有效地形高程`);
+  return [x,ground+orderedHeights[index],z];
+ });
+ const paths=[];let repairs=0;
+ for(let i=1;i<positions.length;i++){
+  const start=positions[i-1],end=positions[i],startConflict=customPositionConflict(query,start),endConflict=customPositionConflict(query,end);
+  if(startConflict||endConflict)throw Error(`第 ${i} 段${startConflict?'起点':'终点'}不可行：${startConflict||endConflict}`);
+  const direct=customSegmentConflict(query,start,end);let path=[start,end],source=null;
+  if(direct){
+   path=customGridSearch(query,start,end,orderedHeights[i-1],orderedHeights[i],false,i);source='auto-horizontal';
+   if(!path){path=customGridSearch(query,start,end,orderedHeights[i-1],orderedHeights[i],true,i);source='auto-vertical';}
+   if(!path)throw Error(`第 ${i} 段不可行：水平 ±${CUSTOM_DETOUR} 米、${CUSTOM_GRID} 米网格及 0–100 米离地高度的有界搜索未找到路径（${direct}）`);
+   path=compressCustomPath(path);repairs++;
+  }
+  paths.push({path,source,segmentIndex:i});
+ }
+ const nodes=[];
+ for(const {path,source,segmentIndex} of paths)for(const [index,position] of path.entries()){
+  const first=index===0,last=index===path.length-1;if(first&&segmentIndex>1)continue;
+  const userIndex=first?segmentIndex-1:last?segmentIndex:null,[x,y,z]=position,groundM=query.groundAt(x,z);
+  nodes.push({id:userIndex===null?`auto-${segmentIndex}-${index}`:`user-${userIndex+1}`,source:userIndex===null?source:'user',automatic:userIndex===null,...(userIndex===null?{segmentIndex,clearanceM:CUSTOM_CLEARANCE}:{userIndex:userIndex+1}),position:[...position],groundM,aglM:y-groundM,timeS:0});
+ }
+ let length=0;const points=[{position:[...nodes[0].position],time:0,nodeId:nodes[0].id}];
+ for(let i=1;i<nodes.length;i++){
+  const previous=nodes[i-1].position,node=nodes[i],steps=Math.max(1,Math.ceil(customDistance(previous,node.position)/STEP));
+  for(let j=1;j<=steps;j++){
+   const position=j===steps?[...node.position]:previous.map((value,index)=>value+(node.position[index]-value)*j/steps),last=points.at(-1).position;
+   const conflict=customSegmentConflict(query,last,position);if(conflict)throw Error(`第 ${node.segmentIndex??Math.min(i,nodes.length-1)} 段最终采样不可行：${conflict}`);
+   length+=customDistance(last,position);points.push({position,time:length/speedMps,...(j===steps?{nodeId:node.id}:{})});
+  }
+  node.timeS=points.at(-1).time;
+ }
+ return {id,kind:'custom',azimuthDeg:null,waypoints:ordered,waypointAglM:orderedHeights,nodes,points,length,duration:points.at(-1).time,repairs,blockedSegments:0,speed:speedMps,startDelayS:0,aglM:Array.isArray(aglM)?[...orderedHeights]:orderedHeights[0],skipped:0,geometryVerified:true,avoidance:{horizontalFirst:true,gridM:CUSTOM_GRID,detourM:CUSTOM_DETOUR,clearanceM:CUSTOM_CLEARANCE,maxStates:CUSTOM_MAX_STATES},notes:'保留用户路点顺序和逐节点离地高度；穿楼段先水平绕行，再在 0–100 m AGL 内垂直越障；自动点、全部采样段、长度和时间均按当前 query 复核。'};
 }
 
 // 规范化单个场景配置；缺省字段继承默认值，返回的新对象和数组可直接 JSON 序列化。
@@ -121,12 +225,19 @@ export function buildThreatRoutes(query,bounds,scenarioKey,config){
 }
 
 // 逐帧推演：每帧对在场目标 × 设备先无遮挡快判、再 trace 实判；设备容量按 marginDb 降序截取，溢出如实记录。
-export async function simulateThreat({query,devices,routes,target,environment,core,coreRadius=700,interval=2,simultaneous=false,progress=()=>{},yieldTask=async()=>{}}){
+export async function simulateThreat({query,devices,routes,target,environment,core,coreRadius=700,interval=2,simultaneous=false,progress=()=>{},yieldTask=async()=>{},sharedTraceCache=null}){
  const emc=emcCheck(devices),envs=devices.map(d=>({...environment,cochannelDb:environment.cochannelDb+(emc.penalties[d.id]??0)}));
  const cache=new Map(),frames=[],trackers=new Map(routes.map(r=>[r.id,new AlarmTracker()])),stats=new Map(routes.map(r=>[r.id,{active:0,detected:0,first:null}]));
+ const performanceStats={routes:routes.length,deviceTargetPairs:0,traceRequests:0,traceCalls:0,evaluateCalls:0};
  const jobs=[];
  if(simultaneous){const t0=Math.min(...routes.map(r=>r.points[0].time)),t1=Math.max(...routes.map(r=>r.duration));for(let t=t0;t<t1;t+=interval)jobs.push({time:t});jobs.push({time:t1});}
- else for(const route of routes){for(let t=route.points[0].time;t<route.duration;t+=interval)jobs.push({time:t,route});jobs.push({time:route.duration,route});}
+ else for(const route of routes){
+  if(route.kind==='custom'){
+   // 自定义帧必须包含每个已验证采样点，避免常规帧跨过绕行拐点后直线穿楼。
+   const times=[];for(let t=route.points[0].time;t<route.duration;t+=interval)times.push(t);times.push(...route.points.map(point=>point.time),route.duration);
+   const orderedTimes=times.sort((a,b)=>a-b).filter((time,index,array)=>!index||time>array[index-1]);for(const time of orderedTimes)jobs.push({time,route});
+  }else{for(let t=route.points[0].time;t<route.duration;t+=interval)jobs.push({time:t,route});jobs.push({time:route.duration,route});}
+ }
  for(const [index,job] of jobs.entries()){
   const active=(job.route?[job.route]:routes).filter(r=>job.time>=r.points[0].time-1e-9&&job.time<=r.duration+1e-9);
   const pairs=[],targets=new Map();
@@ -136,11 +247,23 @@ export async function simulateThreat({query,devices,routes,target,environment,co
    const entry={id:route.id,routeId:route.id,azimuthDeg:route.azimuthDeg,position,insideCore:Math.hypot(position[0]-core[0],position[2]-core[2])<=coreRadius,detectedBy:[]};
    targets.set(route.id,entry);
    for(const [di,device] of devices.entries()){
+    performanceStats.deviceTargetPairs++;performanceStats.evaluateCalls++;
     const t={...target,count:1,position},base=evaluate(device,t,envs[di],{known:true,blocked:false,buildingCount:0});
     const fail=base.reasons.some(r=>GEOMETRY_FAIL.includes(r));
     let context={known:true,blocked:false,buildingCount:0};
-    if(!fail){const key=`${device.id}:${route.id}:${pointIndex}`;if(!cache.has(key))cache.set(key,query.trace(device.position,position));context=cache.get(key);}
-    const result=fail?base:evaluate(device,t,envs[di],context);
+    if(!fail){
+     performanceStats.traceRequests++;
+     const pointKey=route.kind==='custom'?time:pointIndex,key=JSON.stringify([device.id,route.id,pointKey]);
+     if(!cache.has(key)){
+      // 本地方案键保持既有逐帧口径；共享键再绑定真实端点，避免跨方案同 ID 的不同几何互相污染。
+      // sharedTraceCache 仅可在同一 query 的静态地图几何间共享，环境/工况不参与射线缓存键。
+      const sharedKey=JSON.stringify([device.id,device.position,route.id,pointKey,position]);
+      if(sharedTraceCache?.has(sharedKey))cache.set(key,sharedTraceCache.get(sharedKey));
+      else{performanceStats.traceCalls++;const traced=query.trace(device.position,position);cache.set(key,traced);sharedTraceCache?.set(sharedKey,traced);}
+     }
+     context=cache.get(key);
+    }
+    let result=base;if(!fail){performanceStats.evaluateCalls++;result=evaluate(device,t,envs[di],context);}
     if(result.status==='within-model'&&result.eligible)pairs.push({device,di,targetId:route.id,marginDb:result.marginDb});
    }
   }
@@ -172,7 +295,8 @@ export async function simulateThreat({query,devices,routes,target,environment,co
   overflowEvents:frames.reduce((s,f)=>s+f.overflow.length,0),
   overflowedTargets:overflowed.size,
  };
- return {routes,interval,frames,perTarget,summary,notes:'检出全部来自 sensors/engine.js 对 query.trace 实测几何的判定；设备并发容量按帧截取，溢出与漏探如实计数；首报时间以各目标起飞时刻为基准。'};
+ const performance={...performanceStats,frames:frames.length};
+ return {routes,interval,frames,perTarget,summary,notes:'检出全部来自 sensors/engine.js 对 query.trace 实测几何的判定；设备并发容量按帧截取，溢出与漏探如实计数；首报时间以各目标起飞时刻为基准。',performance};
 }
 
 export function threatSummaryText(result){

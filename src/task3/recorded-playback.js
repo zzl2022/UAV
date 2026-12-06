@@ -61,7 +61,8 @@ export function createRecordedPlaybackVisuals(layer){
   if(!frames?.length)return;
   const samplesById=new Map();
   for(const target of frames[0].targets)samplesById.set(target.id,[]);
-  for(let index=0;index<frames.length;index+=3){
+  const routeStride=record.custom?1:3;
+  for(let index=0;index<frames.length;index+=routeStride){
    for(const target of frames[index].targets){
     const points=samplesById.get(target.id);
     if(points)points.push(new THREE.Vector3().fromArray(target.position));

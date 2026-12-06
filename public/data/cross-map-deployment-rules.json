@@ -97,7 +97,42 @@
           "variantCovered": 0,
           "meanMarginDeltaDb": null,
           "source": "artifacts/cross-map-study/probes-recon.json",
-          "optimizationRunId": "run-20261127-045531-dgx7k"
+          "optimizationRunId": "run-20261127-045531-dgx7k",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "radio-tdoa",
+            "radio-x1c"
+          ],
+          "deviceIds": [
+            "probe-0-radio-tdoa",
+            "probe-0-radio-x1c"
+          ],
+          "testedSites": [
+            "site-10 / radio-tdoa",
+            "site-10 / radio-x1c",
+            "site-12 / radio-tdoa",
+            "site-12 / radio-x1c",
+            "site-13 / radio-tdoa",
+            "site-13 / radio-x1c",
+            "site-17 / radio-tdoa",
+            "site-17 / radio-x1c",
+            "site-2 / radio-tdoa",
+            "site-2 / radio-x1c",
+            "site-23 / radio-tdoa",
+            "site-23 / radio-x1c",
+            "site-24 / radio-tdoa",
+            "site-24 / radio-x1c",
+            "site-26 / radio-tdoa",
+            "site-26 / radio-x1c",
+            "site-3 / radio-tdoa",
+            "site-3 / radio-x1c",
+            "site-5 / radio-tdoa",
+            "site-5 / radio-x1c",
+            "site-7 / radio-tdoa",
+            "site-7 / radio-x1c",
+            "site-8 / radio-tdoa",
+            "site-8 / radio-x1c"
+          ]
         },
         {
           "mapId": "beijing",
@@ -108,7 +143,36 @@
           "variantCovered": 0,
           "meanMarginDeltaDb": null,
           "source": "artifacts/cross-map-study/probes-beijing.json",
-          "optimizationRunId": "run-20261127-045531-0a5tb"
+          "optimizationRunId": "run-20261127-045531-0a5tb",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "radio-tdoa",
+            "radio-x1c"
+          ],
+          "deviceIds": [
+            "probe-0-radio-tdoa",
+            "probe-0-radio-x1c"
+          ],
+          "testedSites": [
+            "site-1 / radio-tdoa",
+            "site-1 / radio-x1c",
+            "site-14 / radio-tdoa",
+            "site-14 / radio-x1c",
+            "site-17 / radio-tdoa",
+            "site-17 / radio-x1c",
+            "site-2 / radio-tdoa",
+            "site-2 / radio-x1c",
+            "site-29 / radio-tdoa",
+            "site-29 / radio-x1c",
+            "site-4 / radio-tdoa",
+            "site-4 / radio-x1c",
+            "site-5 / radio-tdoa",
+            "site-5 / radio-x1c",
+            "site-6 / radio-tdoa",
+            "site-6 / radio-x1c",
+            "site-7 / radio-tdoa",
+            "site-7 / radio-x1c"
+          ]
         },
         {
           "mapId": "wuxi",
@@ -119,7 +183,42 @@
           "variantCovered": 0,
           "meanMarginDeltaDb": null,
           "source": "artifacts/cross-map-study/probes-wuxi.json",
-          "optimizationRunId": "run-20261127-045530-89hdg"
+          "optimizationRunId": "run-20261127-045530-89hdg",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "radio-tdoa",
+            "radio-x1c"
+          ],
+          "deviceIds": [
+            "probe-0-radio-tdoa",
+            "probe-0-radio-x1c"
+          ],
+          "testedSites": [
+            "site-1 / radio-tdoa",
+            "site-1 / radio-x1c",
+            "site-12 / radio-tdoa",
+            "site-12 / radio-x1c",
+            "site-14 / radio-tdoa",
+            "site-14 / radio-x1c",
+            "site-16 / radio-tdoa",
+            "site-16 / radio-x1c",
+            "site-17 / radio-tdoa",
+            "site-17 / radio-x1c",
+            "site-24 / radio-tdoa",
+            "site-24 / radio-x1c",
+            "site-25 / radio-tdoa",
+            "site-25 / radio-x1c",
+            "site-27 / radio-tdoa",
+            "site-27 / radio-x1c",
+            "site-28 / radio-tdoa",
+            "site-28 / radio-x1c",
+            "site-4 / radio-tdoa",
+            "site-4 / radio-x1c",
+            "site-6 / radio-tdoa",
+            "site-6 / radio-x1c",
+            "site-9 / radio-tdoa",
+            "site-9 / radio-x1c"
+          ]
         },
         {
           "mapId": "shenzhen",
@@ -130,7 +229,42 @@
           "variantCovered": 0,
           "meanMarginDeltaDb": null,
           "source": "artifacts/cross-map-study/probes-shenzhen.json",
-          "optimizationRunId": "run-20261127-045832-i0a1b"
+          "optimizationRunId": "run-20261127-045832-i0a1b",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "radio-tdoa",
+            "radio-x1c"
+          ],
+          "deviceIds": [
+            "probe-0-radio-tdoa",
+            "probe-0-radio-x1c"
+          ],
+          "testedSites": [
+            "site-13 / radio-tdoa",
+            "site-13 / radio-x1c",
+            "site-18 / radio-tdoa",
+            "site-18 / radio-x1c",
+            "site-20 / radio-tdoa",
+            "site-20 / radio-x1c",
+            "site-21 / radio-tdoa",
+            "site-21 / radio-x1c",
+            "site-23 / radio-tdoa",
+            "site-23 / radio-x1c",
+            "site-25 / radio-tdoa",
+            "site-25 / radio-x1c",
+            "site-27 / radio-tdoa",
+            "site-27 / radio-x1c",
+            "site-29 / radio-tdoa",
+            "site-29 / radio-x1c",
+            "site-3 / radio-tdoa",
+            "site-3 / radio-x1c",
+            "site-31 / radio-tdoa",
+            "site-31 / radio-x1c",
+            "site-6 / radio-tdoa",
+            "site-6 / radio-x1c",
+            "site-8 / radio-tdoa",
+            "site-8 / radio-x1c"
+          ]
         },
         {
           "mapId": "daxing",
@@ -141,7 +275,42 @@
           "variantCovered": 0,
           "meanMarginDeltaDb": null,
           "source": "artifacts/cross-map-study/probes-daxing.json",
-          "optimizationRunId": "run-20261127-050037-zitx1"
+          "optimizationRunId": "run-20261127-050037-zitx1",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "radio-tdoa",
+            "radio-x1c"
+          ],
+          "deviceIds": [
+            "probe-0-radio-tdoa",
+            "probe-0-radio-x1c"
+          ],
+          "testedSites": [
+            "site-1 / radio-tdoa",
+            "site-1 / radio-x1c",
+            "site-10 / radio-tdoa",
+            "site-10 / radio-x1c",
+            "site-12 / radio-tdoa",
+            "site-12 / radio-x1c",
+            "site-13 / radio-tdoa",
+            "site-13 / radio-x1c",
+            "site-16 / radio-tdoa",
+            "site-16 / radio-x1c",
+            "site-17 / radio-tdoa",
+            "site-17 / radio-x1c",
+            "site-2 / radio-tdoa",
+            "site-2 / radio-x1c",
+            "site-20 / radio-tdoa",
+            "site-20 / radio-x1c",
+            "site-3 / radio-tdoa",
+            "site-3 / radio-x1c",
+            "site-6 / radio-tdoa",
+            "site-6 / radio-x1c",
+            "site-8 / radio-tdoa",
+            "site-8 / radio-x1c",
+            "site-9 / radio-tdoa",
+            "site-9 / radio-x1c"
+          ]
         },
         {
           "mapId": "hangzhou",
@@ -152,7 +321,42 @@
           "variantCovered": 0,
           "meanMarginDeltaDb": null,
           "source": "artifacts/cross-map-study/probes-hangzhou.json",
-          "optimizationRunId": "run-20261127-050226-7xeyu"
+          "optimizationRunId": "run-20261127-050226-7xeyu",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "radio-tdoa",
+            "radio-x1c"
+          ],
+          "deviceIds": [
+            "probe-0-radio-tdoa",
+            "probe-0-radio-x1c"
+          ],
+          "testedSites": [
+            "site-10 / radio-tdoa",
+            "site-10 / radio-x1c",
+            "site-11 / radio-tdoa",
+            "site-11 / radio-x1c",
+            "site-14 / radio-tdoa",
+            "site-14 / radio-x1c",
+            "site-15 / radio-tdoa",
+            "site-15 / radio-x1c",
+            "site-18 / radio-tdoa",
+            "site-18 / radio-x1c",
+            "site-21 / radio-tdoa",
+            "site-21 / radio-x1c",
+            "site-22 / radio-tdoa",
+            "site-22 / radio-x1c",
+            "site-23 / radio-tdoa",
+            "site-23 / radio-x1c",
+            "site-25 / radio-tdoa",
+            "site-25 / radio-x1c",
+            "site-3 / radio-tdoa",
+            "site-3 / radio-x1c",
+            "site-4 / radio-tdoa",
+            "site-4 / radio-x1c",
+            "site-6 / radio-tdoa",
+            "site-6 / radio-x1c"
+          ]
         },
         {
           "mapId": "nuclear",
@@ -163,7 +367,34 @@
           "variantCovered": 0,
           "meanMarginDeltaDb": null,
           "source": "artifacts/cross-map-study/probes-nuclear.json",
-          "optimizationRunId": "run-20261127-050340-1gjdd"
+          "optimizationRunId": "run-20261127-050340-1gjdd",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "radio-tdoa",
+            "radio-x1c"
+          ],
+          "deviceIds": [
+            "probe-0-radio-tdoa",
+            "probe-0-radio-x1c"
+          ],
+          "testedSites": [
+            "site-1 / radio-tdoa",
+            "site-1 / radio-x1c",
+            "site-11 / radio-tdoa",
+            "site-11 / radio-x1c",
+            "site-14 / radio-tdoa",
+            "site-14 / radio-x1c",
+            "site-2 / radio-tdoa",
+            "site-2 / radio-x1c",
+            "site-25 / radio-tdoa",
+            "site-25 / radio-x1c",
+            "site-4 / radio-tdoa",
+            "site-4 / radio-x1c",
+            "site-5 / radio-tdoa",
+            "site-5 / radio-x1c",
+            "site-8 / radio-tdoa",
+            "site-8 / radio-x1c"
+          ]
         },
         {
           "mapId": "changjiang",
@@ -174,7 +405,40 @@
           "variantCovered": 0,
           "meanMarginDeltaDb": null,
           "source": "artifacts/cross-map-study/probes-changjiang.json",
-          "optimizationRunId": "run-20261127-050351-bdew3"
+          "optimizationRunId": "run-20261127-050351-bdew3",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "radio-tdoa",
+            "radio-x1c"
+          ],
+          "deviceIds": [
+            "probe-0-radio-tdoa",
+            "probe-0-radio-x1c"
+          ],
+          "testedSites": [
+            "site-1 / radio-tdoa",
+            "site-1 / radio-x1c",
+            "site-10 / radio-tdoa",
+            "site-10 / radio-x1c",
+            "site-12 / radio-tdoa",
+            "site-12 / radio-x1c",
+            "site-16 / radio-tdoa",
+            "site-16 / radio-x1c",
+            "site-2 / radio-tdoa",
+            "site-2 / radio-x1c",
+            "site-23 / radio-tdoa",
+            "site-23 / radio-x1c",
+            "site-3 / radio-tdoa",
+            "site-3 / radio-x1c",
+            "site-4 / radio-tdoa",
+            "site-4 / radio-x1c",
+            "site-5 / radio-tdoa",
+            "site-5 / radio-x1c",
+            "site-8 / radio-tdoa",
+            "site-8 / radio-x1c",
+            "site-9 / radio-tdoa",
+            "site-9 / radio-x1c"
+          ]
         },
         {
           "mapId": "railway",
@@ -185,7 +449,40 @@
           "variantCovered": 0,
           "meanMarginDeltaDb": null,
           "source": "artifacts/cross-map-study/probes-railway.json",
-          "optimizationRunId": "run-20261127-050531-dqjul"
+          "optimizationRunId": "run-20261127-050531-dqjul",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "radio-tdoa",
+            "radio-x1c"
+          ],
+          "deviceIds": [
+            "probe-0-radio-tdoa",
+            "probe-0-radio-x1c"
+          ],
+          "testedSites": [
+            "site-11 / radio-tdoa",
+            "site-11 / radio-x1c",
+            "site-12 / radio-tdoa",
+            "site-12 / radio-x1c",
+            "site-15 / radio-tdoa",
+            "site-15 / radio-x1c",
+            "site-19 / radio-tdoa",
+            "site-19 / radio-x1c",
+            "site-2 / radio-tdoa",
+            "site-2 / radio-x1c",
+            "site-20 / radio-tdoa",
+            "site-20 / radio-x1c",
+            "site-23 / radio-tdoa",
+            "site-23 / radio-x1c",
+            "site-26 / radio-tdoa",
+            "site-26 / radio-x1c",
+            "site-4 / radio-tdoa",
+            "site-4 / radio-x1c",
+            "site-8 / radio-tdoa",
+            "site-8 / radio-x1c",
+            "site-9 / radio-tdoa",
+            "site-9 / radio-x1c"
+          ]
         }
       ],
       "limitations": [
@@ -239,7 +536,26 @@
           "variantCovered": 398,
           "meanMarginDeltaDb": -10.000000000000005,
           "source": "artifacts/cross-map-study/probes-recon.json",
-          "optimizationRunId": "run-20261127-045531-dgx7k"
+          "optimizationRunId": "run-20261127-045531-dgx7k",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "radar-03d"
+          ],
+          "deviceIds": [],
+          "testedSites": [
+            "site-10 / radar-03d",
+            "site-12 / radar-03d",
+            "site-13 / radar-03d",
+            "site-17 / radar-03d",
+            "site-2 / radar-03d",
+            "site-23 / radar-03d",
+            "site-24 / radar-03d",
+            "site-26 / radar-03d",
+            "site-3 / radar-03d",
+            "site-5 / radar-03d",
+            "site-7 / radar-03d",
+            "site-8 / radar-03d"
+          ]
         },
         {
           "mapId": "beijing",
@@ -250,7 +566,23 @@
           "variantCovered": 812,
           "meanMarginDeltaDb": -10.000000000000005,
           "source": "artifacts/cross-map-study/probes-beijing.json",
-          "optimizationRunId": "run-20261127-045531-0a5tb"
+          "optimizationRunId": "run-20261127-045531-0a5tb",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "radar-03d"
+          ],
+          "deviceIds": [],
+          "testedSites": [
+            "site-1 / radar-03d",
+            "site-14 / radar-03d",
+            "site-17 / radar-03d",
+            "site-2 / radar-03d",
+            "site-29 / radar-03d",
+            "site-4 / radar-03d",
+            "site-5 / radar-03d",
+            "site-6 / radar-03d",
+            "site-7 / radar-03d"
+          ]
         },
         {
           "mapId": "wuxi",
@@ -261,7 +593,26 @@
           "variantCovered": 374,
           "meanMarginDeltaDb": -10.000000000000002,
           "source": "artifacts/cross-map-study/probes-wuxi.json",
-          "optimizationRunId": "run-20261127-045530-89hdg"
+          "optimizationRunId": "run-20261127-045530-89hdg",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "radar-03d"
+          ],
+          "deviceIds": [],
+          "testedSites": [
+            "site-1 / radar-03d",
+            "site-12 / radar-03d",
+            "site-14 / radar-03d",
+            "site-16 / radar-03d",
+            "site-17 / radar-03d",
+            "site-24 / radar-03d",
+            "site-25 / radar-03d",
+            "site-27 / radar-03d",
+            "site-28 / radar-03d",
+            "site-4 / radar-03d",
+            "site-6 / radar-03d",
+            "site-9 / radar-03d"
+          ]
         },
         {
           "mapId": "shenzhen",
@@ -272,7 +623,26 @@
           "variantCovered": 351,
           "meanMarginDeltaDb": -10.000000000000004,
           "source": "artifacts/cross-map-study/probes-shenzhen.json",
-          "optimizationRunId": "run-20261127-045832-i0a1b"
+          "optimizationRunId": "run-20261127-045832-i0a1b",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "radar-03d"
+          ],
+          "deviceIds": [],
+          "testedSites": [
+            "site-13 / radar-03d",
+            "site-18 / radar-03d",
+            "site-20 / radar-03d",
+            "site-21 / radar-03d",
+            "site-23 / radar-03d",
+            "site-25 / radar-03d",
+            "site-27 / radar-03d",
+            "site-29 / radar-03d",
+            "site-3 / radar-03d",
+            "site-31 / radar-03d",
+            "site-6 / radar-03d",
+            "site-8 / radar-03d"
+          ]
         },
         {
           "mapId": "daxing",
@@ -283,7 +653,26 @@
           "variantCovered": 753,
           "meanMarginDeltaDb": -9.999999999999998,
           "source": "artifacts/cross-map-study/probes-daxing.json",
-          "optimizationRunId": "run-20261127-050037-zitx1"
+          "optimizationRunId": "run-20261127-050037-zitx1",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "radar-03d"
+          ],
+          "deviceIds": [],
+          "testedSites": [
+            "site-1 / radar-03d",
+            "site-10 / radar-03d",
+            "site-12 / radar-03d",
+            "site-13 / radar-03d",
+            "site-16 / radar-03d",
+            "site-17 / radar-03d",
+            "site-2 / radar-03d",
+            "site-20 / radar-03d",
+            "site-3 / radar-03d",
+            "site-6 / radar-03d",
+            "site-8 / radar-03d",
+            "site-9 / radar-03d"
+          ]
         },
         {
           "mapId": "hangzhou",
@@ -294,7 +683,26 @@
           "variantCovered": 755,
           "meanMarginDeltaDb": -10.000000000000002,
           "source": "artifacts/cross-map-study/probes-hangzhou.json",
-          "optimizationRunId": "run-20261127-050226-7xeyu"
+          "optimizationRunId": "run-20261127-050226-7xeyu",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "radar-03d"
+          ],
+          "deviceIds": [],
+          "testedSites": [
+            "site-10 / radar-03d",
+            "site-11 / radar-03d",
+            "site-14 / radar-03d",
+            "site-15 / radar-03d",
+            "site-18 / radar-03d",
+            "site-21 / radar-03d",
+            "site-22 / radar-03d",
+            "site-23 / radar-03d",
+            "site-25 / radar-03d",
+            "site-3 / radar-03d",
+            "site-4 / radar-03d",
+            "site-6 / radar-03d"
+          ]
         },
         {
           "mapId": "nuclear",
@@ -305,7 +713,22 @@
           "variantCovered": 803,
           "meanMarginDeltaDb": -9.999999999999993,
           "source": "artifacts/cross-map-study/probes-nuclear.json",
-          "optimizationRunId": "run-20261127-050340-1gjdd"
+          "optimizationRunId": "run-20261127-050340-1gjdd",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "radar-03d"
+          ],
+          "deviceIds": [],
+          "testedSites": [
+            "site-1 / radar-03d",
+            "site-11 / radar-03d",
+            "site-14 / radar-03d",
+            "site-2 / radar-03d",
+            "site-25 / radar-03d",
+            "site-4 / radar-03d",
+            "site-5 / radar-03d",
+            "site-8 / radar-03d"
+          ]
         },
         {
           "mapId": "changjiang",
@@ -316,7 +739,25 @@
           "variantCovered": 906,
           "meanMarginDeltaDb": -9.999999999999995,
           "source": "artifacts/cross-map-study/probes-changjiang.json",
-          "optimizationRunId": "run-20261127-050351-bdew3"
+          "optimizationRunId": "run-20261127-050351-bdew3",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "radar-03d"
+          ],
+          "deviceIds": [],
+          "testedSites": [
+            "site-1 / radar-03d",
+            "site-10 / radar-03d",
+            "site-12 / radar-03d",
+            "site-16 / radar-03d",
+            "site-2 / radar-03d",
+            "site-23 / radar-03d",
+            "site-3 / radar-03d",
+            "site-4 / radar-03d",
+            "site-5 / radar-03d",
+            "site-8 / radar-03d",
+            "site-9 / radar-03d"
+          ]
         },
         {
           "mapId": "railway",
@@ -327,7 +768,25 @@
           "variantCovered": 567,
           "meanMarginDeltaDb": -9.999999999999998,
           "source": "artifacts/cross-map-study/probes-railway.json",
-          "optimizationRunId": "run-20261127-050531-dqjul"
+          "optimizationRunId": "run-20261127-050531-dqjul",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "radar-03d"
+          ],
+          "deviceIds": [],
+          "testedSites": [
+            "site-11 / radar-03d",
+            "site-12 / radar-03d",
+            "site-15 / radar-03d",
+            "site-19 / radar-03d",
+            "site-2 / radar-03d",
+            "site-20 / radar-03d",
+            "site-23 / radar-03d",
+            "site-26 / radar-03d",
+            "site-4 / radar-03d",
+            "site-8 / radar-03d",
+            "site-9 / radar-03d"
+          ]
         }
       ],
       "limitations": [
@@ -381,7 +840,55 @@
           "variantCovered": 793,
           "meanMarginDeltaDb": -15.000000000000004,
           "source": "artifacts/cross-map-study/probes-recon.json",
-          "optimizationRunId": "run-20261127-045531-dgx7k"
+          "optimizationRunId": "run-20261127-045531-dgx7k",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "radar-03d",
+            "radio-tdoa",
+            "radio-x1c"
+          ],
+          "deviceIds": [
+            "probe-0-radio-tdoa",
+            "probe-0-radio-x1c"
+          ],
+          "testedSites": [
+            "site-10 / radar-03d",
+            "site-10 / radio-tdoa",
+            "site-10 / radio-x1c",
+            "site-12 / radar-03d",
+            "site-12 / radio-tdoa",
+            "site-12 / radio-x1c",
+            "site-13 / radar-03d",
+            "site-13 / radio-tdoa",
+            "site-13 / radio-x1c",
+            "site-17 / radar-03d",
+            "site-17 / radio-tdoa",
+            "site-17 / radio-x1c",
+            "site-2 / radar-03d",
+            "site-2 / radio-tdoa",
+            "site-2 / radio-x1c",
+            "site-23 / radar-03d",
+            "site-23 / radio-tdoa",
+            "site-23 / radio-x1c",
+            "site-24 / radar-03d",
+            "site-24 / radio-tdoa",
+            "site-24 / radio-x1c",
+            "site-26 / radar-03d",
+            "site-26 / radio-tdoa",
+            "site-26 / radio-x1c",
+            "site-3 / radar-03d",
+            "site-3 / radio-tdoa",
+            "site-3 / radio-x1c",
+            "site-5 / radar-03d",
+            "site-5 / radio-tdoa",
+            "site-5 / radio-x1c",
+            "site-7 / radar-03d",
+            "site-7 / radio-tdoa",
+            "site-7 / radio-x1c",
+            "site-8 / radar-03d",
+            "site-8 / radio-tdoa",
+            "site-8 / radio-x1c"
+          ]
         },
         {
           "mapId": "beijing",
@@ -392,7 +899,46 @@
           "variantCovered": 1503,
           "meanMarginDeltaDb": -15.000000000000004,
           "source": "artifacts/cross-map-study/probes-beijing.json",
-          "optimizationRunId": "run-20261127-045531-0a5tb"
+          "optimizationRunId": "run-20261127-045531-0a5tb",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "radar-03d",
+            "radio-tdoa",
+            "radio-x1c"
+          ],
+          "deviceIds": [
+            "probe-0-radio-tdoa",
+            "probe-0-radio-x1c"
+          ],
+          "testedSites": [
+            "site-1 / radar-03d",
+            "site-1 / radio-tdoa",
+            "site-1 / radio-x1c",
+            "site-14 / radar-03d",
+            "site-14 / radio-tdoa",
+            "site-14 / radio-x1c",
+            "site-17 / radar-03d",
+            "site-17 / radio-tdoa",
+            "site-17 / radio-x1c",
+            "site-2 / radar-03d",
+            "site-2 / radio-tdoa",
+            "site-2 / radio-x1c",
+            "site-29 / radar-03d",
+            "site-29 / radio-tdoa",
+            "site-29 / radio-x1c",
+            "site-4 / radar-03d",
+            "site-4 / radio-tdoa",
+            "site-4 / radio-x1c",
+            "site-5 / radar-03d",
+            "site-5 / radio-tdoa",
+            "site-5 / radio-x1c",
+            "site-6 / radar-03d",
+            "site-6 / radio-tdoa",
+            "site-6 / radio-x1c",
+            "site-7 / radar-03d",
+            "site-7 / radio-tdoa",
+            "site-7 / radio-x1c"
+          ]
         },
         {
           "mapId": "wuxi",
@@ -403,7 +949,55 @@
           "variantCovered": 801,
           "meanMarginDeltaDb": -14.999999999999996,
           "source": "artifacts/cross-map-study/probes-wuxi.json",
-          "optimizationRunId": "run-20261127-045530-89hdg"
+          "optimizationRunId": "run-20261127-045530-89hdg",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "radar-03d",
+            "radio-tdoa",
+            "radio-x1c"
+          ],
+          "deviceIds": [
+            "probe-0-radio-tdoa",
+            "probe-0-radio-x1c"
+          ],
+          "testedSites": [
+            "site-1 / radar-03d",
+            "site-1 / radio-tdoa",
+            "site-1 / radio-x1c",
+            "site-12 / radar-03d",
+            "site-12 / radio-tdoa",
+            "site-12 / radio-x1c",
+            "site-14 / radar-03d",
+            "site-14 / radio-tdoa",
+            "site-14 / radio-x1c",
+            "site-16 / radar-03d",
+            "site-16 / radio-tdoa",
+            "site-16 / radio-x1c",
+            "site-17 / radar-03d",
+            "site-17 / radio-tdoa",
+            "site-17 / radio-x1c",
+            "site-24 / radar-03d",
+            "site-24 / radio-tdoa",
+            "site-24 / radio-x1c",
+            "site-25 / radar-03d",
+            "site-25 / radio-tdoa",
+            "site-25 / radio-x1c",
+            "site-27 / radar-03d",
+            "site-27 / radio-tdoa",
+            "site-27 / radio-x1c",
+            "site-28 / radar-03d",
+            "site-28 / radio-tdoa",
+            "site-28 / radio-x1c",
+            "site-4 / radar-03d",
+            "site-4 / radio-tdoa",
+            "site-4 / radio-x1c",
+            "site-6 / radar-03d",
+            "site-6 / radio-tdoa",
+            "site-6 / radio-x1c",
+            "site-9 / radar-03d",
+            "site-9 / radio-tdoa",
+            "site-9 / radio-x1c"
+          ]
         },
         {
           "mapId": "shenzhen",
@@ -414,7 +1008,55 @@
           "variantCovered": 698,
           "meanMarginDeltaDb": -15.000000000000004,
           "source": "artifacts/cross-map-study/probes-shenzhen.json",
-          "optimizationRunId": "run-20261127-045832-i0a1b"
+          "optimizationRunId": "run-20261127-045832-i0a1b",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "radar-03d",
+            "radio-tdoa",
+            "radio-x1c"
+          ],
+          "deviceIds": [
+            "probe-0-radio-tdoa",
+            "probe-0-radio-x1c"
+          ],
+          "testedSites": [
+            "site-13 / radar-03d",
+            "site-13 / radio-tdoa",
+            "site-13 / radio-x1c",
+            "site-18 / radar-03d",
+            "site-18 / radio-tdoa",
+            "site-18 / radio-x1c",
+            "site-20 / radar-03d",
+            "site-20 / radio-tdoa",
+            "site-20 / radio-x1c",
+            "site-21 / radar-03d",
+            "site-21 / radio-tdoa",
+            "site-21 / radio-x1c",
+            "site-23 / radar-03d",
+            "site-23 / radio-tdoa",
+            "site-23 / radio-x1c",
+            "site-25 / radar-03d",
+            "site-25 / radio-tdoa",
+            "site-25 / radio-x1c",
+            "site-27 / radar-03d",
+            "site-27 / radio-tdoa",
+            "site-27 / radio-x1c",
+            "site-29 / radar-03d",
+            "site-29 / radio-tdoa",
+            "site-29 / radio-x1c",
+            "site-3 / radar-03d",
+            "site-3 / radio-tdoa",
+            "site-3 / radio-x1c",
+            "site-31 / radar-03d",
+            "site-31 / radio-tdoa",
+            "site-31 / radio-x1c",
+            "site-6 / radar-03d",
+            "site-6 / radio-tdoa",
+            "site-6 / radio-x1c",
+            "site-8 / radar-03d",
+            "site-8 / radio-tdoa",
+            "site-8 / radio-x1c"
+          ]
         },
         {
           "mapId": "daxing",
@@ -425,7 +1067,55 @@
           "variantCovered": 1458,
           "meanMarginDeltaDb": -15,
           "source": "artifacts/cross-map-study/probes-daxing.json",
-          "optimizationRunId": "run-20261127-050037-zitx1"
+          "optimizationRunId": "run-20261127-050037-zitx1",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "radar-03d",
+            "radio-tdoa",
+            "radio-x1c"
+          ],
+          "deviceIds": [
+            "probe-0-radio-tdoa",
+            "probe-0-radio-x1c"
+          ],
+          "testedSites": [
+            "site-1 / radar-03d",
+            "site-1 / radio-tdoa",
+            "site-1 / radio-x1c",
+            "site-10 / radar-03d",
+            "site-10 / radio-tdoa",
+            "site-10 / radio-x1c",
+            "site-12 / radar-03d",
+            "site-12 / radio-tdoa",
+            "site-12 / radio-x1c",
+            "site-13 / radar-03d",
+            "site-13 / radio-tdoa",
+            "site-13 / radio-x1c",
+            "site-16 / radar-03d",
+            "site-16 / radio-tdoa",
+            "site-16 / radio-x1c",
+            "site-17 / radar-03d",
+            "site-17 / radio-tdoa",
+            "site-17 / radio-x1c",
+            "site-2 / radar-03d",
+            "site-2 / radio-tdoa",
+            "site-2 / radio-x1c",
+            "site-20 / radar-03d",
+            "site-20 / radio-tdoa",
+            "site-20 / radio-x1c",
+            "site-3 / radar-03d",
+            "site-3 / radio-tdoa",
+            "site-3 / radio-x1c",
+            "site-6 / radar-03d",
+            "site-6 / radio-tdoa",
+            "site-6 / radio-x1c",
+            "site-8 / radar-03d",
+            "site-8 / radio-tdoa",
+            "site-8 / radio-x1c",
+            "site-9 / radar-03d",
+            "site-9 / radio-tdoa",
+            "site-9 / radio-x1c"
+          ]
         },
         {
           "mapId": "hangzhou",
@@ -436,7 +1126,55 @@
           "variantCovered": 1452,
           "meanMarginDeltaDb": -15,
           "source": "artifacts/cross-map-study/probes-hangzhou.json",
-          "optimizationRunId": "run-20261127-050226-7xeyu"
+          "optimizationRunId": "run-20261127-050226-7xeyu",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "radar-03d",
+            "radio-tdoa",
+            "radio-x1c"
+          ],
+          "deviceIds": [
+            "probe-0-radio-tdoa",
+            "probe-0-radio-x1c"
+          ],
+          "testedSites": [
+            "site-10 / radar-03d",
+            "site-10 / radio-tdoa",
+            "site-10 / radio-x1c",
+            "site-11 / radar-03d",
+            "site-11 / radio-tdoa",
+            "site-11 / radio-x1c",
+            "site-14 / radar-03d",
+            "site-14 / radio-tdoa",
+            "site-14 / radio-x1c",
+            "site-15 / radar-03d",
+            "site-15 / radio-tdoa",
+            "site-15 / radio-x1c",
+            "site-18 / radar-03d",
+            "site-18 / radio-tdoa",
+            "site-18 / radio-x1c",
+            "site-21 / radar-03d",
+            "site-21 / radio-tdoa",
+            "site-21 / radio-x1c",
+            "site-22 / radar-03d",
+            "site-22 / radio-tdoa",
+            "site-22 / radio-x1c",
+            "site-23 / radar-03d",
+            "site-23 / radio-tdoa",
+            "site-23 / radio-x1c",
+            "site-25 / radar-03d",
+            "site-25 / radio-tdoa",
+            "site-25 / radio-x1c",
+            "site-3 / radar-03d",
+            "site-3 / radio-tdoa",
+            "site-3 / radio-x1c",
+            "site-4 / radar-03d",
+            "site-4 / radio-tdoa",
+            "site-4 / radio-x1c",
+            "site-6 / radar-03d",
+            "site-6 / radio-tdoa",
+            "site-6 / radio-x1c"
+          ]
         },
         {
           "mapId": "nuclear",
@@ -447,7 +1185,43 @@
           "variantCovered": 1459,
           "meanMarginDeltaDb": -14.999999999999995,
           "source": "artifacts/cross-map-study/probes-nuclear.json",
-          "optimizationRunId": "run-20261127-050340-1gjdd"
+          "optimizationRunId": "run-20261127-050340-1gjdd",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "radar-03d",
+            "radio-tdoa",
+            "radio-x1c"
+          ],
+          "deviceIds": [
+            "probe-0-radio-tdoa",
+            "probe-0-radio-x1c"
+          ],
+          "testedSites": [
+            "site-1 / radar-03d",
+            "site-1 / radio-tdoa",
+            "site-1 / radio-x1c",
+            "site-11 / radar-03d",
+            "site-11 / radio-tdoa",
+            "site-11 / radio-x1c",
+            "site-14 / radar-03d",
+            "site-14 / radio-tdoa",
+            "site-14 / radio-x1c",
+            "site-2 / radar-03d",
+            "site-2 / radio-tdoa",
+            "site-2 / radio-x1c",
+            "site-25 / radar-03d",
+            "site-25 / radio-tdoa",
+            "site-25 / radio-x1c",
+            "site-4 / radar-03d",
+            "site-4 / radio-tdoa",
+            "site-4 / radio-x1c",
+            "site-5 / radar-03d",
+            "site-5 / radio-tdoa",
+            "site-5 / radio-x1c",
+            "site-8 / radar-03d",
+            "site-8 / radio-tdoa",
+            "site-8 / radio-x1c"
+          ]
         },
         {
           "mapId": "changjiang",
@@ -458,7 +1232,52 @@
           "variantCovered": 1717,
           "meanMarginDeltaDb": -15,
           "source": "artifacts/cross-map-study/probes-changjiang.json",
-          "optimizationRunId": "run-20261127-050351-bdew3"
+          "optimizationRunId": "run-20261127-050351-bdew3",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "radar-03d",
+            "radio-tdoa",
+            "radio-x1c"
+          ],
+          "deviceIds": [
+            "probe-0-radio-tdoa",
+            "probe-0-radio-x1c"
+          ],
+          "testedSites": [
+            "site-1 / radar-03d",
+            "site-1 / radio-tdoa",
+            "site-1 / radio-x1c",
+            "site-10 / radar-03d",
+            "site-10 / radio-tdoa",
+            "site-10 / radio-x1c",
+            "site-12 / radar-03d",
+            "site-12 / radio-tdoa",
+            "site-12 / radio-x1c",
+            "site-16 / radar-03d",
+            "site-16 / radio-tdoa",
+            "site-16 / radio-x1c",
+            "site-2 / radar-03d",
+            "site-2 / radio-tdoa",
+            "site-2 / radio-x1c",
+            "site-23 / radar-03d",
+            "site-23 / radio-tdoa",
+            "site-23 / radio-x1c",
+            "site-3 / radar-03d",
+            "site-3 / radio-tdoa",
+            "site-3 / radio-x1c",
+            "site-4 / radar-03d",
+            "site-4 / radio-tdoa",
+            "site-4 / radio-x1c",
+            "site-5 / radar-03d",
+            "site-5 / radio-tdoa",
+            "site-5 / radio-x1c",
+            "site-8 / radar-03d",
+            "site-8 / radio-tdoa",
+            "site-8 / radio-x1c",
+            "site-9 / radar-03d",
+            "site-9 / radio-tdoa",
+            "site-9 / radio-x1c"
+          ]
         },
         {
           "mapId": "railway",
@@ -469,7 +1288,52 @@
           "variantCovered": 1111,
           "meanMarginDeltaDb": -15,
           "source": "artifacts/cross-map-study/probes-railway.json",
-          "optimizationRunId": "run-20261127-050531-dqjul"
+          "optimizationRunId": "run-20261127-050531-dqjul",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "radar-03d",
+            "radio-tdoa",
+            "radio-x1c"
+          ],
+          "deviceIds": [
+            "probe-0-radio-tdoa",
+            "probe-0-radio-x1c"
+          ],
+          "testedSites": [
+            "site-11 / radar-03d",
+            "site-11 / radio-tdoa",
+            "site-11 / radio-x1c",
+            "site-12 / radar-03d",
+            "site-12 / radio-tdoa",
+            "site-12 / radio-x1c",
+            "site-15 / radar-03d",
+            "site-15 / radio-tdoa",
+            "site-15 / radio-x1c",
+            "site-19 / radar-03d",
+            "site-19 / radio-tdoa",
+            "site-19 / radio-x1c",
+            "site-2 / radar-03d",
+            "site-2 / radio-tdoa",
+            "site-2 / radio-x1c",
+            "site-20 / radar-03d",
+            "site-20 / radio-tdoa",
+            "site-20 / radio-x1c",
+            "site-23 / radar-03d",
+            "site-23 / radio-tdoa",
+            "site-23 / radio-x1c",
+            "site-26 / radar-03d",
+            "site-26 / radio-tdoa",
+            "site-26 / radio-x1c",
+            "site-4 / radar-03d",
+            "site-4 / radio-tdoa",
+            "site-4 / radio-x1c",
+            "site-8 / radar-03d",
+            "site-8 / radio-tdoa",
+            "site-8 / radio-x1c",
+            "site-9 / radar-03d",
+            "site-9 / radio-tdoa",
+            "site-9 / radio-x1c"
+          ]
         }
       ],
       "limitations": [
@@ -522,7 +1386,28 @@
           "variantCovered": 0,
           "meanMarginDeltaDb": -31.587555953861795,
           "source": "artifacts/cross-map-study/probes-recon.json",
-          "optimizationRunId": "run-20261127-045531-dgx7k"
+          "optimizationRunId": "run-20261127-045531-dgx7k",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "acoustic-cry"
+          ],
+          "deviceIds": [
+            "probe-1-acoustic-cry"
+          ],
+          "testedSites": [
+            "site-10 / acoustic-cry",
+            "site-12 / acoustic-cry",
+            "site-13 / acoustic-cry",
+            "site-17 / acoustic-cry",
+            "site-2 / acoustic-cry",
+            "site-23 / acoustic-cry",
+            "site-24 / acoustic-cry",
+            "site-26 / acoustic-cry",
+            "site-3 / acoustic-cry",
+            "site-5 / acoustic-cry",
+            "site-7 / acoustic-cry",
+            "site-8 / acoustic-cry"
+          ]
         },
         {
           "mapId": "beijing",
@@ -533,7 +1418,26 @@
           "variantCovered": 0,
           "meanMarginDeltaDb": -31.587555953861802,
           "source": "artifacts/cross-map-study/probes-beijing.json",
-          "optimizationRunId": "run-20261127-045531-0a5tb"
+          "optimizationRunId": "run-20261127-045531-0a5tb",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "acoustic-cry"
+          ],
+          "deviceIds": [
+            "probe-0-acoustic-cry",
+            "probe-1-acoustic-cry"
+          ],
+          "testedSites": [
+            "site-1 / acoustic-cry",
+            "site-14 / acoustic-cry",
+            "site-17 / acoustic-cry",
+            "site-2 / acoustic-cry",
+            "site-29 / acoustic-cry",
+            "site-4 / acoustic-cry",
+            "site-5 / acoustic-cry",
+            "site-6 / acoustic-cry",
+            "site-7 / acoustic-cry"
+          ]
         },
         {
           "mapId": "wuxi",
@@ -544,7 +1448,28 @@
           "variantCovered": 0,
           "meanMarginDeltaDb": -31.58755595386181,
           "source": "artifacts/cross-map-study/probes-wuxi.json",
-          "optimizationRunId": "run-20261127-045530-89hdg"
+          "optimizationRunId": "run-20261127-045530-89hdg",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "acoustic-cry"
+          ],
+          "deviceIds": [
+            "probe-0-acoustic-cry"
+          ],
+          "testedSites": [
+            "site-1 / acoustic-cry",
+            "site-12 / acoustic-cry",
+            "site-14 / acoustic-cry",
+            "site-16 / acoustic-cry",
+            "site-17 / acoustic-cry",
+            "site-24 / acoustic-cry",
+            "site-25 / acoustic-cry",
+            "site-27 / acoustic-cry",
+            "site-28 / acoustic-cry",
+            "site-4 / acoustic-cry",
+            "site-6 / acoustic-cry",
+            "site-9 / acoustic-cry"
+          ]
         },
         {
           "mapId": "shenzhen",
@@ -555,7 +1480,29 @@
           "variantCovered": 0,
           "meanMarginDeltaDb": -31.587555953861795,
           "source": "artifacts/cross-map-study/probes-shenzhen.json",
-          "optimizationRunId": "run-20261127-045832-i0a1b"
+          "optimizationRunId": "run-20261127-045832-i0a1b",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "acoustic-cry"
+          ],
+          "deviceIds": [
+            "probe-2-acoustic-cry",
+            "probe-3-acoustic-cry"
+          ],
+          "testedSites": [
+            "site-13 / acoustic-cry",
+            "site-18 / acoustic-cry",
+            "site-20 / acoustic-cry",
+            "site-21 / acoustic-cry",
+            "site-23 / acoustic-cry",
+            "site-25 / acoustic-cry",
+            "site-27 / acoustic-cry",
+            "site-29 / acoustic-cry",
+            "site-3 / acoustic-cry",
+            "site-31 / acoustic-cry",
+            "site-6 / acoustic-cry",
+            "site-8 / acoustic-cry"
+          ]
         },
         {
           "mapId": "daxing",
@@ -566,7 +1513,28 @@
           "variantCovered": 0,
           "meanMarginDeltaDb": -31.5875559538618,
           "source": "artifacts/cross-map-study/probes-daxing.json",
-          "optimizationRunId": "run-20261127-050037-zitx1"
+          "optimizationRunId": "run-20261127-050037-zitx1",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "acoustic-cry"
+          ],
+          "deviceIds": [
+            "probe-0-acoustic-cry"
+          ],
+          "testedSites": [
+            "site-1 / acoustic-cry",
+            "site-10 / acoustic-cry",
+            "site-12 / acoustic-cry",
+            "site-13 / acoustic-cry",
+            "site-16 / acoustic-cry",
+            "site-17 / acoustic-cry",
+            "site-2 / acoustic-cry",
+            "site-20 / acoustic-cry",
+            "site-3 / acoustic-cry",
+            "site-6 / acoustic-cry",
+            "site-8 / acoustic-cry",
+            "site-9 / acoustic-cry"
+          ]
         },
         {
           "mapId": "hangzhou",
@@ -577,7 +1545,28 @@
           "variantCovered": 0,
           "meanMarginDeltaDb": -31.5875559538618,
           "source": "artifacts/cross-map-study/probes-hangzhou.json",
-          "optimizationRunId": "run-20261127-050226-7xeyu"
+          "optimizationRunId": "run-20261127-050226-7xeyu",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "acoustic-cry"
+          ],
+          "deviceIds": [
+            "probe-0-acoustic-cry"
+          ],
+          "testedSites": [
+            "site-10 / acoustic-cry",
+            "site-11 / acoustic-cry",
+            "site-14 / acoustic-cry",
+            "site-15 / acoustic-cry",
+            "site-18 / acoustic-cry",
+            "site-21 / acoustic-cry",
+            "site-22 / acoustic-cry",
+            "site-23 / acoustic-cry",
+            "site-25 / acoustic-cry",
+            "site-3 / acoustic-cry",
+            "site-4 / acoustic-cry",
+            "site-6 / acoustic-cry"
+          ]
         },
         {
           "mapId": "nuclear",
@@ -588,7 +1577,24 @@
           "variantCovered": 0,
           "meanMarginDeltaDb": -31.587555953861795,
           "source": "artifacts/cross-map-study/probes-nuclear.json",
-          "optimizationRunId": "run-20261127-050340-1gjdd"
+          "optimizationRunId": "run-20261127-050340-1gjdd",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "acoustic-cry"
+          ],
+          "deviceIds": [
+            "probe-0-acoustic-cry"
+          ],
+          "testedSites": [
+            "site-1 / acoustic-cry",
+            "site-11 / acoustic-cry",
+            "site-14 / acoustic-cry",
+            "site-2 / acoustic-cry",
+            "site-25 / acoustic-cry",
+            "site-4 / acoustic-cry",
+            "site-5 / acoustic-cry",
+            "site-8 / acoustic-cry"
+          ]
         },
         {
           "mapId": "changjiang",
@@ -599,7 +1605,27 @@
           "variantCovered": 0,
           "meanMarginDeltaDb": -31.5875559538618,
           "source": "artifacts/cross-map-study/probes-changjiang.json",
-          "optimizationRunId": "run-20261127-050351-bdew3"
+          "optimizationRunId": "run-20261127-050351-bdew3",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "acoustic-cry"
+          ],
+          "deviceIds": [
+            "probe-0-acoustic-cry"
+          ],
+          "testedSites": [
+            "site-1 / acoustic-cry",
+            "site-10 / acoustic-cry",
+            "site-12 / acoustic-cry",
+            "site-16 / acoustic-cry",
+            "site-2 / acoustic-cry",
+            "site-23 / acoustic-cry",
+            "site-3 / acoustic-cry",
+            "site-4 / acoustic-cry",
+            "site-5 / acoustic-cry",
+            "site-8 / acoustic-cry",
+            "site-9 / acoustic-cry"
+          ]
         },
         {
           "mapId": "railway",
@@ -610,7 +1636,27 @@
           "variantCovered": 0,
           "meanMarginDeltaDb": -31.5875559538618,
           "source": "artifacts/cross-map-study/probes-railway.json",
-          "optimizationRunId": "run-20261127-050531-dqjul"
+          "optimizationRunId": "run-20261127-050531-dqjul",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "acoustic-cry"
+          ],
+          "deviceIds": [
+            "probe-0-acoustic-cry"
+          ],
+          "testedSites": [
+            "site-11 / acoustic-cry",
+            "site-12 / acoustic-cry",
+            "site-15 / acoustic-cry",
+            "site-19 / acoustic-cry",
+            "site-2 / acoustic-cry",
+            "site-20 / acoustic-cry",
+            "site-23 / acoustic-cry",
+            "site-26 / acoustic-cry",
+            "site-4 / acoustic-cry",
+            "site-8 / acoustic-cry",
+            "site-9 / acoustic-cry"
+          ]
         }
       ],
       "limitations": [
@@ -670,7 +1716,28 @@
           "variantCovered": 0,
           "meanMarginDeltaDb": null,
           "source": "artifacts/cross-map-study/probes-recon.json",
-          "optimizationRunId": "run-20261127-045531-dgx7k"
+          "optimizationRunId": "run-20261127-045531-dgx7k",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "radio-x1c"
+          ],
+          "deviceIds": [
+            "probe-0-radio-x1c"
+          ],
+          "testedSites": [
+            "site-10 / radio-x1c",
+            "site-12 / radio-x1c",
+            "site-13 / radio-x1c",
+            "site-17 / radio-x1c",
+            "site-2 / radio-x1c",
+            "site-23 / radio-x1c",
+            "site-24 / radio-x1c",
+            "site-26 / radio-x1c",
+            "site-3 / radio-x1c",
+            "site-5 / radio-x1c",
+            "site-7 / radio-x1c",
+            "site-8 / radio-x1c"
+          ]
         },
         {
           "mapId": "beijing",
@@ -681,7 +1748,25 @@
           "variantCovered": 0,
           "meanMarginDeltaDb": null,
           "source": "artifacts/cross-map-study/probes-beijing.json",
-          "optimizationRunId": "run-20261127-045531-0a5tb"
+          "optimizationRunId": "run-20261127-045531-0a5tb",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "radio-x1c"
+          ],
+          "deviceIds": [
+            "probe-0-radio-x1c"
+          ],
+          "testedSites": [
+            "site-1 / radio-x1c",
+            "site-14 / radio-x1c",
+            "site-17 / radio-x1c",
+            "site-2 / radio-x1c",
+            "site-29 / radio-x1c",
+            "site-4 / radio-x1c",
+            "site-5 / radio-x1c",
+            "site-6 / radio-x1c",
+            "site-7 / radio-x1c"
+          ]
         },
         {
           "mapId": "wuxi",
@@ -692,7 +1777,28 @@
           "variantCovered": 0,
           "meanMarginDeltaDb": null,
           "source": "artifacts/cross-map-study/probes-wuxi.json",
-          "optimizationRunId": "run-20261127-045530-89hdg"
+          "optimizationRunId": "run-20261127-045530-89hdg",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "radio-x1c"
+          ],
+          "deviceIds": [
+            "probe-0-radio-x1c"
+          ],
+          "testedSites": [
+            "site-1 / radio-x1c",
+            "site-12 / radio-x1c",
+            "site-14 / radio-x1c",
+            "site-16 / radio-x1c",
+            "site-17 / radio-x1c",
+            "site-24 / radio-x1c",
+            "site-25 / radio-x1c",
+            "site-27 / radio-x1c",
+            "site-28 / radio-x1c",
+            "site-4 / radio-x1c",
+            "site-6 / radio-x1c",
+            "site-9 / radio-x1c"
+          ]
         },
         {
           "mapId": "shenzhen",
@@ -703,7 +1809,28 @@
           "variantCovered": 0,
           "meanMarginDeltaDb": null,
           "source": "artifacts/cross-map-study/probes-shenzhen.json",
-          "optimizationRunId": "run-20261127-045832-i0a1b"
+          "optimizationRunId": "run-20261127-045832-i0a1b",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "radio-x1c"
+          ],
+          "deviceIds": [
+            "probe-0-radio-x1c"
+          ],
+          "testedSites": [
+            "site-13 / radio-x1c",
+            "site-18 / radio-x1c",
+            "site-20 / radio-x1c",
+            "site-21 / radio-x1c",
+            "site-23 / radio-x1c",
+            "site-25 / radio-x1c",
+            "site-27 / radio-x1c",
+            "site-29 / radio-x1c",
+            "site-3 / radio-x1c",
+            "site-31 / radio-x1c",
+            "site-6 / radio-x1c",
+            "site-8 / radio-x1c"
+          ]
         },
         {
           "mapId": "daxing",
@@ -714,7 +1841,28 @@
           "variantCovered": 0,
           "meanMarginDeltaDb": null,
           "source": "artifacts/cross-map-study/probes-daxing.json",
-          "optimizationRunId": "run-20261127-050037-zitx1"
+          "optimizationRunId": "run-20261127-050037-zitx1",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "radio-x1c"
+          ],
+          "deviceIds": [
+            "probe-0-radio-x1c"
+          ],
+          "testedSites": [
+            "site-1 / radio-x1c",
+            "site-10 / radio-x1c",
+            "site-12 / radio-x1c",
+            "site-13 / radio-x1c",
+            "site-16 / radio-x1c",
+            "site-17 / radio-x1c",
+            "site-2 / radio-x1c",
+            "site-20 / radio-x1c",
+            "site-3 / radio-x1c",
+            "site-6 / radio-x1c",
+            "site-8 / radio-x1c",
+            "site-9 / radio-x1c"
+          ]
         },
         {
           "mapId": "hangzhou",
@@ -725,7 +1873,28 @@
           "variantCovered": 0,
           "meanMarginDeltaDb": null,
           "source": "artifacts/cross-map-study/probes-hangzhou.json",
-          "optimizationRunId": "run-20261127-050226-7xeyu"
+          "optimizationRunId": "run-20261127-050226-7xeyu",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "radio-x1c"
+          ],
+          "deviceIds": [
+            "probe-0-radio-x1c"
+          ],
+          "testedSites": [
+            "site-10 / radio-x1c",
+            "site-11 / radio-x1c",
+            "site-14 / radio-x1c",
+            "site-15 / radio-x1c",
+            "site-18 / radio-x1c",
+            "site-21 / radio-x1c",
+            "site-22 / radio-x1c",
+            "site-23 / radio-x1c",
+            "site-25 / radio-x1c",
+            "site-3 / radio-x1c",
+            "site-4 / radio-x1c",
+            "site-6 / radio-x1c"
+          ]
         },
         {
           "mapId": "nuclear",
@@ -736,7 +1905,24 @@
           "variantCovered": 0,
           "meanMarginDeltaDb": null,
           "source": "artifacts/cross-map-study/probes-nuclear.json",
-          "optimizationRunId": "run-20261127-050340-1gjdd"
+          "optimizationRunId": "run-20261127-050340-1gjdd",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "radio-x1c"
+          ],
+          "deviceIds": [
+            "probe-0-radio-x1c"
+          ],
+          "testedSites": [
+            "site-1 / radio-x1c",
+            "site-11 / radio-x1c",
+            "site-14 / radio-x1c",
+            "site-2 / radio-x1c",
+            "site-25 / radio-x1c",
+            "site-4 / radio-x1c",
+            "site-5 / radio-x1c",
+            "site-8 / radio-x1c"
+          ]
         },
         {
           "mapId": "changjiang",
@@ -747,7 +1933,27 @@
           "variantCovered": 0,
           "meanMarginDeltaDb": null,
           "source": "artifacts/cross-map-study/probes-changjiang.json",
-          "optimizationRunId": "run-20261127-050351-bdew3"
+          "optimizationRunId": "run-20261127-050351-bdew3",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "radio-x1c"
+          ],
+          "deviceIds": [
+            "probe-0-radio-x1c"
+          ],
+          "testedSites": [
+            "site-1 / radio-x1c",
+            "site-10 / radio-x1c",
+            "site-12 / radio-x1c",
+            "site-16 / radio-x1c",
+            "site-2 / radio-x1c",
+            "site-23 / radio-x1c",
+            "site-3 / radio-x1c",
+            "site-4 / radio-x1c",
+            "site-5 / radio-x1c",
+            "site-8 / radio-x1c",
+            "site-9 / radio-x1c"
+          ]
         },
         {
           "mapId": "railway",
@@ -758,7 +1964,27 @@
           "variantCovered": 0,
           "meanMarginDeltaDb": null,
           "source": "artifacts/cross-map-study/probes-railway.json",
-          "optimizationRunId": "run-20261127-050531-dqjul"
+          "optimizationRunId": "run-20261127-050531-dqjul",
+          "deviceEvidence": "留存的单设备试验样例",
+          "testedPresets": [
+            "radio-x1c"
+          ],
+          "deviceIds": [
+            "probe-0-radio-x1c"
+          ],
+          "testedSites": [
+            "site-11 / radio-x1c",
+            "site-12 / radio-x1c",
+            "site-15 / radio-x1c",
+            "site-19 / radio-x1c",
+            "site-2 / radio-x1c",
+            "site-20 / radio-x1c",
+            "site-23 / radio-x1c",
+            "site-26 / radio-x1c",
+            "site-4 / radio-x1c",
+            "site-8 / radio-x1c",
+            "site-9 / radio-x1c"
+          ]
         }
       ],
       "limitations": [
@@ -816,7 +2042,13 @@
             "radio-x1c": 27
           },
           "source": "artifacts/cross-map-study/capacity-validation.json",
-          "optimizationRunId": "run-20261127-045531-dgx7k"
+          "optimizationRunId": "run-20261127-045531-dgx7k",
+          "deviceEvidence": "容量试验逐帧检出记录",
+          "deviceIds": [
+            "capacity-radio-mini",
+            "capacity-radio-tdoa",
+            "capacity-radio-x1c"
+          ]
         },
         {
           "mapId": "beijing",
@@ -833,7 +2065,13 @@
             "radio-x1c": 27
           },
           "source": "artifacts/cross-map-study/capacity-validation.json",
-          "optimizationRunId": "run-20261127-045531-0a5tb"
+          "optimizationRunId": "run-20261127-045531-0a5tb",
+          "deviceEvidence": "容量试验逐帧检出记录",
+          "deviceIds": [
+            "capacity-radio-mini",
+            "capacity-radio-tdoa",
+            "capacity-radio-x1c"
+          ]
         },
         {
           "mapId": "wuxi",
@@ -850,7 +2088,13 @@
             "radio-x1c": 27
           },
           "source": "artifacts/cross-map-study/capacity-validation.json",
-          "optimizationRunId": "run-20261127-045530-89hdg"
+          "optimizationRunId": "run-20261127-045530-89hdg",
+          "deviceEvidence": "容量试验逐帧检出记录",
+          "deviceIds": [
+            "capacity-radio-mini",
+            "capacity-radio-tdoa",
+            "capacity-radio-x1c"
+          ]
         },
         {
           "mapId": "shenzhen",
@@ -867,7 +2111,13 @@
             "radio-x1c": 27
           },
           "source": "artifacts/cross-map-study/capacity-validation.json",
-          "optimizationRunId": "run-20261127-045832-i0a1b"
+          "optimizationRunId": "run-20261127-045832-i0a1b",
+          "deviceEvidence": "容量试验逐帧检出记录",
+          "deviceIds": [
+            "capacity-radio-mini",
+            "capacity-radio-tdoa",
+            "capacity-radio-x1c"
+          ]
         },
         {
           "mapId": "daxing",
@@ -884,7 +2134,13 @@
             "radio-x1c": 27
           },
           "source": "artifacts/cross-map-study/capacity-validation.json",
-          "optimizationRunId": "run-20261127-050037-zitx1"
+          "optimizationRunId": "run-20261127-050037-zitx1",
+          "deviceEvidence": "容量试验逐帧检出记录",
+          "deviceIds": [
+            "capacity-radio-mini",
+            "capacity-radio-tdoa",
+            "capacity-radio-x1c"
+          ]
         },
         {
           "mapId": "hangzhou",
@@ -901,7 +2157,13 @@
             "radio-x1c": 27
           },
           "source": "artifacts/cross-map-study/capacity-validation.json",
-          "optimizationRunId": "run-20261127-050226-7xeyu"
+          "optimizationRunId": "run-20261127-050226-7xeyu",
+          "deviceEvidence": "容量试验逐帧检出记录",
+          "deviceIds": [
+            "capacity-radio-mini",
+            "capacity-radio-tdoa",
+            "capacity-radio-x1c"
+          ]
         },
         {
           "mapId": "nuclear",
@@ -918,7 +2180,13 @@
             "radio-x1c": 27
           },
           "source": "artifacts/cross-map-study/capacity-validation.json",
-          "optimizationRunId": "run-20261127-050340-1gjdd"
+          "optimizationRunId": "run-20261127-050340-1gjdd",
+          "deviceEvidence": "容量试验逐帧检出记录",
+          "deviceIds": [
+            "capacity-radio-mini",
+            "capacity-radio-tdoa",
+            "capacity-radio-x1c"
+          ]
         },
         {
           "mapId": "changjiang",
@@ -935,7 +2203,13 @@
             "radio-x1c": 27
           },
           "source": "artifacts/cross-map-study/capacity-validation.json",
-          "optimizationRunId": "run-20261127-050351-bdew3"
+          "optimizationRunId": "run-20261127-050351-bdew3",
+          "deviceEvidence": "容量试验逐帧检出记录",
+          "deviceIds": [
+            "capacity-radio-mini",
+            "capacity-radio-tdoa",
+            "capacity-radio-x1c"
+          ]
         },
         {
           "mapId": "railway",
@@ -952,7 +2226,13 @@
             "radio-x1c": 27
           },
           "source": "artifacts/cross-map-study/capacity-validation.json",
-          "optimizationRunId": "run-20261127-050531-dqjul"
+          "optimizationRunId": "run-20261127-050531-dqjul",
+          "deviceEvidence": "容量试验逐帧检出记录",
+          "deviceIds": [
+            "capacity-radio-mini",
+            "capacity-radio-tdoa",
+            "capacity-radio-x1c"
+          ]
         }
       ],
       "limitations": [
@@ -1000,7 +2280,35 @@
           "plans": 3,
           "blockedBuildingCount": 4,
           "source": "artifacts/cross-map-study/runs/recon/X01.json.gz",
-          "optimizationRunId": "run-20261127-050134-c4fgc"
+          "optimizationRunId": "run-20261127-050134-c4fgc",
+          "deviceEvidence": "归档方案 增强型 · 全类型+核心双覆盖",
+          "deviceSource": "artifacts/cross-map-study/runs/recon/X01.json.gz",
+          "deviceIds": [
+            "task3-10-acoustic-cry-0",
+            "task3-10-radar-03d--15",
+            "task3-10-radar-03d--30",
+            "task3-12-acoustic-cry-0",
+            "task3-12-radar-03d--15",
+            "task3-12-radio-tdoa-0",
+            "task3-13-radar-03d--15",
+            "task3-13-radar-03d--30",
+            "task3-13-radio-tdoa-0",
+            "task3-18-radar-03d--15",
+            "task3-19-radar-03d-0",
+            "task3-2-radar-03d--30",
+            "task3-2-radio-tdoa-0",
+            "task3-23-radar-03d-0",
+            "task3-23-radio-tdoa-0",
+            "task3-24-radar-03d--15",
+            "task3-26-radio-tdoa-0",
+            "task3-3-radio-tdoa-0",
+            "task3-5-acoustic-cry-0",
+            "task3-5-radar-03d--15",
+            "task3-6-radar-03d--15",
+            "task3-7-acoustic-cry-0",
+            "task3-7-radio-tdoa-0",
+            "task3-8-radio-tdoa-0"
+          ]
         },
         {
           "mapId": "beijing",
@@ -1009,7 +2317,18 @@
           "plans": 3,
           "blockedBuildingCount": 77,
           "source": "artifacts/cross-map-study/runs/beijing/X01.json.gz",
-          "optimizationRunId": "run-20261127-045808-eb1dc"
+          "optimizationRunId": "run-20261127-045808-eb1dc",
+          "deviceEvidence": "归档方案 均衡型 · 全类型",
+          "deviceSource": "artifacts/cross-map-study/runs/beijing/X01.json.gz",
+          "deviceIds": [
+            "task3-14-acoustic-cry-0",
+            "task3-17-acoustic-cry-0",
+            "task3-17-radio-tdoa-0",
+            "task3-20-acoustic-cry-0",
+            "task3-29-radar-03d-0",
+            "task3-4-radar-03d-0",
+            "task3-6-radar-03d-0"
+          ]
         },
         {
           "mapId": "wuxi",
@@ -1018,7 +2337,32 @@
           "plans": 3,
           "blockedBuildingCount": 1,
           "source": "artifacts/cross-map-study/runs/wuxi/X01.json.gz",
-          "optimizationRunId": "run-20261127-045957-1i25w"
+          "optimizationRunId": "run-20261127-045957-1i25w",
+          "deviceEvidence": "归档方案 增强型 · 全类型+核心双覆盖",
+          "deviceSource": "artifacts/cross-map-study/runs/wuxi/X01.json.gz",
+          "deviceIds": [
+            "task3-1-radar-03d-0",
+            "task3-12-radar-03d-0",
+            "task3-14-radar-03d--15",
+            "task3-14-radar-03d--30",
+            "task3-16-radar-03d-0",
+            "task3-17-radio-tdoa-0",
+            "task3-19-radio-tdoa-0",
+            "task3-23-acoustic-cry-0",
+            "task3-23-radio-tdoa-0",
+            "task3-24-radar-03d--15",
+            "task3-25-radio-tdoa-0",
+            "task3-27-radar-03d--15",
+            "task3-27-radar-03d-0",
+            "task3-27-radio-tdoa-0",
+            "task3-28-radar-03d--15",
+            "task3-28-radar-03d--30",
+            "task3-29-acoustic-cry-0",
+            "task3-4-radar-03d-0",
+            "task3-5-radio-tdoa-0",
+            "task3-6-radar-03d-0",
+            "task3-9-radio-tdoa-0"
+          ]
         },
         {
           "mapId": "shenzhen",
@@ -1027,7 +2371,35 @@
           "plans": 3,
           "blockedBuildingCount": 26,
           "source": "artifacts/cross-map-study/runs/shenzhen/X01.json.gz",
-          "optimizationRunId": "run-20261127-051056-xti08"
+          "optimizationRunId": "run-20261127-051056-xti08",
+          "deviceEvidence": "归档方案 增强型 · 全类型+核心双覆盖",
+          "deviceSource": "artifacts/cross-map-study/runs/shenzhen/X01.json.gz",
+          "deviceIds": [
+            "task3-11-acoustic-cry-0",
+            "task3-12-radar-03d-0",
+            "task3-13-radio-tdoa-0",
+            "task3-18-radio-tdoa-0",
+            "task3-19-radar-03d-0",
+            "task3-2-radar-03d-0",
+            "task3-20-radar-03d--15",
+            "task3-20-radio-tdoa-0",
+            "task3-21-acoustic-cry-0",
+            "task3-21-radio-tdoa-0",
+            "task3-23-radar-03d-0",
+            "task3-23-radio-tdoa-0",
+            "task3-25-radar-03d-0",
+            "task3-25-radio-tdoa-0",
+            "task3-27-radar-03d-0",
+            "task3-28-radar-03d--15",
+            "task3-29-radar-03d--15",
+            "task3-3-radio-tdoa-0",
+            "task3-30-radar-03d--15",
+            "task3-31-radar-03d-0",
+            "task3-31-radio-tdoa-0",
+            "task3-6-radar-03d--15",
+            "task3-6-radio-tdoa-0",
+            "task3-8-radio-tdoa-0"
+          ]
         },
         {
           "mapId": "daxing",
@@ -1036,7 +2408,20 @@
           "plans": 3,
           "blockedBuildingCount": 25,
           "source": "artifacts/cross-map-study/runs/daxing/X01.json.gz",
-          "optimizationRunId": "run-20261127-050325-zq8ao"
+          "optimizationRunId": "run-20261127-050325-zq8ao",
+          "deviceEvidence": "归档方案 均衡型 · 全类型",
+          "deviceSource": "artifacts/cross-map-study/runs/daxing/X01.json.gz",
+          "deviceIds": [
+            "task3-1-radar-03d-0",
+            "task3-10-radar-03d-0",
+            "task3-11-acoustic-cry-0",
+            "task3-11-radar-03d-0",
+            "task3-14-acoustic-cry-0",
+            "task3-7-radar-03d-0",
+            "task3-7-radio-tdoa-0",
+            "task3-8-radar-03d-0",
+            "task3-9-radar-03d-0"
+          ]
         },
         {
           "mapId": "hangzhou",
@@ -1045,7 +2430,32 @@
           "plans": 3,
           "blockedBuildingCount": 8,
           "source": "artifacts/cross-map-study/runs/hangzhou/X01.json.gz",
-          "optimizationRunId": "run-20261127-050503-1tuni"
+          "optimizationRunId": "run-20261127-050503-1tuni",
+          "deviceEvidence": "归档方案 增强型 · 全类型+核心双覆盖",
+          "deviceSource": "artifacts/cross-map-study/runs/hangzhou/X01.json.gz",
+          "deviceIds": [
+            "task3-15-acoustic-cry-0",
+            "task3-17-radar-03d--15",
+            "task3-17-radar-03d-0",
+            "task3-18-acoustic-cry-0",
+            "task3-18-radio-tdoa-0",
+            "task3-19-radar-03d--15",
+            "task3-19-radar-03d-0",
+            "task3-2-radio-tdoa-0",
+            "task3-21-acoustic-cry-0",
+            "task3-22-radar-03d-0",
+            "task3-23-acoustic-cry-0",
+            "task3-23-radar-03d-0",
+            "task3-24-acoustic-cry-0",
+            "task3-3-radar-03d--15",
+            "task3-3-radio-tdoa-0",
+            "task3-4-acoustic-cry-0",
+            "task3-4-radar-03d-0",
+            "task3-6-radar-03d--15",
+            "task3-6-radar-03d-0",
+            "task3-7-radar-03d--15",
+            "task3-9-radar-03d-0"
+          ]
         },
         {
           "mapId": "nuclear",
@@ -1054,7 +2464,22 @@
           "plans": 3,
           "blockedBuildingCount": 1,
           "source": "artifacts/cross-map-study/runs/nuclear/X01.json.gz",
-          "optimizationRunId": "run-20261127-050515-der4i"
+          "optimizationRunId": "run-20261127-050515-der4i",
+          "deviceEvidence": "归档方案 增强型 · 全类型+核心双覆盖",
+          "deviceSource": "artifacts/cross-map-study/runs/nuclear/X01.json.gz",
+          "deviceIds": [
+            "task3-1-radar-03d-0",
+            "task3-10-acoustic-cry-0",
+            "task3-11-acoustic-cry-0",
+            "task3-14-radar-03d-0",
+            "task3-2-radar-03d-0",
+            "task3-25-radio-tdoa-0",
+            "task3-3-acoustic-cry-0",
+            "task3-5-acoustic-cry-0",
+            "task3-5-radar-03d-0",
+            "task3-7-acoustic-cry-0",
+            "task3-7-radar-03d-0"
+          ]
         },
         {
           "mapId": "changjiang",
@@ -1063,7 +2488,21 @@
           "plans": 3,
           "blockedBuildingCount": 1,
           "source": "artifacts/cross-map-study/runs/changjiang/X01.json.gz",
-          "optimizationRunId": "run-20261127-050542-hr0jh"
+          "optimizationRunId": "run-20261127-050542-hr0jh",
+          "deviceEvidence": "归档方案 增强型 · 全类型+核心双覆盖",
+          "deviceSource": "artifacts/cross-map-study/runs/changjiang/X01.json.gz",
+          "deviceIds": [
+            "task3-1-radar-03d-0",
+            "task3-10-radar-03d--15",
+            "task3-10-radar-03d-0",
+            "task3-12-acoustic-cry-0",
+            "task3-14-radar-03d--15",
+            "task3-3-radar-03d-0",
+            "task3-5-radar-03d-0",
+            "task3-7-radar-03d-0",
+            "task3-9-acoustic-cry-0",
+            "task3-9-radio-tdoa-0"
+          ]
         },
         {
           "mapId": "railway",
@@ -1072,7 +2511,33 @@
           "plans": 3,
           "blockedBuildingCount": 1,
           "source": "artifacts/cross-map-study/runs/railway/X01.json.gz",
-          "optimizationRunId": "run-20261127-050941-756gn"
+          "optimizationRunId": "run-20261127-050941-756gn",
+          "deviceEvidence": "归档方案 增强型 · 全类型+核心双覆盖",
+          "deviceSource": "artifacts/cross-map-study/runs/railway/X01.json.gz",
+          "deviceIds": [
+            "task3-11-radar-03d--15",
+            "task3-11-radio-tdoa-0",
+            "task3-12-radar-03d--15",
+            "task3-12-radio-tdoa-0",
+            "task3-15-radar-03d-0",
+            "task3-19-radar-03d--15",
+            "task3-19-radar-03d--30",
+            "task3-19-radio-tdoa-0",
+            "task3-2-radar-03d--15",
+            "task3-20-radar-03d--15",
+            "task3-20-radar-03d--30",
+            "task3-20-radio-tdoa-0",
+            "task3-23-radar-03d--15",
+            "task3-23-radar-03d--30",
+            "task3-23-radio-tdoa-0",
+            "task3-26-radar-03d--15",
+            "task3-26-radio-tdoa-0",
+            "task3-4-radar-03d--15",
+            "task3-4-radio-tdoa-0",
+            "task3-8-radio-tdoa-0",
+            "task3-9-acoustic-cry-0",
+            "task3-9-radio-tdoa-0"
+          ]
         }
       ],
       "limitations": [
@@ -1122,7 +2587,27 @@
           "pass": true,
           "validatedPlans": 84,
           "source": "artifacts/cross-map-study/runs/recon/",
-          "optimizationRunId": "run-20261127-050011-pjzmy"
+          "optimizationRunId": "run-20261127-050011-pjzmy",
+          "deviceEvidence": "归档方案 增强型 · 全类型+核心双覆盖",
+          "deviceSource": "artifacts/cross-map-study/runs/recon/N01.json.gz",
+          "deviceIds": [
+            "task3-10-radar-03d--15",
+            "task3-10-radar-03d--30",
+            "task3-12-acoustic-cry-0",
+            "task3-12-radar-03d--15",
+            "task3-12-radar-03d--30",
+            "task3-13-radar-03d--15",
+            "task3-13-radar-03d--30",
+            "task3-19-radar-03d-0",
+            "task3-2-radar-03d--15",
+            "task3-2-radar-03d--30",
+            "task3-23-radar-03d-0",
+            "task3-24-radar-03d--15",
+            "task3-3-radio-tdoa-0",
+            "task3-5-acoustic-cry-0",
+            "task3-5-radar-03d--15",
+            "task3-7-acoustic-cry-0"
+          ]
         },
         {
           "mapId": "beijing",
@@ -1130,7 +2615,19 @@
           "pass": true,
           "validatedPlans": 84,
           "source": "artifacts/cross-map-study/runs/beijing/",
-          "optimizationRunId": "run-20261127-045725-rx4lj"
+          "optimizationRunId": "run-20261127-045725-rx4lj",
+          "deviceEvidence": "归档方案 均衡型 · 全类型",
+          "deviceSource": "artifacts/cross-map-study/runs/beijing/N01.json.gz",
+          "deviceIds": [
+            "task3-1-acoustic-cry-0",
+            "task3-1-radar-03d-0",
+            "task3-14-acoustic-cry-0",
+            "task3-2-acoustic-cry-0",
+            "task3-2-radar-03d-0",
+            "task3-29-radar-03d-0",
+            "task3-4-acoustic-cry-0",
+            "task3-4-radio-tdoa-0"
+          ]
         },
         {
           "mapId": "wuxi",
@@ -1138,7 +2635,22 @@
           "pass": true,
           "validatedPlans": 84,
           "source": "artifacts/cross-map-study/runs/wuxi/",
-          "optimizationRunId": "run-20261127-045857-pxdv4"
+          "optimizationRunId": "run-20261127-045857-pxdv4",
+          "deviceEvidence": "归档方案 均衡型 · 全类型",
+          "deviceSource": "artifacts/cross-map-study/runs/wuxi/N01.json.gz",
+          "deviceIds": [
+            "task3-1-radar-03d--15",
+            "task3-12-radar-03d-0",
+            "task3-12-radio-tdoa-0",
+            "task3-14-radar-03d--15",
+            "task3-16-radar-03d-0",
+            "task3-23-acoustic-cry-0",
+            "task3-24-radar-03d--15",
+            "task3-27-radar-03d-0",
+            "task3-29-acoustic-cry-0",
+            "task3-4-radar-03d-0",
+            "task3-7-radar-03d--15"
+          ]
         },
         {
           "mapId": "shenzhen",
@@ -1146,7 +2658,26 @@
           "pass": true,
           "validatedPlans": 84,
           "source": "artifacts/cross-map-study/runs/shenzhen/",
-          "optimizationRunId": "run-20261127-050228-3w2k1"
+          "optimizationRunId": "run-20261127-050228-3w2k1",
+          "deviceEvidence": "归档方案 均衡型 · 全类型",
+          "deviceSource": "artifacts/cross-map-study/runs/shenzhen/N01.json.gz",
+          "deviceIds": [
+            "task3-11-acoustic-cry-0",
+            "task3-12-radar-03d-0",
+            "task3-19-radar-03d-0",
+            "task3-2-radar-03d-0",
+            "task3-20-radar-03d--15",
+            "task3-21-acoustic-cry-0",
+            "task3-23-radar-03d-0",
+            "task3-25-radar-03d-0",
+            "task3-27-radar-03d-0",
+            "task3-28-radar-03d--15",
+            "task3-29-radar-03d--15",
+            "task3-30-radar-03d--15",
+            "task3-31-radar-03d-0",
+            "task3-6-radar-03d--15",
+            "task3-8-radio-tdoa-0"
+          ]
         },
         {
           "mapId": "daxing",
@@ -1154,7 +2685,17 @@
           "pass": true,
           "validatedPlans": 84,
           "source": "artifacts/cross-map-study/runs/daxing/",
-          "optimizationRunId": "run-20261127-050240-ovdli"
+          "optimizationRunId": "run-20261127-050240-ovdli",
+          "deviceEvidence": "归档方案 经济型 · 雷达+无线电",
+          "deviceSource": "artifacts/cross-map-study/runs/daxing/N01.json.gz",
+          "deviceIds": [
+            "task3-1-radar-03d--15",
+            "task3-10-radar-03d-0",
+            "task3-13-radar-03d-0",
+            "task3-16-radar-03d-0",
+            "task3-9-radar-03d-0",
+            "task3-9-radio-tdoa-0"
+          ]
         },
         {
           "mapId": "hangzhou",
@@ -1162,7 +2703,24 @@
           "pass": true,
           "validatedPlans": 84,
           "source": "artifacts/cross-map-study/runs/hangzhou/",
-          "optimizationRunId": "run-20261127-050424-mx1ns"
+          "optimizationRunId": "run-20261127-050424-mx1ns",
+          "deviceEvidence": "归档方案 增强型 · 全类型+核心双覆盖",
+          "deviceSource": "artifacts/cross-map-study/runs/hangzhou/N01.json.gz",
+          "deviceIds": [
+            "task3-10-radar-03d--15",
+            "task3-10-radar-03d--30",
+            "task3-11-acoustic-cry-0",
+            "task3-14-radar-03d-0",
+            "task3-15-acoustic-cry-0",
+            "task3-18-acoustic-cry-0",
+            "task3-18-radar-03d-0",
+            "task3-22-radar-03d-0",
+            "task3-23-radar-03d-0",
+            "task3-25-radar-03d--15",
+            "task3-3-radar-03d--15",
+            "task3-3-radio-tdoa-0",
+            "task3-6-radar-03d-0"
+          ]
         },
         {
           "mapId": "nuclear",
@@ -1170,7 +2728,20 @@
           "pass": true,
           "validatedPlans": 84,
           "source": "artifacts/cross-map-study/runs/nuclear/",
-          "optimizationRunId": "run-20261127-050449-ieqm2"
+          "optimizationRunId": "run-20261127-050449-ieqm2",
+          "deviceEvidence": "归档方案 增强型 · 全类型+核心双覆盖",
+          "deviceSource": "artifacts/cross-map-study/runs/nuclear/N01.json.gz",
+          "deviceIds": [
+            "task3-1-radar-03d-0",
+            "task3-10-acoustic-cry-0",
+            "task3-11-acoustic-cry-0",
+            "task3-14-radar-03d-0",
+            "task3-20-radar-03d-0",
+            "task3-3-radio-tdoa-0",
+            "task3-4-acoustic-cry-0",
+            "task3-4-radar-03d-0",
+            "task3-5-radar-03d-0"
+          ]
         },
         {
           "mapId": "changjiang",
@@ -1178,7 +2749,16 @@
           "pass": true,
           "validatedPlans": 84,
           "source": "artifacts/cross-map-study/runs/changjiang/",
-          "optimizationRunId": "run-20261127-050510-w87x9"
+          "optimizationRunId": "run-20261127-050510-w87x9",
+          "deviceEvidence": "归档方案 均衡型 · 全类型",
+          "deviceSource": "artifacts/cross-map-study/runs/changjiang/N01.json.gz",
+          "deviceIds": [
+            "task3-1-radio-tdoa-0",
+            "task3-10-radar-03d-0",
+            "task3-23-acoustic-cry-0",
+            "task3-3-radar-03d-0",
+            "task3-4-radar-03d-0"
+          ]
         },
         {
           "mapId": "railway",
@@ -1186,7 +2766,22 @@
           "pass": true,
           "validatedPlans": 84,
           "source": "artifacts/cross-map-study/runs/railway/",
-          "optimizationRunId": "run-20261127-050841-rh4mo"
+          "optimizationRunId": "run-20261127-050841-rh4mo",
+          "deviceEvidence": "归档方案 均衡型 · 全类型",
+          "deviceSource": "artifacts/cross-map-study/runs/railway/N01.json.gz",
+          "deviceIds": [
+            "task3-11-radar-03d--15",
+            "task3-12-radar-03d--15",
+            "task3-15-radar-03d-0",
+            "task3-19-radar-03d--15",
+            "task3-2-radar-03d--15",
+            "task3-20-radar-03d--15",
+            "task3-23-radar-03d--15",
+            "task3-26-radar-03d--15",
+            "task3-4-radar-03d--15",
+            "task3-8-radio-tdoa-0",
+            "task3-9-acoustic-cry-0"
+          ]
         }
       ],
       "limitations": [
@@ -1264,7 +2859,35 @@
           "stressActualDevices": 19,
           "baseRunId": "run-20261127-045531-dgx7k",
           "optimizationRunId": "run-20261127-050150-252ik",
-          "source": "artifacts/cross-map-study/runs/recon/C01.json.gz"
+          "source": "artifacts/cross-map-study/runs/recon/C01.json.gz",
+          "deviceEvidence": "归档方案 增强型 · 全类型+核心双覆盖",
+          "deviceSource": "artifacts/cross-map-study/runs/recon/C01.json.gz",
+          "deviceIds": [
+            "task3-10-radar-03d--15",
+            "task3-10-radio-tdoa-0",
+            "task3-12-radar-03d--15",
+            "task3-12-radio-tdoa-0",
+            "task3-13-radar-03d--15",
+            "task3-13-radio-tdoa-0",
+            "task3-17-radar-03d--15",
+            "task3-17-radio-tdoa-0",
+            "task3-2-radar-03d--15",
+            "task3-2-radio-tdoa-0",
+            "task3-20-radio-tdoa-0",
+            "task3-21-radar-03d--15",
+            "task3-22-radar-03d--15",
+            "task3-22-radio-tdoa-0",
+            "task3-23-radar-03d-0",
+            "task3-24-radar-03d--15",
+            "task3-26-radio-tdoa-0",
+            "task3-27-radar-03d--15",
+            "task3-3-radio-tdoa-0",
+            "task3-5-radar-03d--15",
+            "task3-5-radio-tdoa-0",
+            "task3-6-radar-03d--15",
+            "task3-7-radio-tdoa-0",
+            "task3-8-radio-tdoa-0"
+          ]
         },
         {
           "mapId": "beijing",
@@ -1277,7 +2900,33 @@
           "stressActualDevices": 14,
           "baseRunId": "run-20261127-045531-0a5tb",
           "optimizationRunId": "run-20261127-045813-h3j97",
-          "source": "artifacts/cross-map-study/runs/beijing/C01.json.gz"
+          "source": "artifacts/cross-map-study/runs/beijing/C01.json.gz",
+          "deviceEvidence": "归档方案 增强型 · 全类型+核心双覆盖",
+          "deviceSource": "artifacts/cross-map-study/runs/beijing/C01.json.gz",
+          "deviceIds": [
+            "task3-1-radar-03d--15",
+            "task3-1-radio-tdoa-0",
+            "task3-11-radar-03d--15",
+            "task3-11-radio-tdoa-0",
+            "task3-12-radar-03d-0",
+            "task3-13-radar-03d--15",
+            "task3-15-radar-03d-0",
+            "task3-16-radar-03d-0",
+            "task3-17-radio-tdoa-0",
+            "task3-18-radar-03d-0",
+            "task3-18-radio-tdoa-0",
+            "task3-2-radar-03d-0",
+            "task3-2-radio-tdoa-0",
+            "task3-21-radar-03d--15",
+            "task3-22-radio-tdoa-0",
+            "task3-24-radio-tdoa-0",
+            "task3-26-radio-tdoa-0",
+            "task3-27-radar-03d-0",
+            "task3-3-radio-tdoa-0",
+            "task3-30-radio-tdoa-0",
+            "task3-4-radar-03d--15",
+            "task3-9-radar-03d-0"
+          ]
         },
         {
           "mapId": "wuxi",
@@ -1290,7 +2939,35 @@
           "stressActualDevices": 20,
           "baseRunId": "run-20261127-045530-89hdg",
           "optimizationRunId": "run-20261127-050008-s52yn",
-          "source": "artifacts/cross-map-study/runs/wuxi/C01.json.gz"
+          "source": "artifacts/cross-map-study/runs/wuxi/C01.json.gz",
+          "deviceEvidence": "归档方案 增强型 · 全类型+核心双覆盖",
+          "deviceSource": "artifacts/cross-map-study/runs/wuxi/C01.json.gz",
+          "deviceIds": [
+            "task3-12-radar-03d-0",
+            "task3-14-radar-03d--15",
+            "task3-15-radar-03d-0",
+            "task3-15-radio-tdoa-0",
+            "task3-17-radar-03d-0",
+            "task3-17-radio-tdoa-0",
+            "task3-18-radar-03d--15",
+            "task3-19-radio-tdoa-0",
+            "task3-23-radio-tdoa-0",
+            "task3-24-radio-tdoa-0",
+            "task3-25-radio-tdoa-0",
+            "task3-26-radar-03d--15",
+            "task3-28-radar-03d--15",
+            "task3-29-radio-tdoa-0",
+            "task3-3-radar-03d-0",
+            "task3-30-radar-03d--15",
+            "task3-4-radar-03d-0",
+            "task3-4-radio-tdoa-0",
+            "task3-5-radar-03d-0",
+            "task3-5-radio-tdoa-0",
+            "task3-6-radar-03d-0",
+            "task3-6-radio-tdoa-0",
+            "task3-8-radio-tdoa-0",
+            "task3-9-radio-tdoa-0"
+          ]
         },
         {
           "mapId": "shenzhen",
@@ -1303,7 +2980,35 @@
           "stressActualDevices": 21,
           "baseRunId": "run-20261127-045832-i0a1b",
           "optimizationRunId": "run-20261127-051110-gyx4c",
-          "source": "artifacts/cross-map-study/runs/shenzhen/C01.json.gz"
+          "source": "artifacts/cross-map-study/runs/shenzhen/C01.json.gz",
+          "deviceEvidence": "归档方案 增强型 · 全类型+核心双覆盖",
+          "deviceSource": "artifacts/cross-map-study/runs/shenzhen/C01.json.gz",
+          "deviceIds": [
+            "task3-1-radio-tdoa-0",
+            "task3-10-radar-03d--15",
+            "task3-11-radio-tdoa-0",
+            "task3-12-radar-03d-0",
+            "task3-13-radar-03d--15",
+            "task3-17-radar-03d--15",
+            "task3-18-radio-tdoa-0",
+            "task3-19-radar-03d-0",
+            "task3-19-radio-tdoa-0",
+            "task3-2-radar-03d--15",
+            "task3-2-radio-tdoa-0",
+            "task3-20-radio-tdoa-0",
+            "task3-21-radio-tdoa-0",
+            "task3-22-radar-03d--15",
+            "task3-23-radio-tdoa-0",
+            "task3-29-radar-03d--15",
+            "task3-29-radio-tdoa-0",
+            "task3-30-radar-03d--15",
+            "task3-30-radio-tdoa-0",
+            "task3-6-radar-03d--15",
+            "task3-7-radio-tdoa-0",
+            "task3-8-radar-03d-0",
+            "task3-8-radio-tdoa-0",
+            "task3-9-radar-03d-0"
+          ]
         },
         {
           "mapId": "daxing",
@@ -1316,7 +3021,30 @@
           "stressActualDevices": 14,
           "baseRunId": "run-20261127-050037-zitx1",
           "optimizationRunId": "run-20261127-050333-nrf6t",
-          "source": "artifacts/cross-map-study/runs/daxing/C01.json.gz"
+          "source": "artifacts/cross-map-study/runs/daxing/C01.json.gz",
+          "deviceEvidence": "归档方案 增强型 · 全类型+核心双覆盖",
+          "deviceSource": "artifacts/cross-map-study/runs/daxing/C01.json.gz",
+          "deviceIds": [
+            "task3-1-radar-03d--15",
+            "task3-1-radar-03d--30",
+            "task3-10-radar-03d-0",
+            "task3-12-radar-03d-0",
+            "task3-13-radar-03d-0",
+            "task3-16-radar-03d-0",
+            "task3-17-radio-tdoa-0",
+            "task3-18-radar-03d--15",
+            "task3-2-radar-03d-0",
+            "task3-2-radio-tdoa-0",
+            "task3-20-radio-tdoa-0",
+            "task3-3-radar-03d--30",
+            "task3-3-radio-tdoa-0",
+            "task3-5-radar-03d-0",
+            "task3-5-radio-tdoa-0",
+            "task3-8-radar-03d-0",
+            "task3-8-radio-tdoa-0",
+            "task3-9-radar-03d-0",
+            "task3-9-radio-tdoa-0"
+          ]
         },
         {
           "mapId": "hangzhou",
@@ -1329,7 +3057,35 @@
           "stressActualDevices": 17,
           "baseRunId": "run-20261127-050226-7xeyu",
           "optimizationRunId": "run-20261127-050511-xvvm6",
-          "source": "artifacts/cross-map-study/runs/hangzhou/C01.json.gz"
+          "source": "artifacts/cross-map-study/runs/hangzhou/C01.json.gz",
+          "deviceEvidence": "归档方案 增强型 · 全类型+核心双覆盖",
+          "deviceSource": "artifacts/cross-map-study/runs/hangzhou/C01.json.gz",
+          "deviceIds": [
+            "task3-10-radar-03d--15",
+            "task3-10-radio-tdoa-0",
+            "task3-11-radar-03d-0",
+            "task3-15-radar-03d--15",
+            "task3-15-radio-tdoa-0",
+            "task3-16-radar-03d-0",
+            "task3-17-radio-tdoa-0",
+            "task3-18-radio-tdoa-0",
+            "task3-19-radar-03d-0",
+            "task3-19-radio-tdoa-0",
+            "task3-2-radar-03d--15",
+            "task3-2-radio-tdoa-0",
+            "task3-20-radar-03d--15",
+            "task3-21-radio-tdoa-0",
+            "task3-22-radar-03d-0",
+            "task3-23-radar-03d-0",
+            "task3-4-radar-03d--15",
+            "task3-4-radio-tdoa-0",
+            "task3-5-radio-tdoa-0",
+            "task3-6-radar-03d-0",
+            "task3-7-radar-03d--15",
+            "task3-7-radio-tdoa-0",
+            "task3-8-radio-tdoa-0",
+            "task3-9-radio-tdoa-0"
+          ]
         },
         {
           "mapId": "nuclear",
@@ -1342,7 +3098,25 @@
           "stressActualDevices": 14,
           "baseRunId": "run-20261127-050340-1gjdd",
           "optimizationRunId": "run-20261127-050519-4fypc",
-          "source": "artifacts/cross-map-study/runs/nuclear/C01.json.gz"
+          "source": "artifacts/cross-map-study/runs/nuclear/C01.json.gz",
+          "deviceEvidence": "归档方案 经济型 · 雷达+无线电",
+          "deviceSource": "artifacts/cross-map-study/runs/nuclear/C01.json.gz",
+          "deviceIds": [
+            "task3-1-radar-03d-0",
+            "task3-10-radio-tdoa-0",
+            "task3-12-radar-03d-0",
+            "task3-13-radar-03d-0",
+            "task3-14-radar-03d-0",
+            "task3-18-radio-tdoa-0",
+            "task3-2-radar-03d-0",
+            "task3-21-radio-tdoa-0",
+            "task3-22-radar-03d-0",
+            "task3-22-radio-tdoa-0",
+            "task3-4-radar-03d-0",
+            "task3-5-radar-03d-0",
+            "task3-7-radar-03d-0",
+            "task3-8-radio-tdoa-0"
+          ]
         },
         {
           "mapId": "changjiang",
@@ -1355,7 +3129,25 @@
           "stressActualDevices": 14,
           "baseRunId": "run-20261127-050351-bdew3",
           "optimizationRunId": "run-20261127-050546-ns6ch",
-          "source": "artifacts/cross-map-study/runs/changjiang/C01.json.gz"
+          "source": "artifacts/cross-map-study/runs/changjiang/C01.json.gz",
+          "deviceEvidence": "归档方案 经济型 · 雷达+无线电",
+          "deviceSource": "artifacts/cross-map-study/runs/changjiang/C01.json.gz",
+          "deviceIds": [
+            "task3-10-radar-03d-0",
+            "task3-12-radio-tdoa-0",
+            "task3-15-radar-03d-0",
+            "task3-16-radar-03d-0",
+            "task3-2-radar-03d-0",
+            "task3-23-radio-tdoa-0",
+            "task3-24-radar-03d--15",
+            "task3-3-radar-03d-0",
+            "task3-4-radar-03d--15",
+            "task3-5-radar-03d--15",
+            "task3-6-radar-03d-0",
+            "task3-7-radar-03d-0",
+            "task3-8-radio-tdoa-0",
+            "task3-9-radio-tdoa-0"
+          ]
         },
         {
           "mapId": "railway",
@@ -1368,7 +3160,35 @@
           "stressActualDevices": 18,
           "baseRunId": "run-20261127-050531-dqjul",
           "optimizationRunId": "run-20261127-050953-rhpfw",
-          "source": "artifacts/cross-map-study/runs/railway/C01.json.gz"
+          "source": "artifacts/cross-map-study/runs/railway/C01.json.gz",
+          "deviceEvidence": "归档方案 增强型 · 全类型+核心双覆盖",
+          "deviceSource": "artifacts/cross-map-study/runs/railway/C01.json.gz",
+          "deviceIds": [
+            "task3-1-radar-03d-0",
+            "task3-1-radio-tdoa-0",
+            "task3-11-radar-03d--15",
+            "task3-11-radio-tdoa-0",
+            "task3-17-radar-03d-0",
+            "task3-17-radio-tdoa-0",
+            "task3-18-radio-tdoa-0",
+            "task3-2-radar-03d--15",
+            "task3-2-radio-tdoa-0",
+            "task3-20-radar-03d--15",
+            "task3-21-radar-03d--15",
+            "task3-23-radar-03d--15",
+            "task3-25-radio-tdoa-0",
+            "task3-26-radar-03d--15",
+            "task3-27-radio-tdoa-0",
+            "task3-3-radio-tdoa-0",
+            "task3-4-radar-03d--15",
+            "task3-5-radar-03d-0",
+            "task3-5-radio-tdoa-0",
+            "task3-6-radio-tdoa-0",
+            "task3-7-radar-03d-0",
+            "task3-8-radar-03d--15",
+            "task3-8-radio-tdoa-0",
+            "task3-9-radio-tdoa-0"
+          ]
         }
       ],
       "limitations": [

@@ -1,5 +1,5 @@
 // Group the final per-device detection mask by horizontal distance and altitude.
-// Both projections use the same counts. Averaging around a ring removes azimuth.
+// The distance bins aggregate all bearings.
 export function coverageBands(device,samples,masks){
  const heights=[...new Set(samples.map(p=>p.agl))].sort((a,b)=>a-b);
  const distances=samples.map(p=>Math.hypot(p.position[0]-device.position[0],p.position[2]-device.position[2]));
@@ -15,12 +15,12 @@ export function coverageBands(device,samples,masks){
  return {heights,step,totals,hits};
 }
 
-export function pairedCoverageSvg(bands,conditionIndex){
+export function coverageProfileSvg(bands,conditionIndex){
  const {heights,step,totals}=bands,hits=bands.hits[conditionIndex];
  if(!hits||!heights.length)return null;
  const colors=['#eef3f4','#bfd9dc','#79b2b7','#478893','#205867'];
  const color=i=>totals[i]?colors[Math.min(4,Math.floor(5*hits[i]/totals[i]))]:'#dadada';
- const parts=['<svg xmlns="http://www.w3.org/2000/svg" width="560" height="148" viewBox="0 0 560 148"><rect width="560" height="148" fill="#ffffff"/>'];
+ const parts=['<svg xmlns="http://www.w3.org/2000/svg" width="270" height="148" viewBox="0 0 270 148"><rect width="270" height="148" fill="#ffffff"/>'];
  const label=(x,y,s)=>parts.push(`<text x="${x}" y="${y}" font-size="11" fill="#243943" text-anchor="middle">${s}</text>`);
  const rect=(x,y,w,h,fill)=>parts.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" stroke="#ffffff" stroke-width="1"/>`);
  const rowH=Math.min(28,100/heights.length);
@@ -34,12 +34,7 @@ export function pairedCoverageSvg(bands,conditionIndex){
   }
  }
  for(let b=0;b<=4;b++)label(50+b*48,130,b*step);
- // Axonometric projections of horizontal, concentric sample bands at the recorded AGLs.
- const top=heights.at(-1),bottom=heights[0];
- for(let h=0;h<heights.length;h++){
-  const y=bottom===top?75:119-93*(heights[h]-bottom)/(top-bottom);
-  for(let b=3;b>=0;b--)parts.push(`<ellipse cx="411" cy="${y}" rx="${(b+1)*22}" ry="${(b+1)*3.7}" fill="${color(4*h+b)}" stroke="#70878b" stroke-width="0.7"/>`);
-  label(528,y+3,heights[h]+'m');
- }
  parts.push('</svg>');return parts.join('');
 }
+
+export {coverageProfileSvg as pairedCoverageSvg};

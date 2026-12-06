@@ -7,7 +7,7 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import {createDeploymentDocumentAll} from '../src/task3/deployment-doc.js';
 
 const executablePath=process.env.CHROMIUM_PATH||(process.platform==='win32'?'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe':'/usr/bin/chromium');
-const out='artifacts/task3';await mkdir(out,{recursive:true});
+const out=process.env.TASK3_QA_DIR||'artifacts/task3';await mkdir(out,{recursive:true});
 
 const conditions=[{id:'nominal',name:'基线 · 发射'},{id:'silent',name:'无线电静默'},{id:'weather',name:'雨雾及街道噪声'},{id:'interference',name:'电磁干扰'}];
 const deviceSets={
@@ -93,7 +93,7 @@ try{
    const module=await import('/src/task3/deployment-pdf.js');
    return {fontOk:response.ok,fontBytes:bytes,exports:Object.keys(module)};
   }),
-  new Promise((_,reject)=>setTimeout(()=>reject(new Error('诊断超时（60 秒）')),60000)),
+  new Promise((_,reject)=>setTimeout(()=>reject(new Error('诊断超时（60 秒）')),60000).unref()),
  ]);
  console.log('[diag]',JSON.stringify(diag));
  const result=await Promise.race([
@@ -105,7 +105,7 @@ try{
    for(let index=0;index<bytes.length;index+=chunk)binary+=String.fromCharCode(...bytes.subarray(index,Math.min(index+chunk,bytes.length)));
    return {base64:btoa(binary)};
   },documentModel.plans),
-  new Promise((_,reject)=>setTimeout(()=>reject(new Error('PDF 渲染超时（180 秒）')),180000)),
+  new Promise((_,reject)=>setTimeout(()=>reject(new Error('PDF 渲染超时（180 秒）')),180000).unref()),
  ]);
  const downloadEvent=page.waitForEvent('download',{timeout:120000});
  await page.evaluate(async ({report,run})=>{

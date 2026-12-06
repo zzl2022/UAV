@@ -67,11 +67,13 @@ export function mountHudMenu(options) {
     if (origin) return origin;
     const parent = launcher.offsetParent || app;
     const base = parent.getBoundingClientRect();
+    // A launcher may still be sliding back when the menu is reopened.
+    const left = Math.max(8, Math.min(base.left + launcher.offsetLeft, window.innerWidth - launcher.offsetWidth - 16));
+    const top = Math.max(8, Math.min(base.top + launcher.offsetTop, window.innerHeight - buttons.length * 54 - 70));
     origin = {
-      x: base.left + launcher.offsetLeft + launcher.offsetWidth + 4,
-      y: base.top + launcher.offsetTop + launcher.offsetHeight / 2,
-      left: base.left + launcher.offsetLeft,
-      top: base.top + launcher.offsetTop,
+      x: left + launcher.offsetWidth + 4,
+      y: top + launcher.offsetHeight / 2,
+      left, top,
     };
     return origin;
   }
@@ -214,6 +216,7 @@ export function mountHudMenu(options) {
   back.onclick = backAction;
 
   document.addEventListener('keydown', event => {
+    if (event.target?.closest?.('dialog[open]')) return;
     if (event.key === 'Escape' && open && !event.defaultPrevented) {
       // Let the equipment model popover handle its own Escape first.
       if (event.target?.closest?.('#equipment-model-menu')) return;

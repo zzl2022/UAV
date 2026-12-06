@@ -1,12 +1,24 @@
 import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
 import {fixture,generate,audit} from './fixtures.mjs';
 
-const out='artifacts/domain-study';
-const {weights,compiled,lean,mixing,reference}=JSON.parse(await readFile(`${out}/calibrator.json`,'utf8'));
+const out=process.env.DOMAIN_STUDY_OUT??'artifacts/domain-study';
+const calibratorText=await readFile(`${out}/calibrator.json`,'utf8');
+const {weights,compiled,lean,mixing,reference}=JSON.parse(calibratorText);
+const trainingResults=JSON.parse(await readFile(`${out}/results.json`,'utf8'));
 const confirm=process.argv.includes('--confirm');
 const methods=confirm?['economy','balanced','enhanced','calibrated']:['economy','balanced','enhanced','search','compiled'];
 const seeds=confirm?[311,312,313,314]:[201,202,203,204];
+const protocol={
+ schema:'domain-study-release-protocol/1',
+ split:{training:[`archive-sha256:${trainingResults.archive_sha256}`],tuning:['synthetic:101','synthetic:102','synthetic:103'],holdout:seeds.map(seed=>`synthetic:${seed}`)},
+ holdoutSeeds:seeds,holdoutLabelsUsedForTraining:false,holdoutLabelsUsedForTuning:false,auditLabelsUsedForSelection:false,
+ audit:{independentGrid:true,selectedBeforeAudit:true,sameGridAcrossMethods:true,spacing:110,heights:[20,45,90],offset:.37},
+ timing:{clock:'performance.now',sharedBaselinePrecomputationExcluded:true,auditExcluded:true,rotatingOrder:true,repeats:3,aggregation:'每个布局三次耗时取中位数，再对布局等权平均'},
+ trainingSeed:trainingResults.seed??734,
+ modelSha256:createHash('sha256').update(calibratorText).digest('hex'),
+};
 const profiles=['small','medium','large'];
 function predict(x){
  let z=x.map((v,i)=>(v-weights.mu[i])/weights.scale[i]);
@@ -74,5 +86,5 @@ for(const method of methods.slice(3)){
   precision:result.error!==null&&base.every(b=>result.error<b.error),
   service:result.coverage!==null&&base.every(b=>result.coverage>=b.coverage)};
 }
-await writeFile(`${out}/${confirm?'confirmation':'paired-benchmark'}.json`,JSON.stringify({rows,summary,passed,hardware:process.arch,node:process.version},null,2));
+await writeFile(`${out}/${confirm?'confirmation':'paired-benchmark'}.json`,JSON.stringify({candidate:confirm?'calibrated':null,candidates:methods.slice(3),protocol,rows,summary,passed,hardware:process.arch,node:process.version},null,2));
 console.log(JSON.stringify({summary,passed},null,2));

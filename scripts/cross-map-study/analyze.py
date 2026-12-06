@@ -263,10 +263,12 @@ rulebook={'schema':'cross-map-deployment-rules/1','createdAt':status['finishedAt
           'validationPolicy':plan,'acceptedRules':accepted,'notGeneralizedRules':[r for r in rules if r['status']!='accepted'],'rejectedHypotheses':rejected,
           'sourceManifest':'artifacts/cross-map-study/manifest.json','rawRecords':'artifacts/cross-map-study/runs/',
           'sourceDocuments':manifest['sourceFiles']}
+from case_devices import attach_case_devices
+save(OUT/'run-index.json',runs)
+attach_case_devices(rulebook, ROOT)
 save(OUT/'rules.json',rulebook)
 save(OUT/'analysis.json',{'pairedEffects':effects,'parameterCorrelations':correlations,'morphologyCorrelations':morphology,'heightCandidateStats':height_candidate_stats,'heightPairs':height_evidence})
 save(OUT/'all-plan-results.json',rows)
-save(OUT/'run-index.json',runs)
 failed_attempts=[]
 for path in sorted((OUT/'runs').glob('*/*.error.json')):
     attempt=read(path)

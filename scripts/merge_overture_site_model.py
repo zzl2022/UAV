@@ -329,6 +329,7 @@ def main():
             'name': 'Overture building',
             'height': height,
             'heightSource': height_source,
+            'num_floors': props.get('num_floors'),
             'ground': 0.0,
             'foundation': 0.0,
             'foundationDepth': 0.0,

@@ -49,6 +49,13 @@ export function createBuildingIndex(city){
  const at=(x,z,y=null)=>(cells.get(`${Math.floor(x/CELL)},${Math.floor(z/CELL)}`)??[]).filter(e=>x>=e.minX-EPS&&x<=e.maxX+EPS&&z>=e.minZ-EPS&&z<=e.maxZ+EPS&&(y===null||y>=e.minY-EPS&&y<=e.maxY+EPS)&&containsBuildingFootprint(e.building,x,z));
  const result={components,byId,componentById,at};cache.set(city,result);return result;
 }
+export function createDeploymentExclusionEvidence(devices,sites,exclusion){
+ return {buildingIds:[...exclusion.buildingIds],devices:Object.fromEntries(devices.map((device,index)=>[device.id,{
+  checked:true,blocked:exclusion.blocked(device.position,sites[index]?.buildingId),position:[...device.position],
+  siteId:sites[index]?.id??null,buildingId:sites[index]?.buildingId??null,
+ }]))};
+}
+
 export function createDeploymentExclusion(city,settings={}){
  const ids=settings.buildingExclusions?.buildingIds??[];
  if(!Array.isArray(ids)||ids.some(id=>typeof id!=='string'))throw Error('建筑禁部署约束必须包含建筑 ID 列表');

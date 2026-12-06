@@ -137,13 +137,15 @@ export async function optimizeDeployment({city,query,settings={...DEFAULT_SETTIN
   const key=[p.position[0].toFixed(0),p.position[2].toFixed(0)].join(',');if(anchors.has(key)||repairSites>=Math.min(64,remainingSites))continue;anchors.add(key);
   let found=null;
   for(const radius of [80,180,350]){for(let a=0;a<12;a++){
-   const angle=a*Math.PI/6,x=p.position[0]+radius*Math.cos(angle),z=p.position[2]+radius*Math.sin(angle),ground=query.groundAt(x,z),surface=query.surfaceAt(x,z);
-   if(x<sampling.bounds.west||x>=sampling.bounds.east||z<sampling.bounds.south||z>=sampling.bounds.north||exclusion.blocked([x,0,z]))continue;
-   if(!Number.isFinite(ground)||!Number.isFinite(surface))continue;const mount=settings.installationHeightM??2,position=[x,surface+mount,z],direction=angles(position,p.position);
-   const device=createDevice('radar-03d',`repair-${repairSites+1}`,position);device.parameters.pitch=Math.max(-60,Math.min(0,direction.elevation-30));device.parameters.frequencyGHz=16+(repairSites%4)*0.5;
+   const angle=a*Math.PI/6,x=p.position[0]+radius*Math.cos(angle),z=p.position[2]+radius*Math.sin(angle),ground=query.groundAt(x,z),hit=query.surfaceHitAt?.(x,z),surface=query.surfaceHitAt?hit?.height:query.surfaceAt(x,z);
+   if(x<sampling.bounds.west||x>=sampling.bounds.east||z<sampling.bounds.south||z>=sampling.bounds.north)continue;
+   if(!Number.isFinite(ground)||!Number.isFinite(surface))continue;
+   const mount=settings.installationHeightM??2,position=[x,surface+mount,z],buildingId=hit?.buildingId??null;
+   if(exclusion.blocked(position,buildingId))continue;
+   const direction=angles(position,p.position),device=createDevice('radar-03d',`repair-${repairSites+1}`,position);device.parameters.pitch=Math.max(-60,Math.min(0,direction.elevation-30));device.parameters.frequencyGHz=16+(repairSites%4)*0.5;
    const context=query.trace(position,p.position);if(!context.known||context.blocked)continue;
    if(conditions.every(condition=>{const result=evaluate(device,{...target,position:p.position,...condition.target},condition.environment,context);return result.status==='within-model'&&result.marginDb>=settings.marginReserveDb;})){
-    found={device,site:{id:`repair-site-${repairSites+1}`,position,buildingId:query.surfaceHitAt?.(x,z)?.buildingId??null,supportY:surface,mountHeightM:mount,aboveGroundM:position[1]-ground,name:'残余盲点邻近补点',installationProxy:1+(surface-ground+mount-2)/100,installation:`实际网格表面上方 ${mount} m，补点施工条件未实测`},cost:settings.costs.radar+(1+(surface-ground+mount-2)/100)*0.2};break;
+    found={device,site:{id:`repair-site-${repairSites+1}`,position,buildingId,mountKind:'repair',supportY:surface,mountHeightM:mount,aboveGroundM:position[1]-ground,name:'残余盲点邻近补点',installationProxy:1+(surface-ground+mount-2)/100,installation:`实际网格表面上方 ${mount} m，补点施工条件未实测`},cost:settings.costs.radar+(1+(surface-ground+mount-2)/100)*0.2};break;
    }
   }if(found)break;}
   if(found){await evaluateCandidate(found);candidates.push(found);repairSites++;progress({stage:'repair',completed:repairSites,total:Math.min(64,remainingSites),samples:n});await yieldTask();}

@@ -17,6 +17,13 @@ test('回放增量推进至当前时间，二分拖动保留读到下一帧的�
  assert.equal(seekRecordedFrame(frames,0),0);
 });
 
+test('自定义回放画线保留全部已验证拐点，默认记录仍按三帧抽稀',()=>{
+ const frames=[[0,0,0],[10,0,0],[10,10,0],[20,10,0],[20,10,10]].map((position,time)=>({time,targets:[{id:'custom',position}]}));
+ const scene=new THREE.Group(),playback=createRecordedPlaybackVisuals(scene);
+ playback.select({frames,custom:true});assert.equal(playback.routes[0].geometry.getAttribute('position').count,frames.length);
+ playback.select({frames});assert.equal(playback.routes[0].geometry.getAttribute('position').count,2);playback.clear();
+});
+
 test('同一记录保留网格、航线和线缓冲区，变化只写可见数据，停止释放资源',()=>{
  const target=(id,position,detectedBy=[])=>({id,position,detectedBy:detectedBy.map(id=>({id}))});
  const devices=new Map([['device',{position:[-1,2,-3]}]]);

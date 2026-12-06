@@ -1,18 +1,44 @@
 import assert from 'node:assert/strict';
-import {mkdir} from 'node:fs/promises';
+import {mkdir,writeFile,readFile} from 'node:fs/promises';
+import {spawn,execFileSync} from 'node:child_process';
+import {once} from 'node:events';
+import {createInterface} from 'node:readline';
+import {join} from 'node:path';
 import {preview} from 'vite';
 import {chromium} from 'playwright-core';
 import {openSceneMenu,closeSceneMenu} from './city_menu_helper.js';
 
-const server=await preview({preview:{host:'127.0.0.1',port:0}});
-let browser;
+const python=process.env.PLAN_EXPORT_PYTHON??(process.platform==='win32'?'.venv/Scripts/python.exe':'.venv/bin/python');
+let api,browser,server;
 try{
+ let baseURL=process.env.APP_URL;
+ if(!baseURL){
+  api=spawn(python,['-u','-c',[
+   'from http.server import ThreadingHTTPServer',
+   'from backend.server import make_handler',
+   'from backend.capabilities import CapabilityService',
+   'from backend.sites import SiteService',
+   'server=ThreadingHTTPServer(("127.0.0.1",0),make_handler(CapabilityService(),SiteService()))',
+   'print(server.server_port,flush=True)',
+   'server.serve_forever()',
+  ].join('\n')],{windowsHide:true,stdio:['ignore','pipe','inherit']});
+  const lines=createInterface({input:api.stdout});
+  const [port]=await Promise.race([once(lines,'line'),once(api,'exit').then(()=>{throw Error('本机测试后端启动失败');})]);
+  if(!/^\d+$/.test(port))throw Error('没有取得测试服务端口');
+  const target='http://127.0.0.1:'+port;
+  server=await preview({preview:{host:'127.0.0.1',port:0,proxy:{'/api':{target},'/api/export':{target},'/api/sites':{target}}}});
+  baseURL=`http://127.0.0.1:${server.httpServer.address().port}`;
+ }
  browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH??'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
  const errors=[],page=await browser.newPage({viewport:{width:1440,height:960}});
  page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
- const dir='artifacts/task3/plan-pdf-review';await mkdir(dir,{recursive:true});
+ const unavailableOnly=process.argv.includes('--unavailable-only');
+ const dir='artifacts/task3/plan-pdf-v2',onlyScene=process.argv.find(arg=>arg.startsWith('--scene='))?.split('=')[1];
+ let checks={};
+ if(!unavailableOnly){await mkdir(dir,{recursive:true});if(onlyScene)checks=JSON.parse(await readFile(join(dir,'checks.json'),'utf8'));}
  for(const [scene,spacing] of [['recon',500],['wuxi',400]]){
-  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?intro=0&demo=0`);
+  if(onlyScene&&scene!==onlyScene)continue;
+  await page.goto(`${baseURL}/?intro=0&demo=0`);
   await page.waitForFunction(()=>window.task3Diagnostics);
   if(scene!=='recon'){
    await openSceneMenu(page,'scene');await page.selectOption('#model-select',scene);
@@ -20,40 +46,97 @@ try{
    await closeSceneMenu(page);
   }
   await page.locator('#toggle-deployment').click();await page.locator('#ac8-deployment-menu [data-page=input]').click();
+  await page.locator('#task3-scope-width').fill(scene==='recon'?'1500':'1600');
+  await page.locator('#task3-scope-depth').fill(scene==='recon'?'1000':'1200');
   await page.locator('#task3-spacing').fill(String(spacing));await page.locator('[data-sub=generate]').click();
   const brief=page.locator('#task3-export-brief');assert.ok(await brief.isDisabled());
   await page.locator('#task3-run-side').click();
-  await page.waitForFunction(()=>window.task3Diagnostics?.ready&&!window.task3Diagnostics.busy,null,{timeout:600000});
-  for(const [id,kind] of [['task3-export-brief','brief'],['task3-export-pdf','full']]){
-   const [file]=await Promise.all([page.waitForEvent('download',{timeout:180000}),page.locator('#'+id).click()]);
-   await file.saveAs(dir+'/'+scene+'-'+kind+'.pdf');
-   const summary=await page.evaluate(()=>window.__task3DeploymentPlans.map(m=>({scene:m.sceneName,spacing:m.grid.spacingM,examples:m.examples.length,rules:m.matchedRules.length,consistent:m.examples.every(e=>{const i=m.metrics.conditions.findIndex(c=>c.condition===e.conditionId);return e.bands.hits[i].reduce((a,b)=>a+b,0)===e.coveredSamples;})})));
-   assert.equal(summary.length,kind==='brief'?1:3);
-   assert.ok(summary.every(m=>m.spacing===spacing&&m.examples===2&&m.rules===9&&m.consistent));
-   assert.match(summary[0].scene,scene==='recon'?/河南博物院/:/无锡/);
-   console.log(scene,kind,summary[0].scene,summary.length);
+  console.log(scene,'等待当前运行快照');
+  for(let step=0;step<20;step++){
+   const finished=await page.waitForFunction(()=>window.task3Diagnostics?.ready&&!window.task3Diagnostics.busy||
+    document.querySelector('#task3-status-side')?.dataset.tone==='error',null,{timeout:30000,polling:300})
+    .then(()=>true,error=>{if(error.name==='TimeoutError')return false;throw error;});
+   if(finished)break;
+   console.log(scene,await page.locator('#task3-status-side').textContent());
   }
-  if(scene==='recon'){
-   const tab=async id=>{
-    await page.locator('#ac8-deployment-menu .ac8-hud-back').click();
-    await page.locator('#ac8-deployment-menu [data-page="'+id+'"]').click();
-   };
-   await tab('plans');
-   const warningId=await page.evaluate(()=>{const r=window.__task3Report;return r.plans.find(p=>r.emc[p.id].counts.warning)?.id;});
-   assert.ok(warningId);await page.locator('#task3-plan').selectOption(warningId);
-   await tab('emc');await page.locator('#task3-repair-warnings').click();
-   await page.waitForFunction(()=>!window.task3Diagnostics.busy&&window.__task3Report.plans.some(p=>p.emcRemediation.warningReview),null,{timeout:300000});
-   await tab('blindspots');await page.locator('[data-sub=mobile]').click();
-   await page.locator('#task3-mobile-repair').check();await page.waitForFunction(()=>!window.task3Diagnostics.busy&&!!window.__task3Report.mobileRepair,null,{timeout:300000});
-   await page.locator('#task3-daily-toggle').click();await page.locator('#task3-daily-toggle + div input').fill('0');
-   await tab('plans');
-   const [file]=await Promise.all([page.waitForEvent('download',{timeout:180000}),page.locator('#task3-export-pdf').click()]);
-   await file.saveAs(dir+'/reviewed-full.pdf');
-   const applied=await page.evaluate(pid=>{const p=window.__task3DeploymentPlans.find(p=>p.plan.id===pid);return {mobile:p.mobileRepair.enabled,daily:p.daily?.available,review:!!p.emc.remediation.warningReview};},warningId);
-   assert.deepEqual(applied,{mobile:true,daily:0,review:true});console.log('mobile, warning repair, zero-vehicle estimate verified');
-   await tab('input');
+  if(!await page.evaluate(()=>window.task3Diagnostics.ready)){
+   throw Error(await page.locator('#task3-status-side').innerText());
+  }
+  console.log(scene,'开始验证按钮');
+  if(scene==='wuxi'){
+   const alternate=await page.locator('#task3-plan').evaluate(select=>[...select.options].find(option=>option.value!==select.value)?.value);
+   assert.ok(alternate,'第二张地图应具备可切换的方案');
+   await page.locator('#task3-plan').selectOption(alternate,{force:true});
+   await page.waitForFunction(id=>window.task3Diagnostics.planId===id,alternate);
+  }
+  if(unavailableOnly){
+   const downloads=[];
+   page.on('download',file=>downloads.push(file.suggestedFilename()));
+   await page.route('**/api/export/plan',route=>route.abort('connectionrefused'));
+   for(const [id,version] of [['task3-export-pdf','integrated-v2.0'],['task3-export-brief','brief-v2.0']]){
+    const [request]=await Promise.all([
+     page.waitForRequest(req=>req.method()==='POST'&&req.url().endsWith('/api/export/plan')),
+     page.locator('#'+id).click(),
+    ]);
+    assert.equal(request.postDataJSON().templateVersion,version);
+    await page.waitForFunction(()=>document.querySelector('#task3-status-side').textContent.includes('无法连接后端排版服务')&&!document.querySelector('#task3-export-pdf').disabled);
+   }
+   assert.deepEqual(downloads,[]);
+   console.log('两个正式按钮均显示服务连接错误，下载数为 0。');
+   break;
+  }
+  for(const [id,kind] of [['task3-export-brief','brief'],['task3-export-pdf','full']]){
+   const waiting=page.waitForEvent('download',{timeout:180000});
+   waiting.catch(()=>{});
+   const failure=page.waitForFunction(()=>document.querySelector('#task3-status-side')?.dataset.tone==='error',null,{timeout:180000})
+    .then(()=>page.locator('#task3-status-side').innerText()).then(message=>{throw Error('界面导出失败：'+message);});
+   failure.catch(()=>{});
+   const [response]=await Promise.all([
+    Promise.race([page.waitForResponse(r=>r.url().endsWith('/api/export/plan'),{timeout:180000}),failure]),
+    page.locator('#'+id).click(),
+   ]);
+   const request=response.request().postDataJSON();
+   if(!response.ok()){
+    await writeFile(join(dir,`${scene}-${kind}-failed-request.json`),JSON.stringify(request,null,2));
+    throw Error('导出失败 '+response.status()+' '+await response.text());
+   }
+   const file=await waiting;
+   const path=join(dir,file.suggestedFilename());
+   await file.saveAs(path);
+   assert.equal(request.report.plans.length,1);
+   assert.equal(request.report.plans[0].id,request.activePlanId);
+   assert.equal(response.headers()['x-plan-template'],request.templateVersion);
+   const deviceIds=kind==='brief'?request.review.briefCoverageByPlan[request.activePlanId].deviceIds:request.review.selection.deviceIds;
+   if(kind==='full'){
+    assert.equal(Object.keys(request.review.deviceEvidence[request.activePlanId]).length,deviceIds.length);
+    for(const deviceId of deviceIds)assert.deepEqual(Object.keys(request.review.deviceEvidence[request.activePlanId][deviceId]),['layout','coverage','3d']);
+   }else assert.deepEqual(request.selectedPlanIds,[request.activePlanId]);
+   const platformIds=kind==='brief'?[]:Object.keys(request.review.platformViews);
+   await writeFile(join(dir,`${scene}-${kind}-request.json`),JSON.stringify(request,null,2));
+   let checked;
+   if(kind==='brief'){
+    const checkOutput=execFileSync(python,['-X','utf8','-c',[
+     'import json,sys',
+     'from backend.plan_export.platform_payload import payload_from_platform',
+     'from backend.plan_export.brief_content import verify_brief_pdf',
+     'data=json.load(sys.stdin)',
+     'ctx=payload_from_platform(data["request"])',
+     'pages=verify_brief_pdf(data["path"],ctx)',
+     'print(json.dumps({"pages":pages,"images":2,"deviceIds":ctx["selectedPlanIds"]}))',
+    ].join('\n')],{encoding:'utf8',input:JSON.stringify({request,path})});
+    checked=JSON.parse(checkOutput.trim().split(/\r?\n/).at(-1));
+   }else{
+    const checkOutput=execFileSync(python,['-X','utf8','scripts/check_formal_plan_pdf.py',path],{
+     encoding:'utf8',input:JSON.stringify({scene,kind,name:request.report.plans[0].name,runId:request.run.runId,
+      sceneName:request.sceneName,deviceIds,platformIds,names:request.report.comparison.rows.map(row=>row.name)}),
+    });
+    checked=JSON.parse(checkOutput.trim().split(/\r?\n/).at(-1));
+   }
+   checks[scene]??={};checks[scene][kind]=checked;
+   await writeFile(join(dir,'checks.json'),JSON.stringify(checks,null,2));
+   console.log(scene,kind,path,JSON.stringify(checked));
   }
   await page.locator('[data-sub=scope]').click();await page.locator('#task3-spacing').fill('700');await page.locator('[data-sub=generate]').click();assert.ok(await brief.isDisabled());
  }
  assert.deepEqual(errors,[]);
-}finally{await browser?.close();await server.close();}
+}finally{await browser?.close();await server?.close();api?.kill();}

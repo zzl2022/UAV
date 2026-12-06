@@ -10,9 +10,15 @@ const modelGlobs=modelDirectories.flatMap(path=>[path,`${path}/**`]);
 let publicDir;
 export default defineConfig({
   base: './',
+  // Keep cold starts independent of archived HTML and research fixtures.
+  optimizeDeps: {
+    noDiscovery: true,
+    include: ['three', 'three-mesh-bvh', 'pdfmake/build/pdfmake.js', 'highs'],
+    holdUntilCrawlEnd: false,
+  },
   server: {
-    proxy: {'/api/capabilities': {target}, '/api/project-chat': {target}, '/api/sites': {target}, '/data/custom-sites/': {target}},
-    watch: {ignored:modelGlobs},
+    proxy: {'/api/capabilities': {target}, '/api/project-chat': {target}, '/api/sites': {target}, '/api/export': {target}, '/data/custom-sites/': {target}},
+    watch: {ignored:[...modelGlobs, '**/artifacts/**', '**/archive/**', '**/.venv/**', '**/.trae/**']},
     fs: {deny: ['.env', '.env.*', '*.{crt,pem,key,p12,pfx,cer,der}', '.npmrc', '.yarnrc.yml',
       '**/.git/**', ...modelGlobs]},
   },

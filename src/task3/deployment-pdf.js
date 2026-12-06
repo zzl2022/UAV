@@ -1,12 +1,12 @@
 // 部署方案 PDF 导出：围绕“部署方案设计、覆盖效果推演、多维度方案择优、
 // 多威胁场景鲁棒性验证、电磁兼容性校核”五大核心维度组织报告。
 // 支持单方案与已生成方案（经济型/均衡型/增强型中选定的一套或多套）两种导出范围，数据全部来自当前 report/run。
-import pdfMake from 'pdfmake/build/pdfmake';
+import pdfMake from 'pdfmake/build/pdfmake.js';
 import {createDeploymentDocument,createDeploymentDocumentAll} from './deployment-doc.js';
 import {BLIND_CATEGORIES} from './constants.js';
 import {createDeviceExplanation} from './device-explanation.js';
 import {buildDeviceExplanationDocument} from './device-explanation-pdf.js';
-import {pairedCoverageSvg} from './coverage-figure.js';
+import {coverageProfileSvg} from './coverage-figure.js';
 
 const FONT = 'NotoSansSC';
 const FONT_FILE = 'NotoSansSC-Regular.otf';
@@ -37,7 +37,7 @@ function arrayBufferToBase64(buffer) {
 }
 
 // 思源黑体只下载了 Regular 一个字重，bold/italics 复用同一文件（标题用字号与颜色区分层级）。
-function ensureFont() {
+export function ensureFont() {
   if (fontPromise) return fontPromise;
   fontPromise = (async () => {
     const url = new URL(`fonts/${FONT_FILE}`, new URL('./', location.href));
@@ -62,6 +62,7 @@ function simpleTable(headers, rows, widths, {fontSize = 8.5} = {}) {
   return {
     table: {
       headerRows: 1,
+      keepWithHeaderRows: rows.length ? 1 : 0,
       dontBreakRows: true,
       widths: widths.length ? widths : Array(headers.length).fill('*'),
       body: [headers.map(text => ({text, bold: true, fontSize, color: INK})), ...rows.map(row => row.map(value => typeof value === 'string' || typeof value === 'number' ? {text: String(value), fontSize} : value))],
@@ -177,7 +178,7 @@ function buildPlanDesign(models) {
     ]);
     content.push(simpleTable(['设备', '类型', '型号', '部署点位', '安装方式', '模型坐标 / m'], deviceRows, ['auto', 'auto', 'auto', '*', '*', 'auto'], {fontSize: 7.5}));
     content.push(muted(`设备 ${model.plan.deviceCount} 台；类型构成：${typeSummary(model.devices)}；相对成本 ${num(model.plan.cost)}（非人民币报价）。`, [0, 4, 0, 4]));
-    for (const item of model.cases) {
+    for (const item of model.examples??model.cases.slice(0,2)) {
       content.push({
         stack: [
           {columns: [
@@ -324,52 +325,46 @@ function buildThreats(models) {
       content.push(simpleTable(['目标', '首报时间', '检出占比', '失联次数'], targetRows, ['*', 'auto', 'auto', 'auto'], {fontSize: 7.5}));
     }
   });
-  content.push(muted('检出结果来自感知模型对三维场景遮挡与装备参数的逐帧实判；容量溢出与漏探如实计数，不宣称全威胁鲁棒。', [0, 6, 0, 0]));
+  content.push(muted('检出结果来自感知模型对三维场景遮挡与装备参数的逐帧实判；容量溢出按设备—目标—有效帧逐次计数，涉及目标数按目标去重，溢出次数不能折算为全网失检目标数；漏探如实计数，不宣称全威胁鲁棒。', [0, 6, 0, 0]));
+  return content;
+}
+
+function emcPlanContent(model) {
+  const emc=model.emc,content=[];
+  content.push({text: `校核结论：${verdict(emc.verdict)}；严重冲突 ${num(emc.counts.fail, 0)} 项，提示冲突 ${num(emc.counts.warning, 0)} 项。`, fontSize: 9.5, bold: true, color: emc.verdict === 'fail' ? '#b91c1c' : emc.verdict === 'degraded' ? GOLD : ACCENT, margin: [0, 0, 0, 4]});
+  if(emc.text)content.push({text:emc.text,fontSize:8.5,color:INK,margin:[0,0,0,4]});
+  if(emc.conflicts.length){
+    const rows=emc.conflicts.map(conflict=>[
+      cell(`${deviceName(model,conflict.a)} ↔ ${deviceName(model,conflict.b)}`),
+      cell(EMC_KIND[conflict.kind]??conflict.kind),
+      cell(conflict.severity==='fail'?'严重':'提示',{color:conflict.severity==='fail'?'#b91c1c':GOLD}),
+      cell(num(conflict.distanceM)),
+      cell(conflict.recommendation??'未提供'),
+    ]);
+    content.push(simpleTable(['设备对','冲突类型','严重度','距离 / m','处置建议'],rows,['*','auto','auto','auto','*'],{fontSize:7.5}));
+  }else content.push(muted('最终设备组合未发现装备间射频冲突。'));
+  if(emc.remediation){
+    const statusText=emc.remediation.status==='not-required'?'无需处置':emc.remediation.status==='resolved'?'已通过换频/局部移位解决严重冲突':emc.remediation.status==='unresolved'?'仍有未解决的严重冲突，需要人工调整装备或点位':'未提供处置状态';
+    content.push({text:`自动处置：${statusText}；处置动作 ${num(emc.remediation.actionCount,0)} 项；剩余未解决严重冲突 ${num(emc.remediation.unresolvedCount,0)} 项。`,fontSize:8.5,color:INK,margin:[0,4,0,2]});
+    const initial=emc.remediation.initial?.conflicts??[];
+    for(const kind of new Set(initial.filter(c=>c.severity==='fail').map(c=>c.kind))){
+      const issues=initial.filter(c=>c.severity==='fail'&&c.kind===kind),remaining=emc.conflicts.filter(c=>c.severity==='fail'&&c.kind===kind);
+      content.push(muted(`${EMC_KIND[kind]??kind}：初检 ${issues.length} 项，最终 ${remaining.length} 项。处置建议：${[...new Set(issues.map(c=>c.recommendation).filter(Boolean))].join('；')}`));
+    }
+    for(const action of emc.remediation.actions)content.push({text:`${num(action.step,0)}. ${action.action==='retune'?'换频':'局部移位'} · ${deviceName(model,action.deviceId)} · ${action.reason??''}`,fontSize:8,color:'#374151',margin:[8,0,0,1]});
+    const review=emc.remediation.warningReview;
+    content.push(muted(review?`提示级复核：提示项由 ${num(review.before.counts.warning,0)} 项变为 ${num(review.after.counts.warning,0)} 项，严重项由 ${num(review.before.counts.fail,0)} 项变为 ${num(review.after.counts.fail,0)} 项。${review.reason??''}`:'未记录提示级自动修复；现有提示项保留在校核结果中，列入频率配置与设备间隔复核范围。'));
+    if(review?.actions?.length)content.push(simpleTable(['设备','调整方式','调整前','调整后'],review.actions.map(a=>[deviceName(model,a.replacementDeviceId??a.deviceId),a.action==='retune'?'换频':'移位',...([a.before,a.after].map(s=>a.action==='retune'?`${num(s.frequencyGHz,3)} GHz`:s.siteId??'未记录'))]),['*','auto','*','*']));
+  }else content.push(muted('当前方案未提供自动处置记录；现有冲突按最终校核结果列示。'));
+  if(emc.notes?.length)content.push(muted(emc.notes.join('；'),[0,2,0,2]));
+  if(emc.source)content.push(muted(`校核依据：${emc.source}`));
   return content;
 }
 
 function buildEmc(models) {
-  const content = [sectionTitle('五', '电磁兼容性校核')];
-  models.forEach((model, index) => {
-    const emc = model.emc;
-    content.push(subTitle(`${index + 1}. ${model.plan.name}`));
-    content.push({text: `校核结论：${verdict(emc.verdict)}；严重冲突 ${num(emc.counts.fail, 0)} 项，提示冲突 ${num(emc.counts.warning, 0)} 项。`, fontSize: 9.5, bold: true, color: emc.verdict === 'fail' ? '#b91c1c' : emc.verdict === 'degraded' ? GOLD : ACCENT, margin: [0, 0, 0, 4]});
-    if (emc.text) content.push({text: emc.text, fontSize: 8.5, color: INK, margin: [0, 0, 0, 4]});
-
-    if (emc.conflicts.length) {
-      const rows = emc.conflicts.map(conflict => [
-        cell(`${deviceName(model, conflict.a)} ↔ ${deviceName(model, conflict.b)}`),
-        cell(EMC_KIND[conflict.kind] ?? conflict.kind),
-        cell(conflict.severity === 'fail' ? '严重' : '提示', {color: conflict.severity === 'fail' ? '#b91c1c' : GOLD}),
-        cell(num(conflict.distanceM)),
-        cell(conflict.recommendation ?? '未提供'),
-      ]);
-      content.push(simpleTable(['设备对', '冲突类型', '严重度', '距离 / m', '处置建议'], rows, ['*', 'auto', 'auto', 'auto', '*'], {fontSize: 7.5}));
-    } else {
-      content.push(muted('未发现装备间射频冲突。'));
-    }
-
-    if (emc.remediation) {
-      const statusText = emc.remediation.status === 'not-required' ? '无需处置' : emc.remediation.status === 'resolved' ? '已通过换频/局部移位解决严重冲突' : emc.remediation.status === 'unresolved' ? '仍有未解决的严重冲突，需要人工调整装备或点位' : '未提供处置状态';
-      content.push({text: `自动处置：${statusText}；处置动作 ${emc.remediation.actionCount} 项；剩余未解决严重冲突 ${emc.remediation.unresolvedCount} 项。`, fontSize: 8.5, color: INK, margin: [0, 4, 0, 2]});
-      const initial=emc.remediation.initial?.conflicts??[];
-      for(const kind of new Set(initial.filter(c=>c.severity==='fail').map(c=>c.kind))){
-        const issues=initial.filter(c=>c.severity==='fail'&&c.kind===kind);
-        const remaining=emc.conflicts.filter(c=>c.severity==='fail'&&c.kind===kind);
-        content.push(muted(`${EMC_KIND[kind]??kind}：初检 ${issues.length} 项，最终 ${remaining.length} 项。处置建议：${[...new Set(issues.map(c=>c.recommendation).filter(Boolean))].join('；')}`));
-      }
-      for (const action of emc.remediation.actions) {
-        content.push({text: `${num(action.step, 0)}. ${action.action === 'retune' ? '换频' : '局部移位'} · ${deviceName(model, action.deviceId)} · ${action.reason ?? ''}`, fontSize: 8, color: '#374151', margin: [8, 0, 0, 1]});
-      }
-      const review=emc.remediation.warningReview;
-      content.push(muted(review?`提示级修复：提示项由 ${review.before.counts.warning} 项变为 ${review.after.counts.warning} 项，严重项由 ${review.before.counts.fail} 项变为 ${review.after.counts.fail} 项。${review.reason??''}`:'未记录提示级自动修复。'));
-      if(review?.actions?.length)content.push(simpleTable(['设备','调整方式','调整前','调整后'],review.actions.map(a=>[deviceName(model,a.replacementDeviceId??a.deviceId),a.action==='retune'?'换频':'移位',...([a.before,a.after].map(s=>a.action==='retune'?`${num(s.frequencyGHz,3)} GHz`:s.siteId??'未记录'))]),['*','auto','*','*']));
-    } else {
-      content.push(muted('当前方案未提供自动处置记录。'));
-    }
-    if (emc.notes.length) content.push(muted(emc.notes.join('；'), [0, 2, 0, 2]));
-  });
-  content.push(muted('EMC 为基于装备频段事实与工程阈值的代理校核，不是频谱合规认证；现场仍需频谱监测与实测复核。', [0, 6, 0, 0]));
+  const content=[sectionTitle('五','电磁兼容性校核')];
+  models.forEach((model,index)=>content.push(subTitle(`${index+1}. ${model.plan.name}`),...emcPlanContent(model)));
+  content.push(muted('EMC 为基于装备频段事实与工程阈值的代理校核，不是频谱合规认证；现场仍需频谱监测与实测复核。',[0,6,0,0]));
   return content;
 }
 
@@ -378,65 +373,151 @@ function buildLimitations(models) {
   return [
     sectionTitle('八', '必要假设与模型限制'),
     {ul: limitations.map(item => ({text: item, fontSize: 9, color: INK, margin: [0, 0, 0, 2]})), margin: [0, 0, 0, 6]},
-    {text: '覆盖率是离散有效采样的计算结果，不是连续空域无盲区证明；施工条件、道路可达性与电磁合规仍需现场实测。', fontSize: 9, color: GOLD},
+    {text: '覆盖率是离散有效采样的计算结果，不是连续空域无盲区证明；网格间隙与高度层之间的连续空间未由该统计证明，施工条件、道路可达性与电磁合规仍需现场实测。', fontSize: 9, color: GOLD},
   ];
 }
 
 const paragraph=text=>({text,leadingIndent:20,fontSize:10,margin:[0,3,0,5],lineHeight:1.35});
+function generatedDate(value){
+ const match=/^(\d{4})-(\d{2})-(\d{2})/.exec(value??'');
+ return match?`${match[1]}年${match[2]}月${match[3]}日`:'未提供';
+}
+function mapFigures(model){
+ const views=model.mapViews;
+ if(!views)return [];
+ return [{unbreakable:true,stack:[
+  {columns:[{image:views.top,width:242},{image:views.oblique,width:242}],columnGap:10},
+  {...muted(`${model.sceneName}　推演范围俯视图（左）与同区域三维视图（右）`),alignment:'center'}
+ ]}];
+}
 function mobileText(model){
- const m=model.mobileRepair,d=model.daily;
- const base=m.enabled?`在${model.metrics.conditions.find(c=>c.condition===m.conditionId)?.name??m.conditionId}工况下，新增 ${num(m.addedDeviceCount,0)} 台车载设备，未覆盖采样点由 ${num(m.before,0)} 个变为 ${num(m.after,0)} 个。车载设备增量成本为 ${num(m.addedCost)} 个相对单位。`:'本轮方案采用固定设备，未启用警车补盲。';
- return base+(d?`日常部署核算可用 ${d.available} 辆、使用 ${d.used} 辆，覆盖原有 ${d.total} 个未覆盖点中的 ${d.covered} 个。`:'当前工况未记录限额车辆的日常部署核算。');
+ const m=model.mobileRepair,d=model.daily,condition=model.metrics.conditions.find(c=>c.condition===m.conditionId)?.name??m.conditionId;
+ const reduction=isNumber(m.before)&&isNumber(m.after)?num(Number(m.before)-Number(m.after),0):'未提供';
+ const base=m.enabled?`已在“${condition}”工况下启用警车移动补盲，新增 ${num(m.addedDeviceCount,0)} 台车载设备；该工况未覆盖采样点由 ${num(m.before,0)} 个降至 ${num(m.after,0)} 个，净减少 ${reduction} 个。车载设备增量成本为 ${num(m.addedCost)} 个相对单位。`:'本轮方案未启用警车移动补盲，设备清单与成本均为固定点位方案结果，不生成车载设备、盲点增益或增量成本。';
+ return base+(d?`限额车辆核算记录为可用 ${num(d.available,0)} 辆、使用 ${num(d.used,0)} 辆，覆盖原有 ${num(d.total,0)} 个未覆盖采样点中的 ${num(d.covered,0)} 个。`:'未记录与当前运行、方案和工况一致的限额车辆核算。');
+}
+function mobileSection(model,{showPlanName=true}={}){
+ const m=model.mobileRepair,content=[...(showPlanName?[subTitle(model.plan.name)]:[]),paragraph(mobileText(model))];
+ if(!m.enabled)return content;
+ content.push(simpleTable(['固定方案成本','车载增量成本','合计成本','剩余未覆盖采样点'],
+  [[num(m.baseCost),num(m.addedCost),num(m.totalCost),num(m.after,0)]],['*','*','*','*']));
+ if(m.added?.length)content.push(simpleTable(['车载设备','新增覆盖采样点数'],m.added.map(a=>[deviceName(model,a.deviceId),num(a.gain,0)]),['*','*']));
+ else content.push(muted('当前记录未提供逐台新增设备及其覆盖增益明细。'));
+ if(model.daily)content.push(muted(`限额车辆核算后剩余未覆盖采样点 ${num(Number(model.daily.total)-Number(model.daily.covered),0)} 个。`));
+ const assumptions=m.assumptions??[];
+ content.push(muted(assumptions.length?'道路与挂载假设：'+assumptions.join('；'):'当前记录未提供道路可达性与挂载假设明细，相关条件不视为已经现场验证。'));
+ return content;
 }
 function exampleFigures(model){
  const index=model.metrics.conditions.findIndex(c=>c.condition===model.caseCondition.id);
  return (model.examples??[]).map((e,i)=>{
-  const svg=e.bands&&pairedCoverageSvg(e.bands,index);
+  const svg=e.bands&&coverageProfileSvg(e.bands,index);
+  const view=e.view;
+  const hasCurrentView=Boolean(view?.image && model.source.runId && e.deviceId && model.caseCondition.id &&
+   view.runId===model.source.runId && view.planId===model.plan.id &&
+   view.deviceId===e.deviceId && view.conditionId===model.caseCondition.id &&
+   view.sceneName===model.sceneName);
   return {unbreakable:true,stack:[
    subTitle(`${e.displayName}　${e.modelName}`),
-   paragraph(`${model.caseCondition.name}工况下，该设备覆盖 ${e.coveredSamples}／${e.totalSamples} 个采样点，其中独立覆盖 ${e.independentSamples} 个。`),
-   ...(svg?[{svg,width:430,alignment:'center'}, {...muted(`图 ${i+1}　距离—高度剖面（左）与同一设备的三维分层演示（右）`),alignment:'center'}]:[muted('该运行记录未保存距离及高度分档计数。')]),
+   muted(`点位：${e.siteName??'未提供'}；安装方式：${e.installation??'未提供'}；部署方式：${e.mobile?'警车移动部署':'固定点位部署'}。`),
+   paragraph(`${model.caseCondition.name}工况下，该设备在 ${num(e.totalSamples,0)} 个有效采样点中覆盖 ${num(e.coveredSamples,0)} 个，其中 ${num(e.independentSamples,0)} 个仅由该设备达到判定门限。独立覆盖与重叠覆盖均按本轮离散采样统计，不代表连续空域或各个方向的覆盖结论。`),
+   ...(e.reasons??[]).slice(1).map(reason=>muted(reason)),
+   ...(hasCurrentView?[
+    ...(view.top?[{image:view.top,width:325,alignment:'center'},{...muted(`图 ${i+1}a　${model.sceneName} · ${e.displayName}（${e.modelName}）安装点俯视图，圆标指向方案登记位置。`),alignment:'center'}]:[]),
+    {image:e.view.image,width:374,alignment:'center'},
+    {...muted(`图 ${i+1}-1　${model.sceneName} · ${model.plan.name} · ${e.displayName} · ${model.caseCondition.name}。实时三维实景渲染。建筑取自当前地图，设备外形按类别绘制，运行编号 ${model.source.runId}。`),alignment:'center'},
+   ]:[muted('该记录未附实时三维实景截图，不以示意位置替代实际点位。')]),
+   ...(svg?[{svg,width:250,alignment:'center'}, {...muted(`图 ${i+1}-2　${e.displayName}在「${model.caseCondition.name}」工况下的距离—高度剖面。百分数为该档已覆盖采样点占比，横线表示无样本。`),alignment:'center'}]:[muted('该运行记录未保存距离及高度分档计数。')]),
   ]};
  });
 }
-const figureKey='横轴为水平距离（米），各层按离地高度标注。环带颜色由浅至深表示分档覆盖率升高，灰色表示无样本。各方位合并统计。';
+const figureKey='横轴为水平距离（米），纵轴为离地高度（米）。每格汇总该距离和高度范围内各方位的样本。';
+function typicalDeviceSummary(model){
+ if(!model.typicalDevices?.length)return [];
+ return [subTitle('典型设备覆盖贡献'),simpleTable(['设备编号','型号','独立覆盖采样数','覆盖采样数'],
+  model.typicalDevices.map(d=>[d.deviceId,d.modelName,String(d.independentSamples),String(d.coveredSamples)]),['*','*','auto','auto'])];
+}
+function briefThreatContent(model){
+ const threats=model.threats,content=[];
+ if(threats.note)content.push(muted(threats.note));
+ if(!threats.available||!threats.scenarios.length){content.push(muted('当前报告未提供动态威胁场景验证结果，不作检出率或容量结论。'));return content;}
+ content.push(muted('动态结果按各目标有效飞行帧中的检出比例统计；平均检出占比为各目标检出比例的算术平均。'));
+ content.push(simpleTable(['威胁场景','目标数 / 检出数','平均检出占比','最低检出占比','容量溢出 / 次','涉及目标 / 个'],threats.scenarios.map(s=>[
+  s.name,`${num(s.targetCount,0)} / ${num(s.detectedCount,0)}`,pct(s.meanDetectedFraction),pct(s.minDetectedFraction),num(s.overflowEvents,0),num(s.overflowedTargets,0),
+ ]),['*','auto','auto','auto','auto','auto'],{fontSize:7.5}));
+ content.push(muted('容量溢出按设备—目标—有效帧逐次计数，同一目标在不同帧或不同设备上的溢出分别累计；涉及目标数按目标去重。溢出次数不能折算为全网失检目标数。'));
+ return content;
+}
+function matchedRuleContent(model){
+ if(!model.matchedRules)return [muted('该记录未附通用规则库，本轮不作规则匹配结论。')];
+ const content=[muted(`规则库日期 ${model.ruleVersion?.slice(0,10)??'未记录'}。本轮共核验 ${model.matchedRules.length} 条规则，逐条核对触发条件、结论、依据及关联设备。`)];
+ if(!model.matchedRules.length)content.push(muted('所附规则库未提供可核验规则。'));
+ for(const r of model.matchedRules){
+  const ids=r.deviceIds??[],limitations=Array.isArray(r.limitations)?r.limitations.join('；'):r.limitations;
+  content.push({unbreakable:true,stack:[
+   subTitle(`${r.id}　${r.condition}`),paragraph(r.conclusion),muted(`本轮状态：${r.status??(ids.length?'已匹配':'未记录')}；案例 runId：${r.caseRunIds?.length?r.caseRunIds.join(' → '):'未记录'}。`),muted(`核验依据：${r.basis}`),
+   ...(Number.isFinite(r.validatedMaps)?[muted(`验证地图数：${r.validatedMaps}。`)]:[muted('验证地图数：未记录。')]),
+   ...(limitations?.length?[muted(`适用限制：${limitations}`)]:[muted('适用限制：未记录。')]),
+   muted(ids.length?'关联设备：'+ids.map(id=>deviceName(model,id)).join('、'):'本轮无关联设备；当前状态不构成已验证案例。'),
+  ]});
+ }
+ return content;
+}
 function ruleSection(models){
  const content=[sectionTitle('七','通用布设规则核验')];
  for(const model of models){
   content.push(subTitle(model.plan.name));
-  if(!model.matchedRules){content.push(muted('该记录未附通用规则库。'));continue;}
-  content.push(muted(`规则库日期 ${model.ruleVersion?.slice(0,10)??'未记录'}。本轮逐条核对触发条件及关联设备。`));
-  for(const r of model.matchedRules){
-   content.push({unbreakable:true,stack:[
-    subTitle(`${r.id}　${r.condition}`),paragraph(r.conclusion),muted(r.basis),
-    muted(r.deviceIds.length?'关联设备：'+r.deviceIds.map(id=>deviceName(model,id)).join('、'):'本轮无匹配设备。')
-   ]});
-  }
+  if(model.rules?.length)for(const r of model.rules)content.push(subTitle(r.title),paragraph(r.text),muted(`历史运行证据：${r.evidence.samples} 个样本。核验方法：${r.evidence.method}`));
+  content.push(...matchedRuleContent(model));
  }
  return content;
 }
 
 export function buildBriefDocument(model){
  validateDeploymentDocument(model);
- const name=model.sceneName??'当前场景',figures=exampleFigures(model),rows=new Map();
- for(const d of model.devices){const key=d.modelName+'｜'+(d.mobile?'车载':'固定');rows.set(key,(rows.get(key)??0)+1);}
- const matches=model.matchedRules?.filter(r=>r.deviceIds.length);
- const metrics=model.metrics.conditions;
- const weakest=metrics.find(c=>c.condition===model.metrics.weakestConditionId);
+ const name=model.sceneName??'当前场景',title=`${name}区域低空防御装备部署方案`,figures=exampleFigures(model),rows=new Map();
+ for(const d of model.devices){
+  const key=d.modelName+'｜'+(d.mobile?'车载':'固定'),counts=rows.get(key)??{total:0,inside:0,outside:0};
+  counts.total++;
+  if(d.inCore===true)counts.inside++;
+  if(d.inCore===false)counts.outside++;
+  rows.set(key,counts);
+ }
+ const knownCore=model.devices.every(d=>typeof d.inCore==='boolean');
+ const inventory=[...rows].map(([key,c])=>[...key.split('｜'),knownCore?c.inside:'—',knownCore?c.outside:'—',c.total]);
+ const metrics=model.metrics.conditions,weakest=metrics.find(c=>c.condition===model.metrics.weakestConditionId);
+ const fixedCount=model.devices.filter(d=>!d.mobile).length,mobileCount=model.devices.length-fixedCount;
  return {pageSize:'A4',pageMargins:[42,40,42,42],defaultStyle:{font:FONT,fontSize:10,color:INK},
-  info:{title:name+'仿真部署方案（精简版）'},footer:(p,n)=>({text:`第 ${p} / ${n} 页`,alignment:'center',fontSize:8,color:MUTED,margin:[0,15]}),
-  content:[{text:name+'仿真部署方案',fontSize:19,bold:true,alignment:'center'},{text:model.plan.name,alignment:'center',margin:[0,4,0,6]},
-   sectionTitle('一','部署方案概述'),paragraph(`推演范围为 ${num(model.scope.widthM,0)} 米 × ${num(model.scope.depthM,0)} 米。水平网格间距 ${model.grid.spacingM} 米，离地高度层为 ${model.grid.heightsM.join('、')} 米，共有 ${model.grid.sampleCount} 个有效采样点。覆盖指标按各工况独立计算。`),
-   sectionTitle('二','装备部署清单'),simpleTable(['装备型号','部署方式','数量／台'],[...rows].map(([k,n])=>[...k.split('｜'),n]),['*','*','auto']),
-   paragraph(`本方案共 ${model.devices.length} 台设备，相对成本为 ${num(model.plan.cost)}。`+mobileText(model)),
-   sectionTitle('三','关键点位展示'),muted(figureKey),...figures.slice(0,1),
-   ...(figures.length>1?[{text:'关键点位展示（续）',pageBreak:'before',fontSize:13,bold:true},...figures.slice(1)]:[]),
-   {...sectionTitle('四','推演效果分析'),...(figures.length<2?{pageBreak:'before'}:{})},simpleTable(['工况','覆盖点／有效点','全域覆盖率','核心二重覆盖率'],metrics.map(c=>[c.name,`${num(c.covered,0)}／${num(c.total,0)}`,pct(c.coverageRate),pct(c.coreRedundantRate)]),['*','auto','auto','auto']),
-   ...(weakest?[paragraph(`全域采样覆盖率最低的工况为“${weakest.name}”，覆盖 ${num(weakest.covered,0)} 个采样点。该工况的核心二重覆盖率为 ${pct(weakest.coreRedundantRate)}，表示核心区内至少两台设备同时达到判定门限的采样比例。`)]:[]),
-   paragraph(`电磁兼容校核记录严重冲突 ${model.emc.counts.fail} 项、提示 ${model.emc.counts.warning} 项。`+(model.emc.remediation?.warningReview?'已执行提示级修复，表述采用修复后的校核结果。':'未记录提示级自动修复。')),
-   paragraph(matches?`通用规则核验共匹配 ${matches.length} 条。`+matches.map(r=>`${r.id}（${r.condition}）关联 ${r.deviceIds.length} 台`).join('；')+(matches.length?'。':''):'本轮未附通用规则核验记录。'),
-   ...(model.threats.available?[paragraph((model.threats.note??'动态推演按有效目标帧统计。')+model.threats.scenarios.map(s=>`${s.name}平均检出占比 ${pct(s.meanDetectedFraction)}`).join('，')+'。')]:[]),
-   muted('覆盖率适用于本轮离散采样与模型条件。'),muted(`运行编号　${model.source.runId}`)
+  info:{title:`${title}（精简版）`},footer:(p,n)=>({text:`第 ${p} / ${n} 页`,alignment:'center',fontSize:8,color:MUTED,margin:[0,15]}),
+  content:[
+   {text:title,fontSize:19,bold:true,alignment:'center'},
+   {text:'仿真推演与效果分析',fontSize:12,alignment:'center',margin:[0,5,0,2]},
+   {text:`${model.plan.name}　${generatedDate(model.generatedAt)}`,alignment:'center',color:MUTED,margin:[0,2,0,6]},
+   sectionTitle('一','部署方案概述'),
+   subTitle('1.1 推演范围与统计边界'),
+   paragraph(`本次推演范围为东西 ${num(model.scope.widthM,0)} 米 × 南北 ${num(model.scope.depthM,0)} 米${model.scope.clipped?'，请求范围已按有效地形裁切':''}。建筑轮廓与地形高程用于安装面和传播遮挡计算，建筑禁部署约束涉及 ${num(model.buildingExclusions?.buildingIds?.length??0,0)} 个源建筑实体。${model.scope.note??''}`),
+   subTitle('1.2 离散采样与覆盖口径'),
+   paragraph(`有效空域采用 ${num(model.grid.spacingM,0)} 米水平网格，离地高度层为 ${model.grid.heightsM.map(value=>num(value,0)).join('、')} 米，共形成 ${num(model.grid.sampleCount,0)} 个有效采样点。${metrics.map(c=>c.name).join('、')}等工况分别计算，不在工况之间合并覆盖点。`),
+   paragraph(`核心区按距场景中心 ${num(model.coverage.core.radiusM,0)} 米的水平距离划定，包含 ${num(model.coverage.core.sampleCount,0)} 个核心采样点。全域覆盖率统计至少一台设备达到判定门限的采样比例；核心二重覆盖率统计核心区内至少两台设备分别达到门限的采样比例，两者分别列示。核心区内、外仅用于设备位置统计，区外设备仍参与覆盖计算。`),
+   sectionTitle('二','装备部署清单'),
+   subTitle('2.1 装备数量与部署位置'),simpleTable(['装备型号','部署方式','核心区内／台','核心区外／台','合计／台'],inventory,['*','auto','auto','auto','auto']),
+   paragraph(`本方案共 ${num(model.plan.deviceCount,0)} 台设备，其中固定设备 ${num(fixedCount,0)} 台、车载设备 ${num(mobileCount,0)} 台；相对成本为 ${num(model.plan.cost)}，不作为人民币报价。`),
+   subTitle('2.2 警车部署与资源评估'),...mobileSection(model,{showPlanName:false}),
+   sectionTitle('三','关键点位展示'),...mapFigures(model),...typicalDeviceSummary(model),
+   paragraph(model.mapViews?'两幅范围图取自同一地图模型和推演范围，分别用于核对点位空间关系与地形建筑环境。':'当前记录未附推演范围地图截图，以下内容仅使用本方案已保存的代表设备采样统计。'),
+   paragraph(`代表设备按${model.caseCondition.name}工况展示实际覆盖贡献，共 ${num(figures.length,0)} 台；距离分档与各高度层采用同一批有效采样点。`),
+   ...(model.devices.length===1?[muted(`本方案实际仅有 ${num(model.plan.deviceCount,0)} 台设备，代表点位按实际数量展示，不补设第二台设备。`)]:[]),
+   {...subTitle('代表设备覆盖分析'),pageBreak:'before'},muted(figureKey),...figures,
+   sectionTitle('四','推演效果分析'),
+   subTitle('4.1 多工况覆盖结果'),simpleTable(['工况','覆盖点／有效点','全域覆盖率','核心二重覆盖率'],metrics.map(c=>[c.name,`${num(c.covered,0)}／${num(c.total,0)}`,pct(c.coverageRate),pct(c.coreRedundantRate)]),['*','auto','auto','auto']),
+   ...(weakest?[paragraph(`全域采样覆盖率最低的工况为“${weakest.name}”：在 ${num(weakest.total,0)} 个有效采样点中，${num(weakest.covered,0)} 个达到覆盖条件，全域覆盖率为 ${pct(weakest.coverageRate)}，核心二重覆盖率为 ${pct(weakest.coreRedundantRate)}。该结果仅描述本轮离散样本。`)]:[]),
+   subTitle('4.2 动态威胁验证'),...briefThreatContent(model),
+   subTitle('4.3 电磁兼容性校核'),...emcPlanContent(model),muted('EMC 为基于装备频段事实与工程阈值的代理校核，不是频谱合规认证；现场仍需频谱监测与实测复核。'),
+   subTitle('4.4 通用布设规则核验'),...matchedRuleContent(model),
+   subTitle('4.5 适用限制'),
+   ...(model.limitations.length?[{ul:model.limitations.map(item=>({text:item,fontSize:8.5,color:INK,margin:[0,0,0,2]})),margin:[0,0,0,4]}]:[]),
+   paragraph('本章结论仅适用于当前场景、设备清单、工况与离散采样。网格间隙、高度层之间的连续空间及现场设备性能未由该统计证明；道路可达性、施工条件与电磁合规仍需独立验证。'),
+   muted(`运行编号　${model.source.runId}`),
   ]};
 }
 
@@ -453,12 +534,13 @@ export function buildDocument(input) {
     content: [
       ...buildCover(models),
       ...buildPlanDesign(models),
+      ...mapFigures(models[0]),
       ...buildCoverage(models),
-      ...models.flatMap(m=>[subTitle(m.plan.name+' · 代表设备分层覆盖'),muted(figureKey),...exampleFigures(m)]),
+      ...models.flatMap(m=>[{unbreakable:true,stack:[subTitle(m.plan.name+' · 代表设备分层覆盖'),...typicalDeviceSummary(m),muted(figureKey)]},...exampleFigures(m)]),
       ...buildScoring(models),
       ...buildThreats(models),
       ...buildEmc(models),
-      sectionTitle('六','警车部署与资源评估'),...models.flatMap(m=>[subTitle(m.plan.name),paragraph(mobileText(m))]),
+      sectionTitle('六','警车部署与资源评估'),...models.flatMap(model=>mobileSection(model)),
       ...ruleSection(models),
       ...buildLimitations(models),
     ],
@@ -469,6 +551,13 @@ export function buildDocument(input) {
 export async function renderDeploymentPdfBuffer(input) {
   await ensureFont();
   const docDefinition = buildDocument(input);
+  return pdfMake.createPdf(docDefinition).getBuffer();
+}
+
+// 精简版同一入口：单方案文档模型直接渲染为 PDF 缓冲区。
+export async function renderBriefPdfBuffer(model) {
+  await ensureFont();
+  const docDefinition = buildBriefDocument(model);
   return pdfMake.createPdf(docDefinition).getBuffer();
 }
 

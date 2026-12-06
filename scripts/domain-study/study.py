@@ -2,6 +2,7 @@
 import hashlib
 import importlib.util
 import json
+import os
 import statistics
 import subprocess
 import time
@@ -14,12 +15,13 @@ from torch import nn
 from torch.nn import functional as F
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT = ROOT / 'artifacts/domain-study'
-UPSTREAM = OUT / 'upstream-tllib'
+BASE_OUT = ROOT / 'artifacts/domain-study'
+OUT = Path(os.environ.get('DOMAIN_STUDY_OUT', BASE_OUT))
+UPSTREAM = BASE_OUT / 'upstream-tllib'
 PIN = 'c4aa59eb565650a552b809411601d0589efbbfe4'
 ARCHIVE = ROOT / 'artifacts/cross-map-study/all-plan-results.jsonl'
 CONDITIONS = ('nominal', 'silent', 'weather', 'interference')
-SEED = 734
+SEED = int(os.environ.get('DOMAIN_STUDY_SEED', '734'))
 STEPS = 240
 PLANS = ('economy', 'balanced', 'enhanced')
 
@@ -140,22 +142,36 @@ def cross_validate(rows, reverse):
     if not np.isfinite(x).all() or not np.all((0 <= y) & (y <= 1)):
         raise ValueError('Missing or invalid observations')
     folds = []
+    prediction_rows = []
     for n, domain in enumerate(sorted(set(domains))):
         source = domains != domain
         calibration_cases = sorted(set(cases[~source]), key=lambda c: hashlib.sha256(c.encode()).digest())[::3]
         calibration = ~source & np.isin(cases, calibration_cases)
         holdout = ~source & ~calibration
+        if np.any(source & (calibration | holdout)) or np.any(calibration & holdout):
+            raise ValueError(f'Data split overlap in leave-map-out fold: {domain}')
+        holdout_cases = sorted(set(cases[holdout]))
+        if set(calibration_cases) & set(holdout_cases):
+            raise ValueError(f'Calibration/holdout configuration overlap: {domain}')
         predictions = {'raw': x[holdout, 0]}
         for variant in ('erm', 'dann', 'residual_ensemble'):
             predictor = fit(x[source], y[source], x[calibration], variant, reverse)
             predictions[variant] = predictor(x[holdout])
-        fold = {'fold': n+1, 'source': int(source.sum()), 'unlabelled': int(calibration.sum()), 'test': int(holdout.sum()), 'mae': {}, 'mae_by_plan': {}}
+        fold = {'fold': n+1, 'domain': domain, 'sourceDomains': sorted(set(domains[source])),
+                'calibrationCases': calibration_cases, 'holdoutCases': holdout_cases,
+                'source': int(source.sum()), 'unlabelled': int(calibration.sum()), 'test': int(holdout.sum()),
+                'holdoutLabelsUsedForTraining': False, 'mae': {}, 'mae_by_plan': {}}
         for name, pred in predictions.items():
             errors = np.abs(pred - y[holdout])
             fold['mae'][name] = float(errors.mean())
             fold['mae_by_plan'][name] = {p: float(errors[plans[holdout] == p].mean()) for p in PLANS}
+        for local, row_index in enumerate(np.flatnonzero(holdout)):
+            row = rows[row_index]
+            prediction_rows.append({'seed': SEED, 'fold': n+1, 'mapId': row['mapId'], 'caseId': row['caseId'],
+                                    'planId': row['planId'], 'runId': row['runId'], 'auditCoverage': float(y[row_index]),
+                                    'predictions': {name: float(pred[local]) for name, pred in predictions.items()}})
         folds.append(fold)
-    return folds
+    return folds, prediction_rows
 
 
 def selection(candidates):
@@ -167,7 +183,7 @@ def selection(candidates):
 
 
 def prepare_fixture_model(rows, reverse):
-    data = json.loads((OUT/'fixtures.json').read_text(encoding='utf-8'))
+    data = json.loads((BASE_OUT/'fixtures.json').read_text(encoding='utf-8'))
     dev = [r for r in data if r['seed'] < 200]
     options = ('small','medium','large')
     start = time.perf_counter()
@@ -198,22 +214,25 @@ def prepare_fixture_model(rows, reverse):
 
 
 def main():
+    OUT.mkdir(parents=True, exist_ok=True)
     torch.set_num_threads(1)
     torch.use_deterministic_algorithms(True)
     reverse = load_grl()
     reproduction = upstream_check(reverse)
     rows = read_archive()
-    folds = cross_validate(rows, reverse)
+    folds, prediction_rows = cross_validate(rows, reverse)
     bench = prepare_fixture_model(rows, reverse)
     means={k: statistics.mean(f['mae'][k] for f in folds) for k in folds[0]['mae']}
     diffs=np.array([f['mae']['residual_ensemble']-f['mae']['raw'] for f in folds])
     rng=np.random.default_rng(SEED)
     interval=np.quantile(rng.choice(diffs,(10000,len(diffs)),replace=True).mean(axis=1),[.025,.975]).tolist()
-    result={'upstream':PIN,'archive_sha256':hashlib.sha256(ARCHIVE.read_bytes()).hexdigest(),'torch':torch.__version__,
+    result={'seed':SEED,'upstream':PIN,'archive_sha256':hashlib.sha256(ARCHIVE.read_bytes()).hexdigest(),'torch':torch.__version__,
             'numpy':np.__version__,'reproduction':reproduction,'folds':folds,'mean_mae':means,'paired_map_bootstrap_interval':interval,
+            'predictionFile':'predictions.json','predictionCount':len(prediction_rows),
             'fixture':bench,'field_accuracy_validated':False,'released':False}
+    (OUT/'predictions.json').write_text(json.dumps({'seed':SEED,'rows':prediction_rows},ensure_ascii=False,indent=2),encoding='utf-8')
     (OUT/'results.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf-8')
-    print(json.dumps({'mae':means,'interval':interval,'fixture':bench},indent=2))
+    print(json.dumps({'seed':SEED,'mae':means,'interval':interval,'fixture':bench},indent=2))
 
 
 if __name__=='__main__':

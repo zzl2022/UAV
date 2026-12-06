@@ -7,7 +7,7 @@ import {matchDeploymentRules} from './rule-matches.js';
 export const DEPLOYMENT_DOC_SCHEMA='task3-deployment-doc/1.0';
 const number=(value,digits=1)=>Number(value).toFixed(digits);
 
-function representativeCases(report,plan,conditionId,maxCases=4){
+function representativeCases(report,plan,conditionId,maxCases=4,selectedIds=null){
  const condition=report.conditions.find(item=>item.id===conditionId)??report.conditions[0];
  if(!condition)throw Error('报告缺少覆盖工况，无法选择代表点');
  const display=createDeviceDisplayMap(plan.devices),core=report.sampling.bounds.core,coreRadius=report.settings.coreRadius;
@@ -16,6 +16,7 @@ function representativeCases(report,plan,conditionId,maxCases=4){
  const rows=plan.devices.map((device,index)=>{
   const contribution=plan.coverageContributions?.[device.id]?.find(item=>item.condition===condition.id);
   if(!contribution)return null;
+  if(![contribution.independentSamples,contribution.coveredSamples].every(v=>Number.isSafeInteger(v)&&v>=0)||contribution.independentSamples>contribution.coveredSamples)throw Error('典型设备的独立覆盖或总覆盖采样数无效');
   const site=plan.sites[index]??device.deployment??{},mobile=device.mobileRepair?.platform==='police-car';
   const distanceToCoreM=Math.hypot(device.position[0]-core[0],device.position[2]-core[2]);
   return {device,index,site,mobile,contribution,distanceToCoreM,display:display.details(device.id)};
@@ -32,7 +33,8 @@ function representativeCases(report,plan,conditionId,maxCases=4){
   add(mobile);
  }
  for(const row of ranked)add(row);
- const cases=selected.sort((a,b)=>a.index-b.index).map(row=>{
+ const chosen=selectedIds?rows.filter(row=>selectedIds.includes(row.device.id)):selected;
+ const describe=row=>{
   const {device,index,site,mobile,contribution,distanceToCoreM}=row,entry=row.display;
   const reasons=[`${condition.name}下实际覆盖 ${contribution.coveredSamples}/${metric.total} 个采样，其中 ${contribution.independentSamples} 个由该设备独立覆盖。`];
   if(mobile){
@@ -47,16 +49,19 @@ function representativeCases(report,plan,conditionId,maxCases=4){
    position:[...device.position],siteName:site.name??(mobile?'开阔地表几何代理点（未验证道路可达）':'流水线实际候选点'),installation:site.installation??'流水线实际候选点安装代理',mobile,
    conditionId:condition.id,coveredSamples:contribution.coveredSamples,independentSamples:contribution.independentSamples,totalSamples:metric.total,distanceToCoreM,reasons,
   };
- });
- return {condition:{...condition},cases};
+ };
+ const byContribution=[...rows].sort((a,b)=>b.contribution.independentSamples-a.contribution.independentSamples||b.contribution.coveredSamples-a.contribution.coveredSamples||a.index-b.index);
+ const first=byContribution[0],second=byContribution.find(r=>r.device.type!==first.device.type)??byContribution[1];
+ return {condition:{...condition},cases:chosen.sort((a,b)=>a.index-b.index).map(describe),typical:[first,second].filter(Boolean).map(describe)};
 }
 
 // 当前方案全部设备点位：PDF“部署方案设计”逐台列出，不截断。
-function planDevices(plan){
+function planDevices(plan,core,radius){
  const display=createDeviceDisplayMap(plan.devices);
  return plan.devices.map((device,index)=>{
   const entry=display.details(device.id),site=plan.sites?.[index]??(typeof device.deployment==='object'?device.deployment:null)??{};
   return {
+   inCore:Math.hypot(device.position[0]-core[0],device.position[2]-core[2])<=radius,
    id:device.id,displayName:entry?.displayName??device.id,type:device.type,
    typeName:entry?.typeName??TYPES[device.type]??device.type,modelName:entry?.modelName??device.name??device.presetId??'未提供',
    presetId:device.presetId??null,position:[...device.position],
@@ -94,7 +99,7 @@ function threatModel(report,run,plan){
  const derived=Boolean(plan.derivation),threatPlanId=derived?plan.derivation.basePlanId:plan.id;
  const proof=report.finalMobileThreatRevalidated;
  const revalidated=derived&&proof?.planId===plan.id&&proof.runId===run.runId&&proof.deviceIds?.length===plan.devices.length&&plan.devices.every((d,i)=>proof.deviceIds[i]===d.id)&&!!report.threatsByPlan?.[plan.id];
- const source=report.threatsByPlan?.[threatPlanId]??(threatPlanId===report.recommendedId?report.threats:null)??run?.threatsByPlan?.[threatPlanId]??(threatPlanId===report.recommendedId?run?.threats:null)??{};
+ const source=report.threatsByPlan?.[revalidated?plan.id:threatPlanId]??(threatPlanId===report.recommendedId?report.threats:null)??run?.threatsByPlan?.[threatPlanId]??(threatPlanId===report.recommendedId?run?.threats:null)??{};
  const scenarios=Object.entries(source).map(([key,value])=>{
   const config=value?.config??{},perTarget=Array.isArray(value?.perTarget)?value.perTarget:[];
   return {
@@ -154,15 +159,23 @@ function emcModel(emc){
 
 function buildPlanDocument({report,run,plan,rules,conditionId,documentKind,generatedAt,selectedPlanId,review}){
  if(!Array.isArray(plan.devices)||!plan.devices.length)throw Error(`方案 ${plan.id} 没有可解释的设备点位`);
- const {condition,cases}=representativeCases(report,plan,conditionId);
+ const selection=review?.selection;
+ const selectedIds=selection?(selection.planId===plan.id?selection.deviceIds:[]):null;
+ const {condition,cases,typical}=representativeCases(report,plan,conditionId,4,selectedIds);
  const scope=report.scope??report.sampling.dataCoverage??{};
  const settings=report.settings,derived=Boolean(plan.derivation),emc=report.emc[plan.id];
  if(!emc)throw Error(`方案 ${plan.id} 缺少 EMC 结果`);
  const scoring=report.scoring?.plans?.find(item=>item.id===plan.id);
  const coverage=coverageModel(report,plan);
- const matched=review?.book?matchDeploymentRules(review.book.acceptedRules,report,plan,review.previousInputs).map(({rule,basis,deviceIds})=>({id:rule.id,condition:rule.condition,conclusion:rule.conclusion,basis,deviceIds})):null;
- const first=cases[0],second=cases.find(c=>c.type!==first?.type)??cases[1];
- const examples=[first,second].filter(Boolean).map(c=>({...c,bands:plan.deviceBands?.[c.deviceId]??null}));
+ const matched=review?.book?matchDeploymentRules(review.book.acceptedRules,report,plan,review.previousInputs,run).map(({rule,basis,status,deviceIds,applicableIds,evidence,runId,comparisonRunId,caseRunIds})=>({id:rule.id,condition:rule.condition,conclusion:rule.conclusion,basis,status,deviceIds,applicableIds,evidence,runId,comparisonRunId,caseRunIds,validatedMaps:rule.validatedMapCount,limitations:rule.limitations})):null;
+ const sceneName=review?.sceneName??report.sceneName??'当前场景';
+ const typicalDevices=typical.map(({deviceId,modelName,independentSamples,coveredSamples})=>({sceneName,runId:run.runId,planId:plan.id,deviceId,conditionId:condition.id,modelName,independentSamples,coveredSamples}));
+ const examples=(selectedIds?cases:typical).map(c=>{
+  const identity={runId:run.runId,sceneName,planId:plan.id,deviceId:c.deviceId,conditionId:condition.id};
+  const source=review?.deviceViews?.[plan.id]?.[c.deviceId];
+  const view=typeof source==='string'?{...identity,image:source}:source&&Object.keys(identity).every(k=>source[k]===identity[k])?source:null;
+  return {...c,bands:plan.deviceBands?.[c.deviceId]??null,view};
+ });
  const usableRules=(Array.isArray(rules)?rules:rules.rules??[]).filter(rule=>rule?.evidence?.samples>0&&rule.evidence.runIds&&rule.evidence.method).map(rule=>({id:rule.id,title:rule.title,text:rule.text,evidence:{samples:rule.evidence.samples,runIds:rule.evidence.runIds,method:rule.evidence.method}}));
  const limitations=[...report.limitations];
  const threats=threatModel(report,run,plan);
@@ -171,7 +184,7 @@ function buildPlanDocument({report,run,plan,rules,conditionId,documentKind,gener
  }else limitations.push('本次仅包含固定点位流水线结果，未启用警车移动补盲；本文不包含也不声称任何移动补盲效果。');
  return {
   schema:DEPLOYMENT_DOC_SCHEMA,documentKind,generatedAt,
-  sceneName:review?.sceneName??report.sceneName??'当前场景',examples,matchedRules:matched,
+  sceneName,mapViews:review?.mapViews??null,examples,typicalDevices,matchedRules:matched,
   ruleVersion:review?.book?.createdAt??null,
   daily:review?.daily?.runId===run.runId&&review.daily.planId===plan.id&&review.daily.conditionId===condition.id?review.daily:null,
   source:{runId:run.runId,runCreatedAt:run.createdAt,reportCreatedAt:report.createdAt,activePlanId:plan.id,recommendedId:report.recommendedId,origin:report.origin,inputHashes:report.inputHashes},
@@ -179,14 +192,14 @@ function buildPlanDocument({report,run,plan,rules,conditionId,documentKind,gener
   buildingExclusions:structuredClone(settings.buildingExclusions??{buildingIds:[]}),
   grid:{spacingM:settings.spacing,siteSpacingM:settings.siteSpacing,heightsM:[...settings.heights],sampleCount:report.sampling.samples.length,candidateCount:report.candidateCount,siteCount:report.siteCount,marginReserveDb:settings.marginReserveDb,excluded:{...report.sampling.excluded}},
   plan:{id:plan.id,name:plan.name,deviceCount:plan.devices.length,cost:plan.cost,typeCounts:{...plan.typeCounts},recommended:plan.id===report.recommendedId,derived},
-  devices:planDevices(plan),
+  devices:planDevices(plan,report.sampling.bounds.core,settings.coreRadius),
   metrics:{conditions:coverage.conditions,averageBlindRate:coverage.conditions.reduce((sum,metric)=>sum+(metric.blindRate??0),0)/Math.max(1,coverage.conditions.length),weakestConditionId:[...coverage.conditions].sort((a,b)=>(a.coverageRate??0)-(b.coverageRate??0))[0]?.condition??null,...(scoring?{originalScore:scoring.score,originalRank:scoring.rank}:{})},
   coverage:{core:coverage.core,conditions:coverage.conditions},
   comparison:comparisonModel(report,selectedPlanId??plan.id),
   threats,
   emc:{verdict:emc.verdict,counts:{...emc.counts},...emcModel(emc)},
   rules:usableRules,caseCondition:condition,cases,
-  mobileRepair:derived?{enabled:true,basePlanId:plan.derivation.basePlanId,addedDeviceCount:plan.derivation.addedDeviceCount,conditionId:plan.derivation.conditionId,status:plan.derivation.status,before:plan.derivation.beforeBlindCount,after:plan.derivation.afterBlindCount,addedCost:plan.derivation.addedCost}:{enabled:false},
+  mobileRepair:derived?{enabled:true,basePlanId:plan.derivation.basePlanId,addedDeviceCount:plan.derivation.addedDeviceCount,conditionId:plan.derivation.conditionId,status:plan.derivation.status,before:plan.derivation.beforeBlindCount,after:plan.derivation.afterBlindCount,addedCost:plan.derivation.addedCost,baseCost:plan.derivation.baseCost,totalCost:plan.derivation.totalCost??plan.cost,assumptions:plan.derivation.assumptions,added:(plan.derivation.selected??[]).map(row=>({deviceId:row.deviceId,gain:row.newlyCoveredSampleIds?.length}))}:{enabled:false},
   limitations,
  };
 }
