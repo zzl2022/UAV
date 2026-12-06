@@ -18,6 +18,10 @@ jobs:
         with:
           python-version: '3.12'
           cache: pip
+      - name: Install PDF export system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends libreoffice-writer fonts-noto-cjk fonts-wqy-microhei fonts-liberation
       - run: python -m venv .venv
       - run: .venv/bin/python -m pip install -r requirements-integration.txt
       - run: npm ci
