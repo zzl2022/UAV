@@ -22,7 +22,7 @@ import {
   sceneIdFromSiteBase,
 } from '../src/task3/plan-export-payload.js';
 import {captureDeviceCoverage, captureReportView, createReportInstrument} from '../src/task3/report-views.js';
-import {computeExportCoverageMasks} from '../src/task3/worker.js';
+import {computeExportCoverageMasks,computeExportRadialCoverage,coverageHeightLayer} from '../src/task3/worker.js';
 import {createDevice,DEFAULT_ENV,DEFAULT_TARGET} from '../src/sensors/presets.js';
 
 const SITE_BASE = './data/sites/wuxi/wuxi-gba';
@@ -56,7 +56,7 @@ test('buildPlanExportPayload 原样透传 report/run 与上下文字段', () => 
 
   assert.equal(payload.kind, 'full');
   assert.equal(payload.schemaVersion, 'plan-export/2.0');
-  assert.equal(payload.templateVersion, 'integrated-v2.0');
+  assert.equal(payload.templateVersion, 'integrated-v3.0');
   assert.equal(buildPlanExportPayload({kind:'brief'}).templateVersion, 'brief-v2.0');
   assert.equal(payload.report, report);
   assert.equal(payload.run, run);
@@ -140,12 +140,45 @@ test('导出掩膜逐点调用 query.trace/evaluate 并使用当前工况',async
   let traces=0;const query={trace:()=>{traces++;return {blocked:false,buildingCount:0,clearance:0,known:true,sensorGround:0,targetGround:0};}};
   const input={plan,samples,settings:{marginReserveDb:3},environment:{...DEFAULT_ENV},target:{...DEFAULT_TARGET},
     deviceIds:['d1'],runId:'r1',reportRequestId:4};
-  const nominal=await computeExportCoverageMasks({query,input:{...input,conditionId:'nominal'}});
-  const silent=await computeExportCoverageMasks({query,input:{...input,conditionId:'silent'}});
+  const nominal=await computeExportCoverageMasks({query,input:{...input,conditionId:'nominal',radial:false}});
+  const silent=await computeExportCoverageMasks({query,input:{...input,conditionId:'silent',radial:false}});
   assert.equal(traces,4);assert.equal(nominal.sampleCount,2);assert.equal(nominal.masks.d1.length,2);
   assert.equal(nominal.masks.d1[0],1);assert.equal(nominal.masks.d1[1],0);assert.equal(silent.masks.d1[0],0);
   assert.equal(nominal.planId,'p1');assert.equal(nominal.runId,'r1');assert.equal(nominal.reportRequestId,4);
   assert.match(nominal.method,/query\.trace/);
+});
+
+test('连续径向覆盖逐点复用 query.trace/evaluate，保留建筑阴影并遵守真实视场',async()=>{
+ const device=createDevice('radio-tdoa','d1',[0,60,0]);
+ Object.assign(device.parameters,{maxRange:1200,azimuthFov:90,heading:90,minRange:0});
+ const samples=[{position:[0,60,-1000],agl:60},{position:[0,60,1000],agl:60}];
+ let traces=0;
+ const query={groundAt:()=>0,surfaceAt:()=>0,trace:(from,to)=>{
+  traces++;
+  const east=to[0]-from[0],blocked=east>150&&east<450;
+  return {blocked,buildingCount:blocked?1:0,clearance:blocked?0:10,known:true,sensorGround:0,targetGround:0,obstacleDistance:300};
+ }};
+ const input={plan:{id:'p1',devices:[device]},samples,settings:{marginReserveDb:3},
+  environment:{...DEFAULT_ENV},target:{...DEFAULT_TARGET},conditionId:'nominal',deviceIds:['d1'],
+  bounds:{west:-2000,east:2000,south:-2000,north:2000},runId:'r1',reportRequestId:1};
+ const radial=await computeExportRadialCoverage({query,input});
+ const meta=radial.devices.d1;
+ assert.ok(traces>100,'径向射线必须逐点执行 query.trace/evaluate');
+ assert.equal(radial.heightM,60);assert.equal(meta.fullCircle,false);assert.equal(meta.azimuthFovDeg,90);
+ assert.ok(meta.rays.length>=45&&meta.rays.length<=53,'实际 90° 视场不应补成整圆');
+ assert.ok(meta.rays.every(ray=>ray.azimuthDeg>=45-1e-6&&ray.azimuthDeg<=135+1e-6));
+ assert.ok(!meta.rays.some(ray=>Math.abs(((ray.azimuthDeg-270+540)%360)-180)<1e-6),'视场外不得生成射线');
+ const east=meta.rays.find(ray=>Math.abs(ray.azimuthDeg-90)<1e-6);
+ assert.ok(east&&east.segments.length>=2,'建筑阻断必须形成多个连续覆盖区间');
+ assert.ok(east.segments[0][0]>=0);
+ assert.ok(east.segments[0][1]<=160&&east.segments[1][0]>=440,'遮挡区间应保持空白');
+ assert.ok(east.segments.at(-1)[1]<=meta.maxRangeM+0.1);
+ const shorter=structuredClone(device);shorter.parameters.maxRange=600;
+ const changed=await computeExportRadialCoverage({query,input:{...input,plan:{id:'p1',devices:[shorter]}}});
+ assert.ok(changed.devices.d1.maxRangeM<meta.maxRangeM,'真实能力变化必须改变径向边界');
+ assert.deepEqual(coverageHeightLayer([{agl:30},{agl:100}]),{heightM:30,levels:[30,100],source:'采样最近层 30 m'});
+ assert.equal(coverageHeightLayer([{agl:30},{agl:60},{agl:100}]).heightM,60);
+ assert.equal(coverageHeightLayer([]).heightM,60);
 });
 
 test('精细报告设备具有类型特征、真实点位、安装细节与真实朝向', () => {
@@ -236,25 +269,29 @@ test('selectBriefDevicePair 严格大于60°并按最大距离、距离和与 ID
   assert.throws(()=>selectBriefDevicePair({devices:[devices[0]]},core),/至少两台/);
 });
 
-test('planExportFilename 精简版严格使用含所选方案的动态 PDF 标题，完整版保持原命名', () => {
+test('planExportFilename 详细版与精简版共用含所选方案的动态标题', () => {
   assert.equal(
     planExportFilename({sceneName: '无锡 · 市民中心', planName:'均衡方案', kind: 'full'}),
-    '无锡 · 市民中心-均衡方案-部署方案-完整版.pdf',
+    '无锡市市民中心区域反无装备优化部署方案（详细版）（均衡方案）.pdf',
   );
   const economy={id:'economy',name:'经济型 · 雷达+无线电'};
+  assert.equal(planExportFilename({sceneName: '无锡 · 市民中心', plans:[economy], kind: 'full'}),
+    '无锡市市民中心区域反无装备优化部署方案（详细版）（经济型）.pdf');
   assert.equal(planExportFilename({sceneName: '无锡 · 市民中心', plans:[economy], kind: 'brief'}),
     '无锡市市民中心区域反无装备优化部署方案（精简版）（经济型）.pdf');
   assert.equal(planExportFilename({sceneName: '复杂城市——无锡市市民中心', plans:[economy,{id:'custom',name:'自定义方案'}], kind: 'brief'}),
     '无锡市市民中心区域反无装备优化部署方案（精简版）（经济型、自定义方案）.pdf');
+  assert.equal(planExportFilename({sceneName: '复杂城市——无锡市市民中心', plans:[economy,{id:'custom',name:'自定义方案'}], kind: 'full'}),
+    '无锡市市民中心区域反无装备优化部署方案（详细版）（经济型、自定义方案）.pdf');
   assert.equal(planExportFilename({sceneName: '深圳市南山区', plans:[{id:'balanced'}], kind: 'brief'}),
     '深圳市南山区区域反无装备优化部署方案（精简版）（均衡型）.pdf');
   assert.equal(briefPlanTitle('深圳市南山区'), '深圳市南山区区域反无装备优化部署方案');
   assert.equal(briefDocumentTitle('无锡 · 市民中心',[economy,{id:'balanced'},{id:'enhanced'}]),
     '无锡市市民中心区域反无装备优化部署方案（精简版）（经济型、均衡型、增强型）');
   assert.throws(()=>planExportFilename({sceneName:'无锡',kind:'brief',plans:[]}),/1–3/);
-  assert.equal(planExportFilename({sceneName: '  ..  '}), '当前场景-当前方案-部署方案-完整版.pdf');
-  assert.equal(planExportFilename({sceneName:'NUL.txt'}), '_NUL.txt-当前方案-部署方案-完整版.pdf');
-  assert.equal(planExportFilename({sceneName:'🌍'.repeat(40)}), '🌍'.repeat(28)+'-当前方案-部署方案-完整版.pdf');
+  assert.equal(planExportFilename({sceneName: '  ..  '}), '..区域反无装备优化部署方案（详细版）（当前方案）.pdf');
+  assert.equal(planExportFilename({sceneName:'NUL.txt'}), '_NUL.txt区域反无装备优化部署方案（详细版）（当前方案）.pdf');
+  assert.equal(planExportFilename({sceneName:'🌍'.repeat(40)}), '🌍'.repeat(40)+'区域反无装备优化部署方案（详细版）（当前方案）.pdf');
 });
 
 test('精简版方案按对比表顺序输出 1/2/3 个模块并使用内置方案短名',()=>{
@@ -302,7 +339,7 @@ test('正式请求只传当前方案的设备和评估，同时保留完整比�
   },()=>postPlanExport(payload))();
 });
 
-test('精简版正式请求保留全部勾选方案及各自 EMC、盲区和威胁摘要，完整版仍只保留当前方案', async () => {
+test('精简版正式请求保留全部勾选方案及各自 EMC、盲区和威胁摘要；完整版未勾选时回退当前方案', async () => {
   const plans=['economy','balanced','enhanced'].map(id=>({id,name:id,devices:[{id:id+'-device'}],sites:[],metrics:[],cost:1}));
   const report={plans,conditions:[{id:'nominal'}],comparison:{rows:plans.map(({id})=>({id}))},sampling:{samples:[{id:'s1'}]},
     emc:Object.fromEntries(plans.map(({id})=>[id,{verdict:'pass'}])),
@@ -330,6 +367,31 @@ test('精简版正式请求保留全部勾选方案及各自 EMC、盲区和威�
     assert.deepEqual(JSON.parse(init.body).report.plans.map(plan=>plan.id),['enhanced']);
     return new Response('%PDF-1.7',{headers:{'X-Plan-Template':full.templateVersion}});
   },()=>postPlanExport(full))();
+});
+
+test('完整版正式请求保留全部勾选方案及各自 EMC、盲区、威胁摘要和逐方案排程', async () => {
+  const plans=['economy','balanced','enhanced'].map(id=>({id,name:id,devices:[{id:id+'-device'}],sites:[],metrics:[],cost:1}));
+  const report={plans,conditions:[{id:'nominal'}],comparison:{rows:plans.map(({id})=>({id}))},sampling:{samples:[{id:'s1'}]},
+    emc:Object.fromEntries(plans.map(({id})=>[id,{verdict:'pass'}])),
+    blindspots:Object.fromEntries(plans.map(({id})=>[id,[{conditionId:'nominal'}]])),
+    threatsByPlan:Object.fromEntries(plans.map(({id})=>[id,{single:{summary:{targetCount:1},frames:['不得传输']}}]))};
+  const ids=['balanced','economy'];
+  const dailyByPlan={balanced:{schema:'fleet-schedule/1',identity:{runId:'r1',planId:'balanced',conditionId:'nominal'},vehicles:[]}};
+  const payload=buildPlanExportPayload({report,run:{runId:'r1'},activePlanId:'enhanced',conditionId:'nominal',kind:'full',
+    selectedPlanIds:ids,review:{dailyByPlan}});
+  await withFetch(async(_url,init)=>{
+    const posted=JSON.parse(init.body);
+    assert.deepEqual(posted.selectedPlanIds,ids);
+    assert.deepEqual(posted.report.plans.map(plan=>plan.id),ids);
+    assert.deepEqual(Object.keys(posted.report.emc),ids);
+    assert.deepEqual(Object.keys(posted.report.blindspots),ids);
+    assert.deepEqual(Object.keys(posted.report.threatsByPlan),ids);
+    assert.deepEqual(posted.review.dailyByPlan,dailyByPlan);
+    for(const id of ids){
+      assert.deepEqual(posted.report.threatsByPlan[id],{single:{summary:{targetCount:1}}});
+    }
+    return new Response('%PDF-1.7',{headers:{'X-Plan-Template':payload.templateVersion}});
+  },()=>postPlanExport(payload))();
 });
 
 test('正式请求保留真实设备位置、姿态、逐设备覆盖和采样坐标', async () => {

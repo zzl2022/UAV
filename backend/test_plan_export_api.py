@@ -395,7 +395,7 @@ def test_export_health_shape():
     assert health["ok"] is True
     assert health["docx"] is True
     assert isinstance(health["converters"], list)
-    assert health["templateVersions"] == {"full": "integrated-v2.0", "brief": "brief-v2.0"}
+    assert health["templateVersions"] == {"full": "integrated-v3.0", "brief": "brief-v2.0"}
     assert isinstance(health["time"], int)
 
 

@@ -284,7 +284,7 @@ def export_plan_document(raw_payload, *, outdir=None, basename=None, convert=Tru
 
 def _export_at(raw_payload, target, basename, convert, workdir, prefer_converter):
     started = time.time()
-    if raw_payload.get("templateVersion") in ("integrated-v2.0", "brief-v2.0"):
+    if raw_payload.get("templateVersion") in ("integrated-v2.0", "integrated-v3.0", "brief-v2.0"):
         from .formal import export_formal
         return export_formal(raw_payload, target, basename or _safe(raw_payload["planName"]), convert)
     ctx = normalize_payload(raw_payload)

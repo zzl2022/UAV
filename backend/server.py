@@ -77,10 +77,13 @@ def _export_filename(payload):
             if re.match(r'^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])\.', clean, re.I):
                 return '_' + clean
             return clean
-        if payload['kind'] == 'brief':
+        if payload['kind'] == 'brief' or payload.get('pdfTitle'):
             title = re.sub(r'[\\/:*?"<>|\x00-\x1f\x7f]', '', str(payload.get('pdfTitle') or ''))
             title = re.sub(r'[\s\ufeff]+', ' ', title).strip().rstrip('. ')
-            return f"{title or '当前场景区域反无装备优化部署方案（精简版）（当前方案）'}.pdf"
+            fallback = ('当前场景区域反无装备优化部署方案（精简版）（当前方案）'
+                        if payload['kind'] == 'brief'
+                        else '当前场景区域反无装备优化部署方案（详细版）（当前方案）')
+            return f"{title or fallback}.pdf"
         scene = part(payload.get('sceneName'), '当前场景')
         plan = part(payload.get('planName'), '当前方案')
         return f'{scene}-{plan}-部署方案-完整版.pdf'
@@ -151,7 +154,7 @@ def plan_export_health():
     except Exception:
         logging.exception('探测 LibreOffice 转换器失败')
     return {'ok': True, 'docx': True, 'converters': converters,
-            'templateVersions': {'full': 'integrated-v2.0', 'brief': 'brief-v2.0'},
+            'templateVersions': {'full': 'integrated-v3.0', 'brief': 'brief-v2.0'},
             'time': int(time.time() * 1000)}
 
 

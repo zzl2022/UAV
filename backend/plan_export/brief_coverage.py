@@ -12,7 +12,10 @@ from PIL import Image, ImageDraw, ImageFont
 from .payload import PayloadError
 
 MISSING = "缺失"
-DISTANCE_COLORS = ("#17637d", "#378ba2", "#78b7c9", "#8b72ad")
+DISTANCE_COLORS = ("#17637d", "#378ba2", "#78b7c9", "#a7ccd9")
+DISTANCE_BANDS_M = (1000.0, 2000.0, 3000.0)
+RADIAL_ANGULAR_STEP_DEG = 1.8
+RADIAL_STEP_RANGE_M = (10.0, 25.0)
 BRIEF_PLAN_NAMES = {"economy": "经济型", "balanced": "均衡型", "enhanced": "增强型"}
 
 
@@ -139,6 +142,101 @@ def _display_radius(device, samples):
     return max(500.0, math.ceil(maximum / 500.0) * 500.0)
 
 
+def coverage_height_layer(samples):
+    """与前端一致：真实采样层中优先 60 m，否则取距 60 m 最近的层。"""
+    levels = sorted({float(sample["agl"]) for sample in samples
+                     if isinstance(sample.get("agl"), (int, float))
+                     and not isinstance(sample.get("agl"), bool) and math.isfinite(float(sample["agl"]))})
+    if not levels:
+        return 60.0, []
+    if 60.0 in levels:
+        return 60.0, levels
+    nearest = min(levels, key=lambda value: (abs(value - 60.0), value))
+    return nearest, levels
+
+
+def _angle_difference(a, b):
+    return ((a - b + 540.0) % 360.0) - 180.0
+
+
+def _validate_rays(raw, device, radius, height, samples):
+    """复核径向射线身份、步长、视场和连续区间；只用于绘图，不改写原掩膜统计。"""
+    rays = raw.get("rays")
+    if not isinstance(rays, dict):
+        raise PayloadError("精简版缺少连续径向覆盖数据")
+    if not isinstance(rays.get("method"), str) or "query.trace" not in rays["method"] or "evaluate" not in rays["method"]:
+        raise PayloadError("连续径向覆盖必须来自 evaluate 与 query.trace 实判")
+    if not math.isclose(_number(rays.get("heightM"), "径向高度层"), height, abs_tol=1e-9):
+        raise PayloadError(f"设备 {device['id']} 的径向高度层与当前采样高度层不一致")
+    if not math.isclose(_number(rays.get("angularStepDeg"), "角步长"), RADIAL_ANGULAR_STEP_DEG, abs_tol=1e-6):
+        raise PayloadError(f"设备 {device['id']} 的径向角步长必须为 {RADIAL_ANGULAR_STEP_DEG}°")
+    radial_step = _number(rays.get("radialStepM"), "径向步长")
+    if not RADIAL_STEP_RANGE_M[0] <= radial_step <= RADIAL_STEP_RANGE_M[1]:
+        raise PayloadError("径向步长必须为 10–25 m")
+    if rays.get("bandsM") != list(DISTANCE_BANDS_M):
+        raise PayloadError("距离色带必须为 1/2/3 公里")
+    devices = rays.get("devices")
+    if not isinstance(devices, dict):
+        raise PayloadError("连续径向覆盖缺少逐设备数据")
+    meta = devices.get(device["id"])
+    if not isinstance(meta, dict) or meta.get("deviceId") != device["id"]:
+        raise PayloadError(f"设备 {device['id']} 缺少匹配的连续径向数据")
+    if not math.isclose(_number(meta.get("heightM"), "设备径向高度层"), height, abs_tol=1e-9):
+        raise PayloadError(f"设备 {device['id']} 的径向高度层与图题不一致")
+    if not math.isclose(_number(meta.get("radialStepM"), "设备径向步长"), radial_step, abs_tol=1e-9):
+        raise PayloadError(f"设备 {device['id']} 的径向步长不一致")
+    if not math.isclose(_number(meta.get("angularStepDeg"), "设备径向角步长"),
+                        RADIAL_ANGULAR_STEP_DEG, abs_tol=1e-6):
+        raise PayloadError(f"设备 {device['id']} 的径向角步长不一致")
+    maximum = _number(meta.get("maxRangeM"), "径向最大距离")
+    if maximum <= 0:
+        raise PayloadError(f"设备 {device['id']} 的径向最大距离必须为正")
+    if maximum > radius + 0.5:
+        raise PayloadError(f"设备 {device['id']} 的径向范围超过当前显示半径")
+    declared = device.get("parameters", {}).get("maxRange")
+    if isinstance(declared, (int, float)) and math.isfinite(float(declared)) and maximum > float(declared) + 0.5:
+        raise PayloadError(f"设备 {device['id']} 的径向范围超过设备真实最大距离")
+    fov = _number(meta.get("azimuthFovDeg"), "方位视场")
+    heading = _number(meta.get("headingDeg"), "方位指向")
+    if not 0.1 <= fov <= 360 or not 0 <= heading <= 360:
+        raise PayloadError(f"设备 {device['id']} 的视场或指向无效")
+    if bool(meta.get("fullCircle")) != (fov >= 359.999999):
+        raise PayloadError(f"设备 {device['id']} 的全圆标记与视场不一致")
+    rows = meta.get("rays")
+    if not isinstance(rows, list) or not rows or len(rows) > 400:
+        raise PayloadError(f"设备 {device['id']} 的径向射线数量无效")
+    normalized = []
+    for index, ray in enumerate(rows):
+        if not isinstance(ray, dict):
+            raise PayloadError(f"设备 {device['id']} 第 {index + 1} 条射线格式无效")
+        azimuth = _number(ray.get("azimuthDeg"), "射线方位")
+        if abs(_angle_difference(azimuth, heading)) > fov / 2 + RADIAL_ANGULAR_STEP_DEG + 1e-6:
+            raise PayloadError(f"设备 {device['id']} 第 {index + 1} 条射线超出真实视场")
+        segments = ray.get("segments")
+        if not isinstance(segments, list):
+            raise PayloadError(f"设备 {device['id']} 第 {index + 1} 条射线缺少连续区间")
+        previous_end = 0.0
+        clean = []
+        for segment in segments:
+            if not isinstance(segment, list) or len(segment) != 2:
+                raise PayloadError(f"设备 {device['id']} 第 {index + 1} 条射线区间格式无效")
+            start = _number(segment[0], "射线区间起点")
+            end = _number(segment[1], "射线区间终点")
+            if start < previous_end - 1e-6 or not start < end <= maximum + 0.1:
+                raise PayloadError(f"设备 {device['id']} 第 {index + 1} 条射线区间无序或越界")
+            previous_end = end
+            clean.append([start, end])
+        normalized.append({"azimuthDeg": azimuth, "segments": clean})
+    levels = sorted({float(sample["agl"]) for sample in samples
+                     if isinstance(sample.get("agl"), (int, float))
+                     and not isinstance(sample.get("agl"), bool) and math.isfinite(float(sample["agl"]))})
+    return {"heightM": height, "heightLevels": levels,
+            "maxRangeM": maximum, "angularStepDeg": RADIAL_ANGULAR_STEP_DEG,
+            "radialStepM": radial_step, "bandsM": list(DISTANCE_BANDS_M),
+            "azimuthFovDeg": fov, "headingDeg": heading, "fullCircle": fov >= 359.999999,
+            "rays": normalized}
+
+
 def bind_brief_coverage(request, plan):
     """复核身份、设备对、掩膜和几何，并生成两幅独立 PNG 字节。"""
     report = request["report"]
@@ -185,6 +283,12 @@ def bind_brief_coverage(request, plan):
         exclusions = exclusions.get("buildingIds", []) if isinstance(exclusions, dict) else exclusions
     forbidden_ids = [str(item) for item in exclusions or []]
 
+    raw_rays = raw.get("rays")
+    if not isinstance(raw_rays, dict) or not isinstance(raw_rays.get("devices"), dict):
+        raise PayloadError("精简版缺少连续径向覆盖数据")
+    if set(raw_rays["devices"]) != set(selected["deviceIds"]):
+        raise PayloadError("连续径向覆盖必须恰好包含所选两台设备")
+    height, height_levels = coverage_height_layer(samples)
     figures = {}
     for device in selected["devices"]:
         mask = _validate_mask(masks.get(device["id"]), len(samples), device["id"])
@@ -192,18 +296,18 @@ def bind_brief_coverage(request, plan):
         if declared_count is not None and declared_count != sum(mask):
             raise PayloadError(f"设备 {device['id']} 的 coveredCounts 与真实掩膜不一致")
         radius = _display_radius(device, samples)
-        heights = sorted({float(sample["agl"]) for sample in samples
-                          if isinstance(sample.get("agl"), (int, float)) and math.isfinite(float(sample["agl"]))})
+        ray_meta = _validate_rays(raw, device, radius, height, samples)
         figure_key = f"briefCoverage:{device['id']}"
         spec = {"device": device, "samples": samples, "mask": mask, "buildings": buildings,
                 "origin": origin, "core": core, "coreRadiusM": core_radius,
-                "forbiddenIds": forbidden_ids, "radiusM": radius, "heights": heights}
+                "forbiddenIds": forbidden_ids, "radiusM": radius, "heights": height_levels,
+                "heightM": height, "rayMeta": ray_meta}
         image = render_coverage(spec)
         stream = BytesIO()
         image.save(stream, "PNG", optimize=True)
         figures[figure_key] = stream.getvalue()
-        device.update(mask=mask, coveredCount=sum(mask), sampleCount=len(samples), heights=heights,
-                      figureKey=figure_key, radiusM=radius)
+        device.update(mask=mask, coveredCount=sum(mask), sampleCount=len(samples), heights=height_levels,
+                      heightM=height, rayMeta=ray_meta, figureKey=figure_key, radiusM=radius)
     data = {"title": brief_title(scene_name), "planName": brief_plan_name(plan), "pair": selected, "devices": inventory,
             "core": core, "coreRadiusM": core_radius, "buildingCount": len(buildings),
             "forbiddenIds": forbidden_ids, "reportRequestId": raw.get("reportRequestId")}
@@ -235,14 +339,34 @@ def _ring_points(ring):
     return points
 
 
+def _band_color(distance):
+    if distance < DISTANCE_BANDS_M[0]:
+        return DISTANCE_COLORS[0]
+    if distance < DISTANCE_BANDS_M[1]:
+        return DISTANCE_COLORS[1]
+    if distance < DISTANCE_BANDS_M[2]:
+        return DISTANCE_COLORS[2]
+    return DISTANCE_COLORS[3]
+
+
 def render_coverage(spec):
-    """使用当前建筑和逐高度真实 0/1 掩膜绘制白模俯视投影，不生成任何扇形。"""
+    """用真实径向连续区间绘制辐射面；建筑轮廓、遮挡留白和禁部署均来自当前数据。"""
     device = spec["device"]
     samples = spec["samples"]
     mask = _validate_mask(spec["mask"], len(samples), device["id"])
     radius = _number(spec["radiusM"], "显示半径")
     if radius <= 0:
         raise PayloadError("显示半径必须为正数")
+    ray_meta = spec.get("rayMeta")
+    if not isinstance(ray_meta, dict) or not isinstance(ray_meta.get("rays"), list):
+        raise PayloadError("精简版覆盖图缺少连续径向射线数据")
+    rays = ray_meta["rays"]
+    if not rays:
+        raise PayloadError("精简版覆盖图径向射线为空")
+    height_m = _number(ray_meta.get("heightM", spec.get("heightM")), "实际高度层")
+    angular_step = _number(ray_meta.get("angularStepDeg"), "角步长")
+    radial_step = _number(ray_meta.get("radialStepM"), "径向步长")
+    full_circle = bool(ray_meta.get("fullCircle"))
     core = _position(spec["core"], "核心中心")
     core_radius = _number(spec["coreRadiusM"], "核心半径")
     forbidden = {str(item) for item in spec.get("forbiddenIds") or []}
@@ -256,6 +380,11 @@ def render_coverage(spec):
     def project(east, north):
         return center_x + (east - device["east"]) * scale, center_y - (north - device["north"]) * scale
 
+    def polar(distance, azimuth_deg):
+        rad = math.radians(azimuth_deg)
+        return project(device["east"] + math.sin(rad) * distance,
+                       device["north"] + math.cos(rad) * distance)
+
     grid_step = 500 if radius <= 3000 else 1000
     for offset in range(-int(radius), int(radius) + 1, grid_step):
         x1, y1 = project(device["east"] + offset, device["north"] - radius)
@@ -264,17 +393,73 @@ def render_coverage(spec):
         x1, y1 = project(device["east"] - radius, device["north"] + offset)
         x2, y2 = project(device["east"] + radius, device["north"] + offset)
         draw.line((x1, y1, x2, y2), fill="#f0f2f4", width=1)
-    for building in spec["buildings"]:
-        if not isinstance(building, dict):
-            continue
+
+    buildings = [building for building in spec["buildings"] if isinstance(building, dict)]
+    building_rings = []
+    for building in buildings:
         rings = building.get("rings") or []
         points = _ring_points(rings[0] if rings else [])
-        if len(points) < 3:
+        if len(points) >= 3:
+            building_rings.append((building, points))
+    # 白模建筑轮廓先铺底，连续辐射面覆盖其上；之后仅补描边，保留建筑阴影。
+    for _building, points in building_rings:
+        draw.polygon([project(east, north) for east, north in points], fill="#eef0f2", outline="#c2c9cf")
+
+    # 真实径向区间：每条射线按距离色带切分，建筑造成的间断保留为空白。
+    for index, ray in enumerate(rays):
+        azimuth = _number(ray.get("azimuthDeg"), "射线方位")
+        if full_circle:
+            previous = rays[index - 1]["azimuthDeg"] if index else azimuth - angular_step
+            following = rays[index + 1]["azimuthDeg"] if index + 1 < len(rays) else azimuth + angular_step
+            low = (float(previous) + azimuth) / 2
+            high = (azimuth + float(following)) / 2
+        else:
+            low = azimuth if index == 0 else (float(rays[index - 1]["azimuthDeg"]) + azimuth) / 2
+            high = azimuth if index + 1 == len(rays) else (azimuth + float(rays[index + 1]["azimuthDeg"])) / 2
+        if high - low <= 1e-9:
             continue
-        forbidden_building = str(building.get("id")) in forbidden
-        fill = "#d86b76" if forbidden_building else "#eef0f2"
-        outline = "#b94f5b" if forbidden_building else "#c2c9cf"
-        draw.polygon([project(east, north) for east, north in points], fill=fill, outline=outline)
+        for segment in ray.get("segments") or []:
+            start = _number(segment[0], "连续区间起点")
+            end = _number(segment[1], "连续区间终点")
+            if not start < end:
+                continue
+            cuts = [start, *[value for value in DISTANCE_BANDS_M if start < value < end], end]
+            for left, right in zip(cuts, cuts[1:]):
+                if right - left <= 1e-9:
+                    continue
+                color = _band_color((left + right) / 2)
+                draw.polygon([polar(left, low), polar(right, low), polar(right, high), polar(left, high)],
+                             fill=color)
+
+    forbidden_present = False
+    for building, points in building_rings:
+        is_forbidden = str(building.get("id")) in forbidden
+        outline = "#b94f5b" if is_forbidden else "#aab4bc"
+        if is_forbidden:
+            forbidden_present = True
+            draw.polygon([project(east, north) for east, north in points], fill="#d86b76", outline=outline)
+        else:
+            draw.polygon([project(east, north) for east, north in points], outline=outline, width=2)
+
+    # 距离分层界线：只画当前显示半径内真实存在的 1/2/3 km 分界，并标注公里数。
+    boundary_font = _font(26, True)
+    for band in DISTANCE_BANDS_M:
+        if band > radius - 20:
+            continue
+        boundary_pixels = band * scale
+        for degree in range(0, 360, 8):
+            start, end = math.radians(degree), math.radians(degree + 4)
+            draw.line((center_x + boundary_pixels * math.cos(start), center_y - boundary_pixels * math.sin(start),
+                       center_x + boundary_pixels * math.cos(end), center_y - boundary_pixels * math.sin(end)),
+                      fill="#0b3b4a", width=3)
+        label_angle = math.radians(210)
+        label_x = center_x + boundary_pixels * math.cos(label_angle)
+        label_y = center_y - boundary_pixels * math.sin(label_angle)
+        text = f"{band / 1000:g} 公里"
+        text_width = draw.textlength(text, font=boundary_font)
+        draw.rectangle((label_x - 6, label_y - 27, label_x + text_width + 6, label_y + 6),
+                       fill="white", outline="#0b3b4a", width=2)
+        draw.text((label_x, label_y - 24), text, font=boundary_font, fill="#0b3b4a")
 
     core_x, core_y = project(core[0], -core[2])
     core_pixels = core_radius * scale
@@ -284,37 +469,7 @@ def render_coverage(spec):
                    core_x + core_pixels * math.cos(end), core_y - core_pixels * math.sin(end)),
                   fill="#1f6f8b", width=3)
     draw.rectangle((core_x - 6, core_y - 6, core_x + 6, core_y + 6), fill="#1f6f8b")
-
-    heights = list(spec.get("heights") or [])
-    groups = {}
-    visible_total = 0
-    for index, sample in enumerate(samples):
-        position = _position(sample.get("position"), "覆盖采样位置")
-        east, north = position[0], -position[2]
-        distance = math.hypot(east - device["east"], north - device["north"])
-        if distance > radius:
-            continue
-        visible_total += 1
-        key = (east, north)
-        groups.setdefault(key, []).append((sample, index, distance))
-    for (east, north), entries in groups.items():
-        entries.sort(key=lambda entry: heights.index(float(entry[0]["agl"]))
-                     if entry[0].get("agl") in heights else len(heights))
-        x, y = project(east, north)
-        for sample, index, distance in entries:
-            try:
-                layer = heights.index(float(sample["agl"]))
-            except (KeyError, ValueError):
-                layer = 0
-            covered = bool(mask[index])
-            color = DISTANCE_COLORS[min(3, int(distance // 1000))] if covered else "#7d858c"
-            ring = 5 + layer * 3
-            draw.ellipse((x - ring, y - ring, x + ring, y + ring), outline=color, width=3)
-            if layer == 0:
-                draw.ellipse((x - 2, y - 2, x + 2, y + 2), fill=color)
-            if not covered and layer == 0:
-                draw.line((x - 4, y - 4, x + 4, y + 4), fill=color, width=2)
-                draw.line((x + 4, y - 4, x - 4, y + 4), fill=color, width=2)
+    draw.text((core_x + 10, core_y - 26), "核心", font=_font(21, True), fill="#1f6f8b")
 
     device_x, device_y = project(device["east"], device["north"])
     draw.polygon(((device_x, device_y - 15), (device_x - 13, device_y + 11),
@@ -344,10 +499,10 @@ def render_coverage(spec):
     draw.line((0, map_height, width, map_height), fill="#c8ced4", width=2)
     legend = [(DISTANCE_COLORS[0], "1公里内"), (DISTANCE_COLORS[1], "1–2公里"),
               (DISTANCE_COLORS[2], "2–3公里"), ("#7d858c", "未覆盖／建筑遮挡"),
-              ("#1f6f8b", "核心边界"), ("#0b6b4f", "当前设备")]
+              ("#1f6f8b", "核心边界"), ("#0b3b4a", "距离分层界线"), ("#0b6b4f", "当前设备")]
     if radius > 3000:
         legend.insert(3, (DISTANCE_COLORS[3], "3公里以上"))
-    if forbidden:
+    if forbidden_present:
         legend.append(("#d86b76", "禁部署建筑"))
     x, y = 30, map_height + 24
     for color, text in legend:
@@ -357,13 +512,6 @@ def render_coverage(spec):
         draw.rectangle((x, y, x + 24, y + 19), fill=color)
         draw.text((x + 34, y - 5), text, font=_font(21), fill="#243943")
         x += 34 + text_width + 35
-    height_text = "、".join(f"{value:g}" for value in heights) if heights else MISSING
-    visible_covered = 0
-    for entries in groups.values():
-        visible_covered += sum(mask[index] for _sample, index, _distance in entries)
-    note = (f"实际高度层：{height_text} m；同心环由内向外对应高度层。显示范围内逐高度实判 "
-            f"{visible_covered}/{visible_total}；白色建筑为当前白模，未覆盖包含遮挡及其它模型判定。")
-    draw.text((30, height - 52), note, font=_font(20), fill="#475467")
     return image
 
 

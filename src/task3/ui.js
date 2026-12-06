@@ -75,7 +75,7 @@ export function mountTask3UI({app,city,model,scene,camera,controls,renderer,sens
  </div>
  <div class="task3-footer">
   <button id="task3-restore-defaults">恢复默认</button>
-  <button id="task3-export-pdf" hidden disabled tabindex="-1">生成当前方案PDF</button>
+  <button id="task3-export-pdf" hidden disabled tabindex="-1">生成详细版方案PDF</button>
   <button id="task3-export-brief" hidden disabled tabindex="-1">生成精简版方案PDF</button>
  </div>`;
  workspace.mountSidebarPanel(panel,'task3');
@@ -182,7 +182,7 @@ export function mountTask3UI({app,city,model,scene,camera,controls,renderer,sens
    name:[getSite?.()?.label??report?.sceneName??'当前地图',plan?.name,report?.conditions.find(c=>c.id===condition)?.name].filter(Boolean).join(' · '),
    blindSamples:report&&coverageRow?report.sampling.samples.filter((sample,index)=>coverageRow[index]===0).map(sample=>({id:sample.id,position:[...sample.position],core:!!sample.core,weight:sample.weight})):[],
    blindCount:coverageRow?.filter(n=>n===0).length??0};
- },mobileInput,{app,pauseThreat:pauseThreatSimulation,scene,siteId:()=>getSite?.()?.id??'recon',
+ },mobileInput,{app,pauseThreat:pauseThreatSimulation,scene,siteId:()=>getSite?.()?.id??'recon',focus,
   visible:()=>task3WindowVisible&&mapActive&&!mapSwitching&&activeTab==='blindspots'&&activeSub==='mobile'});
  app.addEventListener('task3-fleet-update',updateDiagnostics);
  const TABS={rules:{subs:[],pane:rulesPane},input:{subs:[['scope','参数约束',scopePane],['weights','权重成本',weightsPane],['threat','威胁场景',threatPane],['generate','方案生成',generatePane]],top:equipPane},plans:{subs:[],pane:plansPane},blindspots:{subs:[['blind','盲区分析',blindspotsPane],['mobile','警车部署',mobilePane]]},emc:{subs:[],pane:emcPane}};
@@ -882,6 +882,18 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
  }
  let pdfExporting=false;
  let pdfController=null;
+ // 完整版多方案导出时，各章优先读取该方案最近一次有效调度。
+ const fleetSchedules=new Map();
+ function currentFleetEstimate(){
+  const estimate=fleet.getEstimate();
+  if(estimate?.schema==='fleet-schedule/1'&&estimate.identity?.planId)fleetSchedules.set(estimate.identity.planId,estimate);
+  return estimate;
+ }
+ // 车队面板每次完成有效排程时按方案缓存，供多方案完整版逐章取用。
+ app.addEventListener('task3-fleet-update',()=>{
+  const estimate=fleet.getEstimate();
+  if(estimate?.schema==='fleet-schedule/1'&&estimate.identity?.planId)fleetSchedules.set(estimate.identity.planId,estimate);
+ });
  function selectedBriefPlans(source=report){
   const ids=orderedBriefPlanIds(source,briefPlanIds),byId=new Map((source?.plans??[]).map(item=>[item.id,item]));
   return ids.map(id=>byId.get(id)).filter(Boolean);
@@ -889,14 +901,17 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
  function updateBriefSelectionStatus(){
   const status=$('task3-brief-selection-status');if(!status)return;
   const count=selectedBriefPlans().length;
-  status.textContent=count===0?'请至少勾选一套精简版导出方案；未勾选时不能生成精简版 PDF。':count>3?'精简版一次最多勾选 3 套方案。':`精简版已勾选 ${count} 套方案，将按本表顺序生成一个 ${count*3} 页 PDF（每套 2 页正文 + 1 页附录）。`;
-  status.dataset.tone=count>=1&&count<=3?'':'warning';
+  status.textContent=count===0?'请至少勾选一套方案；详细版和精简版都按本表顺序导出。':`已勾选 ${count} 套方案：详细版生成 ${count} 章；精简版${count<=3?`生成 ${count*3} 页`:'最多勾选 3 套'}。`;
+  status.dataset.tone=count>=1?'':'warning';
  }
  function updatePdfVisibility(){
-  const visible=activeTab==='plans'||(activeTab==='input'&&activeSub==='generate');
+  // PDF 入口只保留在“方案对比”，方案生成页不再重复展示。
+  const visible=activeTab==='plans';
   const enabled=visible&&!busy&&!pdfExporting&&!!report&&!constraintsInvalid&&!scheduler.getState().staleResult;
-  const briefEnabled=enabled&&selectedBriefPlans().length>=1&&selectedBriefPlans().length<=3;
-  for(const id of ['task3-export-pdf','task3-export-brief']){const button=$(id);if(!button)continue;const active=id==='task3-export-brief'?briefEnabled:enabled;button.hidden=!visible;button.disabled=!active;button.tabIndex=active?0:-1;if(id==='task3-export-brief')button.title=briefEnabled?'按方案对比顺序导出全部勾选方案':'请先在方案对比表勾选 1–3 套方案';}
+  const count=selectedBriefPlans().length;
+  const fullEnabled=enabled&&count>=1;
+  const briefEnabled=enabled&&count>=1&&count<=3;
+  for(const id of ['task3-export-pdf','task3-export-brief']){const button=$(id);if(!button)continue;const active=id==='task3-export-brief'?briefEnabled:fullEnabled;button.hidden=!visible;button.disabled=!active;button.tabIndex=active?0:-1;if(id==='task3-export-brief')button.title=briefEnabled?'按方案对比顺序导出全部勾选方案':'请先在方案对比表勾选 1–3 套方案';else button.title=fullEnabled?'按方案对比顺序导出全部勾选方案的详细版':'请先在方案对比表勾选至少一套方案';}
   updateBriefSelectionStatus();refreshRules();fleet.refresh();
   const fix=$('task3-repair-warnings');
   if(fix)fix.disabled=busy||constraintsInvalid||scheduler.getState().staleResult||!!plan?.derivation||!report?.emc?.[plan?.id]?.counts.warning||!!plan?.emcRemediation?.warningReview;
@@ -939,7 +954,7 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
     activePipelineRequest=null;busy=false;mobilePending=false;mobileReportRequestId=null;mobileRequestId++;mobileSnapshots=new Map();if(request.updateReason!=='修复当前方案提示')previousInputs=[createRuleComparisonSnapshot(report,run),...(previousInputs??[])].filter(Boolean).slice(0,12);report=data.report;run=data.run;constraintsInvalid=false;playbackInvalidated=false;appliedWeather={...sensors.getScenarioSnapshot().environment};selectedDevices.clear();
     report.requestId=request.id;report.updateReason=request.updateReason;report.equipmentSnapshot=request.snapshot.equipmentSnapshot;run.requestId=request.id;run.updateReason=request.updateReason;run.equipmentSnapshot=request.snapshot.equipmentSnapshot;
     const previousPlanId=plan?.id;originalRun=run;plan=report.plans.find(p=>p.id===previousPlanId)??report.plans.find(p=>p.id===report.recommendedId)??report.plans[0];
-    briefPlanIds.clear();briefPlanIds.add(plan.id);
+    briefPlanIds.clear();briefPlanIds.add(plan.id);fleetSchedules.clear();
     if(!scheduler.getState().staleResult)threatConfigs=structuredClone(report.settings.threatConfigs);
     $('task3-mobile-repair').checked=false;
     $('task3-progress-side').value=1;$('task3-condition').replaceChildren(...report.conditions.map(c=>new Option(c.name,c.id)));renderAll();publishSimulation();
@@ -1169,13 +1184,14 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
  async function exportReport(brief){
   if(!report||!run||!plan||busy||pdfExporting||constraintsInvalid||scheduler.getState().staleResult)return;
   const currentReport=report,currentRun=run,currentPlan=plan,conditionId=$('task3-condition').value;
-  const selectedIds=[...selectedDevices],siteKey=task3SceneKey,briefPlans=brief?selectedBriefPlans(currentReport):[];
-  if(brief&&(briefPlans.length<1||briefPlans.length>3)){setStatus('请先在方案对比表勾选 1–3 套精简版导出方案。','warning');updatePdfVisibility();return;}
-  const briefIds=briefPlans.map(item=>item.id),controller=new AbortController();
+  const siteKey=task3SceneKey,exportPlans=selectedBriefPlans(currentReport),planIds=exportPlans.map(item=>item.id);
+  if(!exportPlans.length){setStatus('请先在方案对比表勾选至少一套方案。','warning');updatePdfVisibility();return;}
+  if(brief&&exportPlans.length>3){setStatus('请先在方案对比表勾选 1–3 套精简版导出方案。','warning');updatePdfVisibility();return;}
+  const controller=new AbortController();
   pdfController=controller;
-  const isCurrent=()=>!controller.signal.aborted&&siteKey===task3SceneKey&&selectedIds.length===selectedDevices.size&&selectedIds.every(id=>selectedDevices.has(id))&&report===currentReport&&run===currentRun&&currentPlan===plan&&conditionId===$('task3-condition').value&&(!brief||JSON.stringify(orderedBriefPlanIds(report,briefPlanIds))===JSON.stringify(briefIds))&&!busy&&!constraintsInvalid&&!scheduler.getState().staleResult;
-  const kind=brief?'brief':'full',suffix=brief?'精简版':'完整版';
-  pdfExporting=true;updatePdfVisibility();setStatus(brief?`正在生成 ${briefPlans.length} 套方案的精简版 PDF…`:'正在生成完整版 PDF…');
+  const isCurrent=()=>!controller.signal.aborted&&siteKey===task3SceneKey&&report===currentReport&&run===currentRun&&currentPlan===plan&&conditionId===$('task3-condition').value&&JSON.stringify(orderedBriefPlanIds(report,briefPlanIds))===JSON.stringify(planIds)&&!busy&&!constraintsInvalid&&!scheduler.getState().staleResult;
+  const kind=brief?'brief':'full',suffix=brief?'精简版':'详细版';
+  pdfExporting=true;updatePdfVisibility();setStatus(`正在生成 ${exportPlans.length} 套方案的${suffix} PDF…`);
   const cancelWatch=setInterval(()=>{if(!isCurrent())controller.abort();},250);
   try{
    const book=await loadRuleBook();
@@ -1183,76 +1199,70 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
    const site=getSite?.(),sceneId=site?.id??'recon',metadata=city.metadata??{};
    const sceneName=currentReport.sceneName??site?.label??metadata.name??'当前场景';
    const model=getActiveModel();
-   const identity={sceneId,runId:currentRun.runId,planId:currentPlan.id,conditionId},captureIdentity={...identity,sceneName};
-   const ids=brief?[]:representativeDeviceIds(currentPlan,conditionId,selectedIds);
    if(brief){
     const briefCoverageByPlan={};
-    for(const [index,modulePlan] of briefPlans.entries()){
+    for(const [index,modulePlan] of exportPlans.entries()){
      const pairIds=selectBriefDevicePair(modulePlan,currentReport.sampling.bounds.core).deviceIds;
-     setStatus(`正在实判「${briefPlanDisplayName(modulePlan)}」设备对真实覆盖（${index+1}/${briefPlans.length}）…`);
+     setStatus(`正在实判「${briefPlanDisplayName(modulePlan)}」设备对真实覆盖（${index+1}/${exportPlans.length}）…`);
      const coverage=await requestExportCoverage({plan:modulePlan,samples:currentReport.sampling.samples,
       settings:currentReport.settings,environment:currentReport.environment,target:currentReport.target,
-      conditionId,deviceIds:pairIds,runId:currentRun.runId,reportRequestId:currentReport.requestId},site,controller.signal,
+      conditionId,deviceIds:pairIds,runId:currentRun.runId,reportRequestId:currentReport.requestId,
+      bounds:currentReport.sampling.bounds},site,controller.signal,
       value=>{if(isCurrent())setStatus(`正在实判「${briefPlanDisplayName(modulePlan)}」设备覆盖 ${value.completed}/${value.total}…`);});
      if(!isCurrent())throw Error('当前方案已变化，请重新导出。');
      if(coverage.sceneKey!==siteKey||coverage.planId!==modulePlan.id||coverage.conditionId!==conditionId||
       coverage.runId!==currentRun.runId||coverage.reportRequestId!==currentReport.requestId||
       coverage.sampleCount!==currentReport.sampling.samples.length||JSON.stringify(coverage.deviceIds)!==JSON.stringify(pairIds))throw Error('设备覆盖计算身份与当前导出快照不一致。');
      for(const id of pairIds)if(!Array.isArray(coverage.masks?.[id])||coverage.masks[id].length!==currentReport.sampling.samples.length)throw Error(`设备 ${id} 缺少等长真实覆盖掩膜。`);
+     const rays=coverage.rays;
+     if(!rays||typeof rays.method!=='string'||!rays.method.includes('query.trace')||!rays.devices||
+      !Number.isFinite(rays.angularStepDeg)||!Number.isFinite(rays.radialStepM)||rays.radialStepM<10||rays.radialStepM>25)
+      throw Error('设备连续径向覆盖数据缺失或口径不完整。');
+     if(Object.keys(rays.devices).length!==pairIds.length)throw Error('连续径向覆盖设备数与设备对不一致。');
+     for(const id of pairIds){
+      const meta=rays.devices[id],device=modulePlan.devices.find(item=>item.id===id);
+      if(!meta||meta.deviceId!==id||!Array.isArray(meta.rays)||!meta.rays.length)throw Error(`设备 ${id} 缺少连续径向射线。`);
+      if(!Number.isFinite(meta.maxRangeM)||meta.maxRangeM<=0)throw Error(`设备 ${id} 的径向最大距离无效。`);
+      if(Number.isFinite(device?.parameters?.maxRange)&&meta.maxRangeM>device.parameters.maxRange+.5)throw Error(`设备 ${id} 的径向范围超过真实能力。`);
+     }
      briefCoverageByPlan[modulePlan.id]={...coverage,sceneId,runId:currentRun.runId,planId:modulePlan.id,conditionId,sceneName,
       origin:[...currentReport.sampling.bounds.core]};
     }
-    const review={book,previousInputs,sceneName,daily:briefPlans.some(item=>item.id===currentPlan.id)?fleet.getEstimate():null,
+    const review={book,previousInputs,sceneName,daily:exportPlans.some(item=>item.id===currentPlan.id)?fleet.getEstimate():null,
      scene:{...(model.reportScene??{buildingCount:metadata.sourceFeatures,minHeight:metadata.minHeight,
       maxHeight:metadata.maxHeight,terrainModel:metadata.terrain?.rows?'地形网格':null,
       terrainResolution:metadata.terrain?.resolution,terrainCRS:metadata.terrain?.crs}),
       imagery:Boolean(model.ground?.material?.map)},briefCoverageByPlan};
-    const payload=buildPlanExportPayload({report:currentReport,run:currentRun,activePlanId:currentPlan.id,conditionId,review,sceneId,sceneName,kind,selectedPlanIds:briefIds});
+    const payload=buildPlanExportPayload({report:currentReport,run:currentRun,activePlanId:currentPlan.id,conditionId,review,sceneId,sceneName,kind,selectedPlanIds:planIds});
     const blob=await postPlanExport(payload,{signal:controller.signal});
     if(!isCurrent())throw Error('导出期间方案、工况或勾选已变化，请重新导出。');
-    downloadBlob(blob,planExportFilename({sceneName:payload.sceneName,kind,plans:briefPlans}));
-    setStatus(`已生成 ${briefPlans.length} 套方案、共 ${briefPlans.length*3} 页的精简版 PDF。`);return;
+    downloadBlob(blob,planExportFilename({sceneName:payload.sceneName,kind,plans:exportPlans}));
+    setStatus(`已生成 ${exportPlans.length} 套方案、共 ${exportPlans.length*3} 页的精简版 PDF。`);return;
    }
-   if(!ids.length)throw Error('当前方案没有可导出的代表设备。');
-   setStatus('正在按当前工况重新逐点判定代表设备覆盖…');
-   const coverage=await requestExportCoverage({plan:currentPlan,samples:currentReport.sampling.samples,
-    settings:currentReport.settings,environment:currentReport.environment,target:currentReport.target,
-    conditionId,deviceIds:ids,runId:currentRun.runId,reportRequestId:currentReport.requestId},site,controller.signal,
-    value=>{if(isCurrent())setStatus(`正在实判设备覆盖 ${value.completed}/${value.total}…`);});
-   if(!isCurrent())throw Error('当前方案已变化，请重新导出。');
-   if(coverage.sceneKey!==siteKey||coverage.planId!==currentPlan.id||coverage.conditionId!==conditionId||
-    coverage.runId!==currentRun.runId||coverage.reportRequestId!==currentReport.requestId||
-    coverage.sampleCount!==currentReport.sampling.samples.length||JSON.stringify(coverage.deviceIds)!==JSON.stringify(ids))throw Error('设备覆盖计算身份与当前导出快照不一致。');
-   const capture=device=>({...identity,deviceId:device?.id??null,image:captureReportView({model,renderer,scene,camera,device})});
-   const figureModel=coverage.buildings?.length?{...model,ranges:coverage.buildings.map(building=>({building}))}:model;
-   const includeThreats=Object.values(currentReport.threatsByPlan?.[currentPlan.id]??{}).some(record=>record?.summary);
-   const platformViews=await captureCurrentPlatformViews(captureIdentity,isCurrent,includeThreats);
-   const review={book,previousInputs,sceneName,daily:fleet.getEstimate(),sceneView:capture(null),platformViews,
+   // 完整版 v3：按勾选方案分章；正文、坐标、设备表与排程由后端读取同一运行快照。
+   const currentEstimate=currentFleetEstimate();
+   const dailyByPlan={};
+   for(const item of exportPlans){
+    const estimate=fleetSchedules.get(item.id);
+    if(estimate?.identity?.runId===currentRun.runId&&estimate?.identity?.planId===item.id&&
+     estimate?.identity?.conditionId===conditionId)dailyByPlan[item.id]=estimate;
+   }
+   if(planIds.includes(currentPlan.id)&&currentEstimate?.identity?.runId===currentRun.runId&&
+    currentEstimate?.identity?.planId===currentPlan.id&&currentEstimate?.identity?.conditionId===conditionId)
+    dailyByPlan[currentPlan.id]=currentEstimate;
+   setStatus(`正在整理 ${exportPlans.length} 套方案的设备、布设与车辆排程…`);
+   const review={book,previousInputs,sceneName,daily:currentEstimate,dailyByPlan,
     scene:{...(model.reportScene??{buildingCount:metadata.sourceFeatures,minHeight:metadata.minHeight,
      maxHeight:metadata.maxHeight,terrainModel:metadata.terrain?.rows?'地形网格':null,
      terrainResolution:metadata.terrain?.resolution,terrainCRS:metadata.terrain?.crs}),
-     imagery:Boolean(model.ground?.material?.map)},
-    selection:{planId:currentPlan.id,deviceIds:ids},deviceEvidence:{[currentPlan.id]:{}}};
-   for(const id of ids){
-    if(!isCurrent())throw Error('当前方案已变化，请重新导出。');
-    const device=currentPlan.devices.find(d=>d.id===id),coverageMask=coverage.masks[id];
-    if(!device)throw Error('当前方案缺少所选设备。');
-    if(!Array.isArray(coverageMask)||coverageMask.length!==currentReport.sampling.samples.length)throw Error(`设备 ${id} 缺少等长真实覆盖掩膜。`);
-    setStatus(`正在绘制设备 ${device.name??id} 的部署、覆盖与三维证据…`);
-    review.deviceEvidence[currentPlan.id][id]=captureDeviceEvidence({model:figureModel,renderer,scene,camera,device,
-     devices:currentPlan.devices,identity:captureIdentity,samples:currentReport.sampling.samples,coverageMask,
-     buildingExclusions:currentReport.settings.buildingExclusions,core:currentReport.sampling.bounds.core,
-     coreRadiusM:currentReport.settings.coreRadius});
-    await new Promise(resolve=>requestAnimationFrame(resolve));
-   }
-   if(!isCurrent())throw Error('当前方案已变化，请重新导出。');
-   const payload=buildPlanExportPayload({report:currentReport,run:currentRun,activePlanId:currentPlan.id,conditionId,review,sceneId,sceneName,kind});
+     imagery:Boolean(model.ground?.material?.map)}};
+   const payload=buildPlanExportPayload({report:currentReport,run:currentRun,activePlanId:currentPlan.id,conditionId,review,sceneId,sceneName,kind,selectedPlanIds:planIds});
    const blob=await postPlanExport(payload,{signal:controller.signal});
-   if(!isCurrent())throw Error('导出期间方案或工况已变化，请重新导出。');
-   downloadBlob(blob,planExportFilename({sceneName:payload.sceneName,planName:currentPlan.name,kind}));
-   setStatus(`已生成${suffix}方案 PDF。`);
+   if(!isCurrent())throw Error('导出期间方案、工况或勾选已变化，请重新导出。');
+   downloadBlob(blob,planExportFilename({sceneName:payload.sceneName,kind,plans:exportPlans}));
+   setStatus(`已生成 ${exportPlans.length} 套方案的详细版 PDF。`);
   }catch(error){
-   if(!isCurrent())setStatus('当前方案、工况或精简版勾选已变化，已取消 PDF 导出。');
+   if(!isCurrent())setStatus('当前方案、工况或方案勾选已变化，已取消 PDF 导出。');
    else setStatus(`无法生成部署方案 PDF：${error.message}`,'error');
   }finally{clearInterval(cancelWatch);pdfController=null;pdfExporting=false;controlsEnabled();}
  }
@@ -1264,7 +1274,7 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
   deviceDemo.clearScene();
   generatePane.querySelector('.hint').textContent='选择一套或多套方案后生成；未勾选的方案不会进入方案对比、威胁验证和 PDF 导出。';
   resetCustomEditing();customDefaultSingles=new Map();
-  stopBuildingSelection();buildingError='';buildingSelector.refresh();constraintsInvalid=false;selectedDevices.clear();briefPlanIds.clear();
+  stopBuildingSelection();buildingError='';buildingSelector.refresh();constraintsInvalid=false;selectedDevices.clear();briefPlanIds.clear();fleetSchedules.clear();
   activePipelineRequest=null;lastRequestSnapshot=null;worker?.terminate();worker=null;
   mobileReportRequestId=null;mobileRequestId++;
   previousInputs=null;ruleView=null;appliedWeather=sensors.getScenarioSnapshot().environment;report=null;run=null;originalRun=null;plan=null;deviceDisplay=createDeviceDisplayMap();mobileSnapshots=new Map();mobilePending=false;busy=false;pendingThreatKey=null;threatFrameIndex=0;threatFrameTime=0;scheduler.cancel();
@@ -1281,6 +1291,7 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
   if(mapSwitching===value)return;
   mapSwitching=value;
   if(value){deviceDemo.stop();resetCustomEditing();stopBuildingSelection();setThreatTracking(false);stopThreatPlayback();pendingThreatKey=null;}
+  fleet.refresh();
   controlsEnabled();updateLayerVisibility();updateDiagnostics();
  }
  return {panel,layer,setStatus,setScene,setMapSwitching,setAppliedWeather,getPlanChatContext,showTab(id){if(!TABS[id])return;activeTab=id;activeSub=TABS[id].subs[0]?.[0]??null;applyTab();},setMapActive(value){mapActive=!!value;fleet.refresh();if(!mapActive){deviceDemo.stop();resetCustomEditing();stopBuildingSelection();}updateLayerVisibility();updateDiagnostics();},selectThreatScenario,startThreatSimulation,pauseThreatSimulation,getThreatPlayback,getThreatResult,setThreatSpeed,setThreatProgress,renderDeviceDemo:deviceDemo.render,isPlayingRecordedFlight:()=>threatPlaying,update(stamp){

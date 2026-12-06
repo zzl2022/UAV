@@ -69,11 +69,29 @@ try{
    await page.locator('#task3-plan').selectOption(alternate,{force:true});
    await page.waitForFunction(id=>window.task3Diagnostics.planId===id,alternate);
   }
+  if(process.argv.includes('--multi')){
+   await page.locator('#ac8-deployment-menu [data-page="plans"]').evaluate(button=>button.click());
+   await page.waitForTimeout(300);
+   const boxes=page.locator('#task3-plans-table input[data-brief-plan-id]');
+   const total=await boxes.count();
+   for(let index=0;index<total;index++){
+    await boxes.nth(index).evaluate(input=>{
+     if(!input.checked){input.checked=true;input.dispatchEvent(new Event('change',{bubbles:true}));}
+    });
+   }
+   await page.waitForFunction(count=>window.task3Diagnostics?.briefPlanIds?.length===count,total,{timeout:30000});
+  }
+  assert.equal(await page.locator('#task3-export-pdf').isHidden(),true,'方案生成页不应显示详细版PDF入口');
+  assert.equal(await page.locator('#task3-export-brief').isHidden(),true,'方案生成页不应显示精简版PDF入口');
+  await page.locator('#ac8-deployment-menu [data-page="plans"]').evaluate(button=>button.click());
+  await page.waitForTimeout(400);
+  const selectedPlanIds=await page.evaluate(()=>window.task3Diagnostics?.briefPlanIds??[]);
+  assert.ok(selectedPlanIds.length>=1,'导出前应至少勾选一套方案');
   if(unavailableOnly){
    const downloads=[];
    page.on('download',file=>downloads.push(file.suggestedFilename()));
    await page.route('**/api/export/plan',route=>route.abort('connectionrefused'));
-   for(const [id,version] of [['task3-export-pdf','integrated-v2.0'],['task3-export-brief','brief-v2.0']]){
+   for(const [id,version] of [['task3-export-pdf','integrated-v3.0'],['task3-export-brief','brief-v2.0']]){
     const [request]=await Promise.all([
      page.waitForRequest(req=>req.method()==='POST'&&req.url().endsWith('/api/export/plan')),
      page.locator('#'+id).click(),
@@ -103,15 +121,16 @@ try{
    const file=await waiting;
    const path=join(dir,file.suggestedFilename());
    await file.saveAs(path);
-   assert.equal(request.report.plans.length,1);
-   assert.equal(request.report.plans[0].id,request.activePlanId);
+   assert.deepEqual(request.selectedPlanIds,selectedPlanIds);
+   assert.deepEqual(request.report.plans.map(plan=>plan.id),selectedPlanIds);
    assert.equal(response.headers()['x-plan-template'],request.templateVersion);
-   const deviceIds=kind==='brief'?request.review.briefCoverageByPlan[request.activePlanId].deviceIds:request.review.selection.deviceIds;
+   const deviceIds=kind==='brief'?request.review.briefCoverageByPlan[selectedPlanIds[0]].deviceIds
+    :request.report.plans[0].devices.map(device=>device.id);
    if(kind==='full'){
-    assert.equal(Object.keys(request.review.deviceEvidence[request.activePlanId]).length,deviceIds.length);
-    for(const deviceId of deviceIds)assert.deepEqual(Object.keys(request.review.deviceEvidence[request.activePlanId][deviceId]),['layout','coverage','3d']);
-   }else assert.deepEqual(request.selectedPlanIds,[request.activePlanId]);
-   const platformIds=kind==='brief'?[]:Object.keys(request.review.platformViews);
+    assert.equal(request.review.deviceEvidence,undefined);
+    assert.equal(request.review.platformViews,undefined);
+   }
+   const platformIds=[];
    await writeFile(join(dir,`${scene}-${kind}-request.json`),JSON.stringify(request,null,2));
    let checked;
    if(kind==='brief'){
@@ -126,9 +145,9 @@ try{
     ].join('\n')],{encoding:'utf8',input:JSON.stringify({request,path})});
     checked=JSON.parse(checkOutput.trim().split(/\r?\n/).at(-1));
    }else{
-    const checkOutput=execFileSync(python,['-X','utf8','scripts/check_formal_plan_pdf.py',path],{
-     encoding:'utf8',input:JSON.stringify({scene,kind,name:request.report.plans[0].name,runId:request.run.runId,
-      sceneName:request.sceneName,deviceIds,platformIds,names:request.report.comparison.rows.map(row=>row.name)}),
+    const checkOutput=execFileSync(python,['-X','utf8','scripts/check_full_v3_pdf.py'],{
+     encoding:'utf8',input:JSON.stringify({path,scene,kind,name:request.report.plans[0].name,
+      runId:request.run.runId,sceneName:request.sceneName,deviceIds,selectedPlanIds:request.selectedPlanIds}),
     });
     checked=JSON.parse(checkOutput.trim().split(/\r?\n/).at(-1));
    }
@@ -136,6 +155,8 @@ try{
    await writeFile(join(dir,'checks.json'),JSON.stringify(checks,null,2));
    console.log(scene,kind,path,JSON.stringify(checked));
   }
+  await page.locator('#ac8-deployment-menu [data-page="input"]').evaluate(button=>button.click());
+  await page.waitForTimeout(200);
   await page.locator('[data-sub=scope]').click();await page.locator('#task3-spacing').fill('700');await page.locator('[data-sub=generate]').click();assert.ok(await brief.isDisabled());
  }
  assert.deepEqual(errors,[]);

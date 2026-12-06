@@ -6,24 +6,34 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 反无人机（低空防御）部署仿真平台，基于上游 `zzl2022/UAV`（提交 `f684c3b9feac`）的本地整合版本。核心能力分三层：
 
-1. **三维城市场景**：用郑州河南博物院片区真实建筑 Shapefile + DEM + 正射影像生成可浏览、可导出的 Three.js 城市模型（LoD1），数据目录保留 6 个 GBA 站点模型（北京故宫、深圳、无锡市市民中心、杭州、大兴、北京—通州铁路），主界面当前展示深圳、无锡、杭州三个。
+1. **三维城市场景**：用郑州河南博物院片区真实建筑 Shapefile + DEM + 正射影像生成可浏览、可导出的 Three.js 城市模型（LoD1）。主界面下拉 4 项：郑州重建、深圳国际交流中心、无锡市市民中心、杭州萧山机场（后三者注册在 `src/main.js::BUILTIN_SITES`）。`public/data` 另保留北京故宫（`data/beijing/`）、大兴机场、北京—通州铁路、房山核设施、海南昌江核电厂的归档站点数据，但不在主界面下拉中。
 2. **感知装备建模（子任务二）**：雷达 / 光电 / 无线电 / 声学 / 5G-A / 静电六类设备的能力特性建模。
 3. **部署优化与飞行报警（子任务三）**：全域采样部署优化、多威胁验证、电磁兼容、盲区消除与无人机飞行推演。
 
-关键认知：**光电/声学的“装备建模”统一入口走 Python 后端；雷达/无线电及任务三仍走浏览器内 JavaScript 仿真链路。** 两套链路并存，模式在界面与导出字段中区分。
+关键认知：**光电/声学默认走 Python 后端的资料基础评估，也可切换为明确标注的 JS 假设环境仿真；雷达/无线电及任务三走浏览器内 JavaScript 仿真链路。** 两套链路并存，模式在界面与导出字段中区分。
 
 ## 架构
 
 ### 双引擎（前端 JS + 后端 Python）
 
-- **前端**：`index.html` → `src/main.js`（入口）。`main.js` 初始化 Three.js 场景，并挂载三个 UI 子系统：
+- **前端**：`index.html` → `src/main.js`（入口，单文件启动器）。`main.js` 初始化 Three.js 场景并挂载：
   - `src/sensors/` — 设备建模面板与 JS 物理仿真（雷达/无线电/光电/声学的“假设参数·环境仿真”模式），含体场渲染、热力图、场景遮挡查询（`createSceneQuery.trace`）。
   - `src/planning/` — “部署与飞行”：覆盖优化、飞行推演、遥测、语音报警（`optimizer.js`/`flight.js`/`worker.js`）。
-  - `src/task3/` — “优化推演”：推演输入、方案对比、盲区分布、通用布设规则、电磁兼容、飞行演示；含警车移动补盲与日常部署、50 m 精细网格、完整/精简 PDF（动态 import 挂载）。
-  - `src/scene-weather.js` — 气象环境→三维天气表现（降雨、雾气、云层、能见度），由环境面板驱动。
+  - `src/task3/` — “优化推演”：推演输入、方案对比、盲区分布、通用布设规则、电磁兼容、飞行演示；含警车移动补盲与日常部署、50 m 精细网格、完整/精简 PDF。`main.js` 末尾动态 `import('./task3/ui.js')` 挂载，失败会禁用入口。
   - `src/student-capabilities/` — 装备建模统一入口的 API 客户端，通过 `/api/capabilities` 调 Python。
+  - `src/scene-weather.js`、`src/scene-menu.js`、`src/intro.js`、`src/hud-menu.js`、`src/ac8-hud.js` — 气象表现、场景模型选择、开场、HUD 菜单。
+  - `src/custom-sites.js` / `src/custom-site-core.js` — 自定义区域导入与核心建筑编辑（走 `/api/sites`）。
+  - `src/project-chat.js` — “项目问答”对话（走 `/api/project-chat`）。
   - `src/workspace.js` — 基于 `<dialog>` 的浮动窗口管理（拖动/缩放/收起）。
-- **后端**：`backend/server.py` 是仅回环（127.0.0.1:8765）的标准库 HTTP 服务，`backend/capabilities.py` 的 `CapabilityService` 加载 `equipment_models/` 下的两套 Python 模型包，提供 `dataset_only` 模式的资料基础评估。Vite 在开发态把 `/api/capabilities` 代理到 8765（见 `vite.config.js`）。
+  - 计算密集的优化/推演在 Web Worker 中执行：`planning/worker.js`、`task3/worker.js`；警车排班在 `task3/fleet-worker.js` 中用 `highs`（HiGHS）求解，主优化仍是加权集合覆盖启发式。
+- **后端**：`backend/server.py` 是仅回环（127.0.0.1:8765）的标准库 HTTP 服务，按路径分组：
+  - `/api/capabilities/*` → `backend/capabilities.py` 的 `CapabilityService`，加载 `equipment_models/` 下的两套 Python 模型包，提供 `dataset_only` 模式的资料基础评估。
+  - `/api/sites/*`、`/data/custom-sites/*` → `backend/sites.py`，负责自定义区域上传、后台生成、核心建筑 `PATCH` 与删除；开发默认存 `public/data/custom-sites`，生产用 `UAV_CUSTOM_SITES_DIR`。
+  - `/api/project-chat` → `backend/project_chat.py`，需要 `PROJECT_CHAT_API_KEY`。
+  - `/api/export/plan` → `backend/plan_export/`，生成完整/精简 PDF。
+  - `/api/auth/*` → `backend/auth.py`，由 `UAV_WEB_USER` / `UAV_WEB_PASSWORD` / `UAV_SESSION_SECRET` 开启登录门禁；未配置时本地开发不启用。
+
+  Vite 开发态把 `/api/capabilities`、`/api/project-chat`、`/api/sites`、`/api/export` 和 `/data/custom-sites/` 代理到 8765（见 `vite.config.js`）。
 
 ### 装备模型包（`equipment_models/`）
 
@@ -41,7 +51,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - `radar/`、`rf/`：MATLAB 雷达 / 射频仿真（与 Web 平台分离，各自 `run_all.m` + `config/core/environment/sim`）。
 - `scripts/`：数据准备（Python）、模型导出（Node）、浏览器冒烟测试、任务三文档生成脚本。
-- `tests/`：Node 单测（`node --test`），另有一个 `test_imagery.py`。
+- `tests/`：Node 单测（`node --test`）；`tests/test_imagery.py`、`tests/test_footprints.py` 是数据管线 Python 测试。
+- `deploy/`：Linux 生产部署（Nginx、systemd、安装脚本）；登录门禁、静态站点和自定义区域存储见 `docs/linux-deployment.md`。
+- `docs/`、`output/documents/`：中文交付文档与报告（任务三算法、设备统一说明、参数与原理等），改动界面文案或导出字段时需与这些口径保持一致。
+- `README.md` 面向使用者，篇幅较长且含历史说明；代码行为以 `src/`、`backend/` 和测试为准。
 
 ## 常用命令
 
@@ -72,6 +85,8 @@ npm.cmd run dev
 npm.cmd run dev:frontend
 ```
 
+`dev:frontend` 通过 `CAPABILITY_API_URL`（默认 `http://127.0.0.1:8765`）连接后端。
+
 浏览器打开 `http://127.0.0.1:5173/`。页面和 Python 服务都要运行才能做光电/声学评估；静态部署 `dist/` 时需另配 `/api/capabilities` 反向代理到 Python 服务。
 
 ### 测试
@@ -79,13 +94,16 @@ npm.cmd run dev:frontend
 ```powershell
 npm.cmd test                                      # 全部 JS 单测（node --test tests/*.test.js）
 node --test tests/sensors.test.js                 # 跑单个 JS 测试
-.\.venv\Scripts\python.exe -m pytest backend/test_capabilities.py -q
+.\.venv\Scripts\python.exe -m pytest backend/ -q  # 后端 API（能力/站点/问答/PDF 导出）
 .\.venv\Scripts\python.exe -m pytest equipment_models/optical/tests -q
 .\.venv\Scripts\python.exe -m pytest equipment_models/acoustic/tests -q
+.\.venv\Scripts\python.exe -m pytest tests/test_imagery.py -q
 npm.cmd run build                                 # 产出可静态部署的 dist/
 ```
 
 > 三组 Python 测试必须**分开运行**——两套模型包里有同名测试文件，一起跑会导入冲突。
+
+CI（`.github/workflows/*.yml`）的完整校验顺序：`npm test` → 上述三组 pytest 分别运行 → `npm run test:imagery` → `npm run plan:build` → `npm run build` → `npm run export:model` → `npm run report:sensors`。提交前至少跑与改动相关的 JS 单测和对应 Python 组。
 
 浏览器冒烟测试需先起服务并安装 Chromium/Edge（用 `CHROMIUM_PATH` 指定，`APP_URL` 指定已运行的服务器）：
 
@@ -95,10 +113,25 @@ npm.cmd run test:browser                           # 城市模型渲染/导出
 npm.cmd run test:planning:browser                  # 任务三部署
 ```
 
+### 数据与报告
+
+```powershell
+npm.cmd run plan:build        # 用真实 GIS 重算，输出 artifacts/deployment-report.json
+npm.cmd run export:model      # 输出 artifacts/zhengzhou-city-enu.glb
+npm.cmd run report:sensors    # 输出 artifacts/sensor-model-report.json
+npm.cmd run prepare:sites:win # 重建大兴/房山/铁路站点数据（也可单独 prepare:daxing:win 等）
+```
+
+`prepare:data` / `prepare:sites` 的脚本里写的是 `.venv/bin/python`（Unix 路径）；Windows 用 `prepare:*:win` 或直接调用 `.\.venv\Scripts\python.exe scripts\...`。
+
 ## 关键约束与约定
 
 - **资料基础评估（dataset_only）不注入任何外界环境/天气/噪声**，也不虚构设备能力；无标定数据时输出 `not_evaluated`/`missing`，而不是编造数值。修改设备能力时保持这一“证据优先、不伪造”的边界。
 - 修改 `equipment_models/*/config/*.yaml` 后，前端点“刷新设备资料”即可生效（每次评估重新读 YAML，并用配置哈希核对版本）。
 - 光电/声学评估失败时前端会清空结果并禁止保存/导出，**不回退**到 JS 假设结果。
 - 建筑遮挡只表示直达路径受影响，不能据此把声学/光电能力判为零。
+- 自定义区域导入上限：单文件 64 MB、总计 200 MB、200 个文件；必须提供 SHP + 同名 DBF/PRJ 和带坐标系的 DEM GeoTIFF，影像与白模可选。生成结果存服务器，删除后不可恢复。
+- 5G-A 与静电两类当前只做参数管理与资料展示，不参与雷达/无线电/任务三的覆盖优化计算；不要把这两类当作可部署设备接入推演。
+- 环境、目标、装备库或场景变化后，任务三旧方案与回放会失效，必须重新生成；不要拿旧回放数据下新结论。
+- 本地 `npm run dev` 默认无登录门禁；生产由 Nginx `auth_request` + `/etc/uav/uav-web.env` 控制，未登录访问 `/api/capabilities` 等接口会返回 401。
 - 界面文案、报告、文档均为中文；新增界面与导出字段需与既有中文口径一致。

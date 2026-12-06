@@ -203,6 +203,11 @@ def _overview(ctx):
     return first, second
 
 
+def overview_text(ctx):
+    """公共入口：完整版复用精简版“部署方案概述”的生成逻辑与文字口径。"""
+    return _overview(ctx)
+
+
 def _add_table(doc, caption, rows, widths, aligns=None, size=None):
     doc.caption(caption, keep=True)
     table = doc.table(rows, widths, aligns=aligns, size=size * doc.scale if size is not None else None)
@@ -291,6 +296,8 @@ def _equipment_section(ctx, doc):
 
 
 def _height_label(device):
+    if device.get("heightM") is not None:
+        return f"{float(device['heightM']):g}米高度层"
     heights = device.get("heights") or []
     return "、".join(f"{value:g}" for value in heights) + "米高度层" if heights else "高度缺失层"
 
@@ -307,7 +314,7 @@ def _coverage_section(ctx, doc):
                        f"坐标东{_number(device['east'])}／北{_number(device['north'])}／高程{_number(device['up'])} m，"
                        f"承担{TYPE_TASKS.get(device['type'], '当前型号登记任务')}，逐高度实判覆盖{device['coveredCount']}/{device['sampleCount']}个采样；"
                        f"与{other['id']}类型不同，核心水平夹角{_number(pair['angleDeg'])}°")
-    doc.para("；".join(details) + "。两图分别使用本设备真实掩膜，未覆盖点如实保留，互不替代。", after=2)
+    doc.para("；".join(details) + "。两图的连续径向边界与同口径掩膜均来自本设备真实实判，未覆盖和建筑遮挡如实留白，互不替代。", after=2)
     picture = doc.doc.add_paragraph()
     picture.alignment = CENTER
     picture.paragraph_format.first_line_indent = Pt(0)
@@ -319,7 +326,7 @@ def _coverage_section(ctx, doc):
         if device is not devices[-1]:
             picture.add_run(" ")
     for index, device in enumerate(devices):
-        caption = (f"图{index + 1} {device['name']}{_height_label(device)}可视覆盖"
+        caption = (f"图{index + 1} {device['name']}{_height_label(device)}连续辐射覆盖"
                    f"（含建筑遮挡，显示半径{device['radiusM'] / 1000:g}公里）；设备ID：{device['id']}")
         doc.caption(caption, before=1)
 
@@ -359,19 +366,32 @@ def _feasibility_section(ctx, doc, daily):
     doc.para(_emc_text(ctx))
 
 
-def _attachment(ctx, doc):
+def attachment_data(ctx, intro=None):
+    """返回附件装备表的说明、行、列宽与字号；完整版直接复用同一口径。"""
     brief = ctx["brief"]
-    _heading(doc, SECTION_TITLES[4])
-    doc.para(f"附件一逐项列出当前方案{len(brief['devices'])}台设备，编号与正文图件及设备ID一一对应，型号后的“（车载）”表示该实例来自当前移动补盲或车载部署记录。"
-             f"距核心为设备与当前核心中心的水平直线距离，核心半径为{_number(brief['coreRadiusM'], 0)} m；东向、北向坐标采用本次场景局部米制坐标，北向由场景 z 坐标取反得到。"
-             "高程列读取设备传感器的实际上坐标，不混淆地表高程、建筑高度或海拔。车载点位的高程同样是传感器安装位置，不另套固定样例安装高度；固定与车载的施工许可和现场支承条件仍需复核。")
+    if intro is None:
+        intro = (
+            f"附件一逐项列出当前方案{len(brief['devices'])}台设备，编号与正文图件及设备ID一一对应，"
+            "型号后的“（车载）”表示该实例来自当前移动补盲或车载部署记录。"
+            f"距核心为设备与当前核心中心的水平直线距离，核心半径为{_number(brief['coreRadiusM'], 0)} m；"
+            "东向、北向坐标采用本次场景局部米制坐标，北向由场景 z 坐标取反得到。"
+            "高程列读取设备传感器的实际上坐标，不混淆地表高程、建筑高度或海拔。"
+            "车载点位的高程同样是传感器安装位置，不另套固定样例安装高度；固定与车载的施工许可和现场支承条件仍需复核。"
+        )
     rows = [["编号", "型号", "距核心（m）", "东向坐标（m）", "北向坐标（m）", "高程（m）"]]
     for device in brief["devices"]:
         model = device["name"] + ("（车载）" if device["mobile"] else "")
         rows.append([device["code"], model, _number(device["distance"]), _number(device["east"]),
                      _number(device["north"]), _number(device["up"])])
     attachment_size = min(8.0, max(6.0, 10.0 - max(0, len(rows) - 10) * 0.08))
-    doc.table(rows, [1.4, 4.4, 2.4, 3.0, 3.0, 2.4], size=attachment_size * doc.scale)
+    return intro, rows, [1.4, 4.4, 2.4, 3.0, 3.0, 2.4], attachment_size
+
+
+def _attachment(ctx, doc):
+    _heading(doc, SECTION_TITLES[4])
+    intro, rows, widths, attachment_size = attachment_data(ctx)
+    doc.para(intro)
+    doc.table(rows, widths, size=attachment_size * doc.scale)
 
 
 def _module_marker(doc, module, index, part):
@@ -481,7 +501,7 @@ def verify_brief_pdf(pdf, ctx):
                 raise ConvertError(f"精简版模块 {index + 1} 的覆盖图溢出到正文1或附录")
             figure_captions = []
             for figure_index, device in enumerate(module["brief"]["pair"]["devices"], 1):
-                caption = (f"图{figure_index}{device['name']}{_height_label(device)}可视覆盖"
+                caption = (f"图{figure_index}{device['name']}{_height_label(device)}连续辐射覆盖"
                            f"（含建筑遮挡，显示半径{device['radiusM'] / 1000:g}公里）；设备ID：{device['id']}")
                 figure_captions.append(caption)
                 require(second, [caption], f"模块 {index + 1} 图件")

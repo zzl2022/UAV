@@ -25,6 +25,26 @@ def require(text, items, label):
     assert not missing, f"{label} 缺少 {missing}"
 
 
+COVERAGE_RGB = ((23, 99, 125), (55, 139, 162), (120, 183, 201), (167, 204, 217))
+
+
+def coverage_color_pixels(page):
+    """统计正文2页面上的连续覆盖色带像素，排除只有图例色块的假通过。"""
+    pixmap = page.get_pixmap(matrix=pymupdf.Matrix(1.4, 1.4), alpha=False)
+    counts = [0] * len(COVERAGE_RGB)
+    teal = 0
+    samples = pixmap.samples
+    for offset in range(0, len(samples), pixmap.n * 2):
+        red, green, blue = samples[offset], samples[offset + 1], samples[offset + 2]
+        if blue > green > red and blue > 80 and green > 55 and red < 160:
+            teal += 1
+        for index, (target_red, target_green, target_blue) in enumerate(COVERAGE_RGB):
+            if abs(red - target_red) <= 24 and abs(green - target_green) <= 24 and abs(blue - target_blue) <= 24:
+                counts[index] += 1
+                break
+    return counts, teal
+
+
 def render_contact_sheet(rendered, target):
     width, height, label_height = 390, 552, 24
     sheet = Image.new("RGB", (width * 3, (height + label_height) * 3), "#d8dde1")
@@ -71,6 +91,11 @@ def check_case(case):
             assert len(document[index * 3].get_image_info()) == 0
             assert len(document[index * 3 + 1].get_image_info()) == 2, "每模块正文2必须恰好两台设备覆盖图"
             assert len(document[index * 3 + 2].get_image_info()) == 0
+            colors, teal = coverage_color_pixels(document[index * 3 + 1])
+            assert teal > 1500, f"模块 {index + 1} 覆盖图缺少连续辐射像素：{teal}"
+            assert sum(colors) > 40, f"模块 {index + 1} 覆盖图缺少距离色带像素：{colors}"
+            xrefs = [item[0] for item in document[index * 3 + 1].get_images(full=True)]
+            assert len(xrefs) == 2 and document.xref_stream(xrefs[0]) != document.xref_stream(xrefs[1]), "两台设备不得复用同一张覆盖图"
             for device_id in module["deviceIds"]:
                 assert f"设备ID：{device_id}" in second, f"正文2缺少设备 {device_id} 的真实图题"
             require(appendix, [marker, "附件一 装备部署位置清单", *HEADERS], f"模块{index + 1}附录")

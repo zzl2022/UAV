@@ -49,7 +49,7 @@ test('移动补盲可全部覆盖当前盲点，且新增设备使用合法频�
  for(const device of result.plan.devices){
   assert.ok(EQUIPMENT_CHANNELS_GHZ[device.presetId].includes(device.parameters.frequencyGHz));assert.equal(device.mobileRepair.roadReachabilityVerified,false);assert.equal(device.mobileRepair.mountHeightM,2);assert.equal(device.mobileRepair.mountHeightSource,'模型假设');assert.equal(device.mobileRepair.deployment,'警车移动部署');
  }
- const site=result.plan.sites.at(-1);assert.equal(site.deployment,'police-car');assert.equal(site.groundM,site.surfaceM);assert.match(site.installation,/警车移动部署/);assert.match(site.installation,/不代表道路可达/);
+ const site=result.plan.sites.at(-1);assert.equal(site.deployment,'police-car');assert.equal(site.groundM,site.surfaceM);assert.match(site.installation,/警车移动部署/);assert.match(site.installation,/挂载高度 2 m/);assert.doesNotMatch(site.installation,/不代表道路可达|模型假设/);
  const deployActions=result.summary.actions.filter(action=>action.action==='deploy-mobile-radar');assert.equal(deployActions.length,result.summary.addedDeviceCount);assert.deepEqual(new Set(deployActions.flatMap(action=>action.newlyCoveredSampleIds)),new Set(result.summary.coveredSampleIds));
  assert.deepEqual(new Set(result.summary.selected.flatMap(row=>row.coverSampleIds)),new Set(result.summary.coveredSampleIds),'每个驻点须保留最终复核的完整覆盖，供有限车辆调度复用');
  for(const row of result.summary.selected)assert.ok(row.newlyCoveredSampleIds.every(id=>row.coverSampleIds.includes(id)));

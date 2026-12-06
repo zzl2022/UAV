@@ -38,6 +38,8 @@ try{
  await page.locator('#task3-panel [data-sub="generate"]').click();
  await page.locator('#task3-run-side').click();
  await page.waitForFunction(()=>window.task3Diagnostics?.ready&&!window.task3Diagnostics?.busy,null,{timeout:300000});
+ await page.locator('#ac8-deployment-menu [data-page="plans"]').evaluate(button=>button.click());
+ await page.waitForTimeout(400);
  const event=page.waitForEvent('download');await page.locator('#task3-export-pdf').click();const download=await event;const pdfPath=`${out}/deployment-doc.pdf`;await download.saveAs(pdfPath);
  const pdf=await readFile(pdfPath);assert.match(pdf.toString('latin1',0,8),/^%PDF-/,'PDF 文件头');assert.ok(pdf.length>50000,'PDF 应包含中文字体与完整内容');assert.match(pdf.toString('latin1'),/FontFile|CIDFontType/,'PDF 应嵌入字体');
  const exported=await page.evaluate(()=>window.__task3Export()),model=await page.evaluate(()=>window.__task3DeploymentModel);

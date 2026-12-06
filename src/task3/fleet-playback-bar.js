@@ -11,7 +11,10 @@ export function shiftAt(shifts,timeS){
 }
 
 const hms=s=>[Math.floor(s/3600),Math.floor(s/60)%60,Math.floor(s)%60].map(n=>String(n).padStart(2,'0')).join(':');
+const reducedMotion=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+// 主页面时间轴与面板显示解耦：setOpen 只控制可见性和播放，不销毁有效 schedule；
+// 只有身份变化时由 fleet-panel 调用 clear() 显式释放。
 export function mountFleetPlaybackBar(app,onOpen,onTime=()=>{}){
  const bar=document.createElement('section');bar.id='task3-fleet-playback-bar';bar.hidden=true;
  bar.setAttribute('aria-label','当前方案车辆调度时间轴');
@@ -25,38 +28,57 @@ export function mountFleetPlaybackBar(app,onOpen,onTime=()=>{}){
  let open=false,key=null,schedule=null,elapsed=0,playing=false,last=null,lastSecond=-1,lastState=null;
  function play(value){playing=value;last=null;button.textContent=value?'暂停':'播放';}
  function clear(){
-  play(false);key=null;schedule=null;elapsed=0;lastSecond=-1;lastState=null;bar.hidden=true;ticks.replaceChildren();onTime(null);
+  play(false);key=null;schedule=null;elapsed=0;lastSecond=-1;lastState=null;bar.hidden=true;ticks.replaceChildren();delete bar.dataset.timeSecond;delete bar.dataset.moving;onTime(null);
  }
- function setOpen(value){if(open===value)return;open=value;app.classList.toggle('task3-fleet-open',open);if(open)onOpen?.();else clear();}
+ function show(){
+  if(!schedule)return false;
+  bar.hidden=false;bar.dataset.mode=open?'panel':'main';
+  if(elapsed>=schedule.durationSeconds)elapsed=0;
+  draw(true);
+  if(!playing)play(!reducedMotion());
+  return true;
+ }
+ function hide(){
+  play(false);bar.hidden=true;onTime(null);
+ }
+ function setOpen(value){
+  if(open===value){if(open)show();return;}
+  open=value;app.classList.toggle('task3-fleet-open',open);
+  if(open){onOpen?.();show();}else hide();
+ }
  function draw(force=false){
   if(!schedule)return;
   const state=fleetScheduleAt(schedule,elapsed);lastState=state;
   const second=Math.floor(elapsed);range.value=String(elapsed);
+  bar.dataset.timeSecond=String(elapsed);bar.dataset.moving=String(state.movingVehicleCount);
+  bar.dataset.covered=String(state.coveredBlindSampleIds.length);bar.dataset.firstServed=String(schedule.coverage.everCoveredCount);
   if(force||second!==lastSecond){
-   lastSecond=second;output.textContent=fleetScheduleClock(schedule,second)+' · '+hms(second)+' / '+hms(schedule.durationSeconds);
+   lastSecond=second;output.textContent=`${fleetScheduleClock(schedule,second)} · ${hms(second)} / 总时长 ${hms(schedule.durationSeconds)}`;
    const ever=schedule.coverage.everCoveredCount;
-   label.textContent=`当前覆盖 ${state.coveredBlindSampleIds.length}/${schedule.blindSamples.length} · 已首次服务 ${ever} · ${state.movingVehicleCount} 辆转移中`+
+   label.textContent=`移动 ${state.movingVehicleCount} 辆 · 当前覆盖 ${state.coveredBlindSampleIds.length}/${schedule.blindSamples.length} · 首次服务 ${ever}`+
     (state.timeSecond===schedule.durationSeconds?' · 本次调度结束':'');
   }
   onTime(state);
  }
  function install(identity,rows){
-  const next=JSON.stringify(identity);if(key===next&&schedule===rows)return;
-  clear();if(!open||!rows||!rows.vehicles.length)return;
+  const next=JSON.stringify(identity);if(key===next&&schedule===rows){if(open)show();return;}
+  clear();if(!rows||!rows.vehicles.length)return;
   key=next;schedule=rows;elapsed=0;range.max=String(rows.durationSeconds);range.value='0';
   const boundaries=[...new Set(rows.coverage.intervals.flatMap(row=>[row.startSecond,row.endSecond]))].filter(value=>value>0&&value<rows.durationSeconds);
   const stride=Math.max(1,Math.ceil(boundaries.length/120));
   for(const [index,value] of boundaries.entries()){if(index%stride)continue;const tick=document.createElement('i');tick.style.left=value*100/rows.durationSeconds+'%';ticks.append(tick);}
-  bar.hidden=false;play(!matchMedia('(prefers-reduced-motion: reduce)').matches);draw(true);
+  if(open)show();else draw(true);
  }
  function update(stamp){
-  if(!playing||!schedule)return;
+  if(!open||!playing||!schedule)return;
   if(last!==null)elapsed=Math.min(schedule.durationSeconds,elapsed+Math.max(0,stamp-last)*Number(speed.value)/1000);
   last=stamp;draw();if(elapsed===schedule.durationSeconds)play(false);
  }
  button.onclick=()=>{if(!schedule)return;if(!playing&&elapsed===schedule.durationSeconds){elapsed=0;draw(true);}play(!playing);};
  range.oninput=()=>{play(false);elapsed=range.valueAsNumber;draw(true);};
  speed.onchange=()=>{last=null;};
- return {setOpen,clear,install,update,isPlaying:()=>playing,getState:()=>({open,key,playing,elapsed,duration:schedule?.durationSeconds??0,speed:Number(speed.value),
-  coveredBlindSampleIds:[...(lastState?.coveredBlindSampleIds??[])],activeEventIds:[...(lastState?.activeEventIds??[])],movingVehicleCount:lastState?.movingVehicleCount??0})};
+ return {setOpen,clear,install,update,isPlaying:()=>playing,hasSchedule:()=>!!schedule,
+  getState:()=>({open,visible:!bar.hidden,key,playing,elapsed,duration:schedule?.durationSeconds??0,speed:Number(speed.value),
+   firstServedCount:schedule?.coverage.everCoveredCount??0,movingVehicleCount:lastState?.movingVehicleCount??0,
+   coveredBlindSampleIds:[...(lastState?.coveredBlindSampleIds??[])],activeEventIds:[...(lastState?.activeEventIds??[])]})};
 }

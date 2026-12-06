@@ -1,5 +1,7 @@
 # 部署方案 PDF 导出模板说明
 
+> **完整版 v3（`integrated-v3.0`）**：自本版起，完整版改为“封面 → 目录 → 按勾选方案分章”的施工型报告，正文沿用精简版字体、字号与表格样式。旧修订版（`integrated-v2.0`）保留给未版本化/历史请求；精简版（`brief-v2.0`）结构不变。v3 的入口、数据口径与校验见本文第 0 节。
+
 本文说明「优化部署」模块两个导出按钮的 PDF 模板：它对应哪两份基准文档、模板如何复刻基准排版与叙述结构、数据从哪里来、如何验证一致性，以及后续如何维护。
 
 - 适用代码：`backend/plan_export/`（模板与渲染）、`src/task3/plan-export-payload.js`（前端请求体）、`src/task3/ui.js`（按钮入口）、`backend/server.py`（导出端点）
@@ -7,6 +9,54 @@
   - 《无锡市市民中心仿真部署方案（修订版）》——「导出已生成方案 PDF」按钮的基准
   - 《无锡市市民中心仿真部署方案（精简版）》——「导出精简版方案 PDF」按钮的基准
 - 基准原件与生成脚本：`artifacts/wuxi-plan/交付文件/`（`两页版-构建/build_2p.py`、`两页版-构建/build_report_v2.py`）
+
+---
+
+## 0. 完整版 v3（`integrated-v3.0`）
+
+### 0.1 入口与版本
+
+- 前端按钮：`src/task3/ui.js` 的 `exportReport(false)`。
+- 请求：`kind=full`、`templateVersion=integrated-v3.0`、`selectedPlanIds` 1–N 个勾选方案。
+- 后端：`platform_payload.payload_from_platform` → `full_v3_context.build_full_v3_payload` → `full_v3.export_formal`。
+- 用户可见名称为“详细版”；PDF 入口只在“方案对比”，文件名与精简版同口径：`{场景标题}（详细版）（方案名…）.pdf`。
+- 旧完整版 `integrated-v2.0` 仍保留给未版本化/历史请求；精简版 `brief-v2.0` 三页结构不变。
+
+### 0.2 结构
+
+```text
+封面（无页码）
+目录（章 / 节 / 装备类型三级，页码取最终 PDF 正文页码）
+第X章　{方案短名}方案
+  X.1 方案总览
+    X.1.1 部署方案概述  ← 复用 brief_content.overview_text 的第一段
+    X.1.2 场景俯视图    ← 每方案一张，逐台标注设备编号
+    X.1.3 装备清单      ← 复用 brief_content.attachment_data
+  X.2 装备布设
+    X.2.1 雷达设备
+    X.2.2 无线电侦测设备
+    …
+  X.3 警车部署与排程（本方案配置警车时）
+```
+
+- 装备类型按平台六类定义排序：雷达 → 光电 → 无线电 → 声学 → 5G-A → 静电；只列实际配置类型，小节连续编号。
+- 逐台段落：设备编号与型号、布设位置、安装方式与高度、场景局部坐标与 WGS84 经纬度、传感器高程、工作参数、已保存布设说明。
+- 具体坐标同时给出局部 X/Y（m）与 WGS84 经纬度；局部坐标原点、坐标系与投影在 1.2 开头统一注明。源记录缺失时不推算、不填 0。
+- 车辆清单读取 `review.dailyByPlan[planId]`；无匹配排程时保留车载设备清单并写明“尚未生成车辆排程”。
+
+### 0.3 数据一致性
+
+- 每章的设备、覆盖、EMC、盲区、威胁与调度均按同一 `planId` 读取；多方案之间不共享设备或评估结果。
+- `review.dailyByPlan` 的 `identity.runId/planId/conditionId/siteId` 必须与当前运行、方案和工况一致。
+- 封面“收录方案、方案数量、生成日期”动态生成；“报告编号/版本号”仅在 `run.runId`、`report.version` 存在时显示。
+
+### 0.4 验证
+
+```bash
+.venv/Scripts/python.exe -m pytest backend/test_full_report_v3.py -q
+```
+
+样例 PDF：`artifacts/full-v3-para/`（段落版单方案、多方案与含警车排程样张）与 `artifacts/task3/plan-pdf-v2/regen/`（浏览器请求生成的多方案完整版）。
 
 ---
 

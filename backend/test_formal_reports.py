@@ -2,6 +2,7 @@
 from io import BytesIO
 from base64 import b64encode
 from pathlib import Path
+import math
 import re
 import tempfile
 
@@ -16,6 +17,37 @@ from backend.plan_export.manifest import FULL, BRIEF
 from backend.plan_export.formal import render
 
 ROOT=Path(__file__).resolve().parents[1]
+
+
+def _coverage_rays(plan, device_ids, samples, core):
+    """合成与真实 Worker 同形状的连续径向数据，供页面结构与像素测试使用。"""
+    devices={}
+    for device_id in device_ids:
+        device=next(item for item in plan["devices"] if item["id"]==device_id)
+        east,north=device["position"][0],-device["position"][2]
+        maximum=0.0
+        for sample in samples:
+            position=sample["position"]
+            maximum=max(maximum,((position[0]-east)**2+(-position[2]-north)**2)**0.5)
+        radius=max(500.0,math.ceil(maximum/500.0)*500.0)
+        declared=(device.get("parameters") or {}).get("maxRange")
+        max_range=min(radius,float(declared) if isinstance(declared,(int,float)) else radius)
+        rays=[]
+        for index in range(200):
+            azimuth=round(index*1.8,10)
+            start=100.0+index%5*20
+            end=max(start+80,max_range*.55)
+            gap=max(end+60,start+120)
+            segments=[[start,end]]
+            if gap<max_range-20:
+                segments.append([gap,max_range])
+            rays.append({"azimuthDeg":azimuth,"segments":segments})
+        devices[device_id]={"deviceId":device_id,"type":device.get("type"),"presetId":device.get("presetId"),
+            "heightM":60.0,"maxRangeM":max_range,"azimuthFovDeg":360.0,"headingDeg":0.0,"fullCircle":True,
+            "angularStepDeg":1.8,"radialStepM":20.0,"rays":rays}
+    return {"method":"evaluate+query.trace+current-emc/1","heightM":60.0,
+            "heightLevels":[30.0,60.0,100.0],"heightSource":"采样高度层 60.0 m",
+            "angularStepDeg":1.8,"radialStepM":20.0,"bandsM":[1000.0,2000.0,3000.0],"devices":devices}
 
 
 def fixture(kind="brief", scene="合成街区", pid="balanced", device_count=None, selected_ids=None, plan_ids=None):
@@ -70,9 +102,10 @@ def fixture(kind="brief", scene="合成街区", pid="balanced", device_count=Non
             ids=[]
         masks={device_id:[1 if (index+offset+plan_offset)%3 else 0 for index in range(len(samples))]
                for offset,device_id in enumerate(ids)}
+        rays=_coverage_rays(module_plan,ids,samples,core)
         module_identity=dict(identity,planId=plan_id)
         coverage_by_plan[plan_id]=dict(module_identity,sceneName=scene,
-            reportRequestId="report-fixture",deviceIds=ids,sampleCount=len(samples),masks=masks,
+            reportRequestId="report-fixture",deviceIds=ids,sampleCount=len(samples),masks=masks,rays=rays,
             coveredCounts={device_id:sum(mask) for device_id,mask in masks.items()},buildings=buildings,origin=list(core))
     req["review"].update(sceneName=scene,daily=None,briefCoverageByPlan=coverage_by_plan,
                          briefCoverage=coverage_by_plan[pid])
@@ -250,11 +283,14 @@ def test_brief_figures_are_current_multi_height_pngs_and_honor_exclusions():
     images=[]
     for device in ctx["brief"]["pair"]["devices"]:
         assert device["heights"]==[30.0,60.0,100.0]
+        assert device["heightM"]==60.0 and device["rayMeta"]["radialStepM"]==20.0
         image=Image.open(BytesIO(ctx["figures"][device["figureKey"]]))
         assert image.format=="PNG" and image.size==(1400,1400)
         images.append(image.tobytes())
+        pixels=list(image.get_flattened_data())
+        assert pixels.count((23,99,125))>500, "1 公里内连续覆盖区域必须真实着色"
         caption=next(p.text for p in render(ctx,BRIEF).paragraphs if re.match(r"^图\d+ ",p.text) and device["id"] in p.text)
-        assert "30、60、100米高度层" in caption and f"显示半径{device['radiusM']/1000:g}公里" in caption
+        assert "60米高度层" in caption and f"显示半径{device['radiusM']/1000:g}公里" in caption
     assert images[0]!=images[1]
     assert any(pixel==(216,107,118) for pixel in Image.open(BytesIO(ctx["figures"][ctx["brief"]["pair"]["devices"][0]["figureKey"]])).get_flattened_data())
     req["buildingExclusions"]=[]
