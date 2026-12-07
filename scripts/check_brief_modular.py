@@ -25,7 +25,7 @@ def require(text, items, label):
     assert not missing, f"{label} 缺少 {missing}"
 
 
-COVERAGE_RGB = ((23, 99, 125), (55, 139, 162), (120, 183, 201), (167, 204, 217))
+COVERAGE_RGB = ((63, 120, 141), (128, 176, 196), (187, 215, 226), (236, 243, 246))
 
 
 def coverage_color_pixels(page):

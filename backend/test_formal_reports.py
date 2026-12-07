@@ -7,7 +7,8 @@ import re
 import tempfile
 
 import pytest
-from PIL import Image
+from PIL import Image, ImageColor
+from backend.plan_export.brief_coverage import DISTANCE_COLORS
 
 from backend.test_plan_export_api import request
 from backend.plan_export.platform_payload import payload_from_platform
@@ -288,7 +289,7 @@ def test_brief_figures_are_current_multi_height_pngs_and_honor_exclusions():
         assert image.format=="PNG" and image.size==(1400,1400)
         images.append(image.tobytes())
         pixels=list(image.get_flattened_data())
-        assert pixels.count((23,99,125))>500, "1 公里内连续覆盖区域必须真实着色"
+        assert pixels.count(ImageColor.getrgb(DISTANCE_COLORS[0]))>500, "1 公里内连续覆盖区域必须真实着色"
         caption=next(p.text for p in render(ctx,BRIEF).paragraphs if re.match(r"^图\d+ ",p.text) and device["id"] in p.text)
         assert "60米高度层" in caption and f"显示半径{device['radiusM']/1000:g}公里" in caption
     assert images[0]!=images[1]
