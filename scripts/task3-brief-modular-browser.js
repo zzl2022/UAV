@@ -53,8 +53,8 @@ try{
  }
  await page.locator('#toggle-deployment').click();
  await page.locator('#ac8-deployment-menu [data-page=input]').click();
- await page.locator('#task3-scope-width').fill(scene==='recon'?'1500':'1600');
- await page.locator('#task3-scope-depth').fill(scene==='recon'?'1000':'1200');
+ await page.locator('#task3-scope-width').fill(process.env.TASK3_SCOPE_WIDTH??(scene==='recon'?'1500':'1600'));
+ await page.locator('#task3-scope-depth').fill(process.env.TASK3_SCOPE_DEPTH??(scene==='recon'?'1000':'1200'));
  await page.locator('#task3-spacing').fill(process.env.TASK3_SPACING??(scene==='recon'?'500':'400'));
  await page.locator('[data-sub=generate]').click();
  await page.locator('#task3-run-side').click();
@@ -77,7 +77,7 @@ try{
  for(const box of await page.locator('[data-brief-plan-id]').all())await box.uncheck();
  assert.equal(await page.locator('#task3-export-brief').isDisabled(),true);
  assert.match(await page.locator('#task3-brief-selection-status').innerText(),/至少勾选/);
- assert.equal(await page.locator('#task3-export-pdf').isDisabled(),false,'零精简版勾选不得影响完整版');
+ assert.equal(await page.locator('#task3-export-pdf').isDisabled(),true,'完整版与精简版都按方案对比表勾选，零勾选时同时禁用');
 
  const manifest={scene,baseURL,cases:[]};
  for(let count=1;count<=3;count++){
@@ -105,6 +105,19 @@ try{
    assert.deepEqual(coverage.deviceIds,selected.deviceIds,'每方案必须独立采用确定性合法设备对');
    assert.equal(coverage.sampleCount,request.report.sampling.samples.length);
    for(const id of selected.deviceIds)assert.equal(coverage.masks[id].length,coverage.sampleCount,'不得伪造或缩短真实掩膜');
+   const rays=coverage.rays;
+   assert.ok(rays&&rays.method.includes('query.trace')&&rays.method.includes('evaluate'),'连续覆盖必须复用 query.trace/evaluate');
+   assert.equal(rays.angularStepDeg,1.8);assert.ok(rays.radialStepM>=10&&rays.radialStepM<=25);
+   assert.deepEqual(Object.keys(rays.devices).sort(),[...selected.deviceIds].sort());
+   for(const id of selected.deviceIds){
+    const meta=rays.devices[id],sampleAgls=new Set(request.report.sampling.samples.map(sample=>sample.agl));
+    assert.equal(meta.deviceId,id);assert.ok(meta.rays.length>0&&meta.rays.length<=400);
+    assert.ok(sampleAgls.has(meta.heightM),'图题高度层必须来自当前真实采样层');
+    assert.ok(meta.rays.some(ray=>Array.isArray(ray.segments)&&ray.segments.length),`设备 ${id} 连续区间为空`);
+    for(const ray of meta.rays)for(const [start,end] of ray.segments)
+     assert.ok(start>=0&&start<end&&end<=meta.maxRangeM+.1,'连续区间必须有序且不越界');
+   }
+   console.log(JSON.stringify({planId:modulePlan.id,radial:{elapsedMs:rays.elapsedMs,evaluationCount:rays.evaluationCount,rayCount:rays.rayCount,heightM:rays.heightM,radialStepM:rays.radialStepM,angularStepDeg:rays.angularStepDeg}}));
    modules.push({id:modulePlan.id,name:briefPlanDisplayName(modulePlan),deviceIds:selected.deviceIds});
   }
   const file=await downloadPromise;

@@ -73,7 +73,7 @@ export function createDeviceExplanation({report,run,activePlanId,conditionId='no
   if(selection)technical.push(`本步加入前剩余预算 ${finite(selection.budgetRemainingBefore,3)}，全池有 ${selection.eligibleCandidateCount} 个满足预算且尚未入选的候选，全池最高收益成本比为 ${finite(selection.bestGainPerCost,3)}。同点位型号与姿态对比见本设备的候选比较表。`);
   if(Number.isFinite(settings.costs?.[device.type])&&Number.isFinite(site.installationProxy))technical.push(`本设备相对成本代入：${finite(settings.costs[device.type],3)} + 0.2 × ${finite(site.installationProxy,3)} = ${finite(settings.costs[device.type]+0.2*site.installationProxy,3)}；后一项为安装代理，不是实测施工报价。`);
   if(facts?.source)technical.push(`型号资料口径：${facts.source}。实际模型载频和姿态以本次参数表为准；资料中的初始模型频点不得覆盖优化后的实际输出。`);
-  if(mobileAction)technical.push(`移动搜索阶段为 ${mobileAction.searchPhase==='fine-grid'?'25 m 细网格搜索':'粗圆环搜索'}，以盲点 ${mobileAction.anchorSampleId??'未提供'} 为锚点，本设备新增覆盖 ${mobileAction.newlyCoveredSampleIds?.length??0} 个启动补盲工况盲点；挂载高度 ${text(mobileAction.mountHeightM)} m 为模型假设，道路可达性未验证。`);
+  if(mobileAction)technical.push(`移动搜索阶段为 ${mobileAction.searchPhase==='fine-grid'?'25 m 细网格搜索':'粗圆环搜索'}，以盲点 ${mobileAction.anchorSampleId??'未提供'} 为锚点，本设备新增覆盖 ${mobileAction.newlyCoveredSampleIds?.length??0} 个启动补盲工况盲点；挂载高度 ${text(mobileAction.mountHeightM)} m 为模型假设。`);
   for(const action of actions)technical.push(`电磁处置第 ${action.step} 步执行${action.action==='retune'?'换频':'局部移位'}：${action.reason??'原因未提供'}；频点 ${text(action.before?.frequencyGHz)} → ${text(action.after?.frequencyGHz)} GHz，严重冲突 ${text(action.before?.emcCounts?.fail)} → ${text(action.after?.emcCounts?.fail)} 项。`);
   const plain=[
    `本设备选择的是${entry.modelName}，主要任务为${TASKS[device.type]??'参与本次场景感知'}。`,

@@ -299,10 +299,17 @@ body.app-revealed:not(.hud-menu-open):not(.scene-menu-open) .ac8-scene-info .ac8
 #task3-panel .task3-rule ul{padding-inline-start:22px}
 #task3-panel #task3-repair-warnings,#task3-panel #task3-daily-toggle{min-height:42px;margin:8px 0}
 #task3-daily-body .task3-fleet-status,#task3-daily-body .fleet-staff{line-height:1.55}
+#task3-daily-body .task3-main-demo-toggle{display:flex;align-items:center;gap:8px;margin:10px 0 4px;padding:9px 10px;background:#163039;border:1px solid #3f7470;border-left:3px solid #69e2bd;border-radius:5px;color:#ddf6ee;font-weight:600;line-height:1.45;cursor:pointer}
+#task3-daily-body .task3-main-demo-toggle input{flex:0 0 auto;width:18px;height:18px;margin:0;accent-color:#69e2bd}
+#task3-daily-body .task3-main-demo-toggle:has(input:disabled){opacity:.62;cursor:not-allowed}
+#task3-daily-body .fleet-main-demo-hint{margin:4px 0 10px}
+#task3-daily-body .fleet-main-demo-hint[data-tone=ready]{color:#9de2de}
+#task3-daily-body .fleet-main-demo-hint[data-tone=warning]{color:#ffd2ae}
 .task3-fleet-open #ac8-simulation-bar{display:none}
 #task3-fleet-playback-bar{position:fixed;z-index:120;inset:auto 12px max(8px,env(safe-area-inset-bottom));box-sizing:border-box;margin:auto;max-width:1050px;padding:6px 12px;display:grid;grid-template-columns:auto auto minmax(80px,1fr) auto auto auto;gap:8px;align-items:center;border:1px solid #517785;border-radius:4px;background:#10232df5;color:#e5f1f5;font:inherit;font-size:14px}
 #task3-fleet-playback-bar[hidden]{display:none}
 #task3-fleet-playback-bar button,#task3-fleet-playback-bar select{min-height:44px;padding:4px 10px;font:inherit;color:inherit;background:#193944;border:1px solid #6292a0;border-radius:4px}
+#task3-fleet-playback-bar>*{min-width:0}
 #task3-fleet-playback-bar output{font-variant-numeric:tabular-nums;white-space:nowrap}
 #task3-fleet-playback-bar .fleet-track{position:relative;min-width:0}
 #task3-fleet-playback-bar input{display:block;box-sizing:border-box;width:100%;height:40px;margin:0;accent-color:#83e0cb}
@@ -311,8 +318,8 @@ body.app-revealed:not(.hud-menu-open):not(.scene-menu-open) .ac8-scene-info .ac8
 @media(max-width:720px){
  #task3-fleet-playback-bar{grid-template-columns:auto minmax(0,1fr) auto;gap:2px 8px}
  #task3-fleet-playback-bar strong{grid-column:1;grid-row:1}
- #task3-fleet-playback-bar output{grid-column:2/4;grid-row:1;text-align:right}
- #task3-fleet-playback-bar .fleet-shift-label{grid-column:1/-1;font-size:12px}
+ #task3-fleet-playback-bar output{grid-column:2/4;grid-row:1;text-align:right;white-space:normal;font-size:12px;line-height:1.25}
+ #task3-fleet-playback-bar .fleet-shift-label{grid-column:1/-1;font-size:12px;overflow-wrap:anywhere}
  .task3-fleet-open #task3-panel{padding-bottom:120px}
 }
 #task3-daily-body .fleet-roster label{display:block;margin:8px 0}

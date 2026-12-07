@@ -206,7 +206,9 @@ def convert_with_word(docx_path, pdf_path):
         word.AutomationSecurity = 3
         doc = word.Documents.OpenNoRepairDialog(source, ConfirmConversions=False, ReadOnly=True,
                                                 AddToRecentFiles=False, NoEncodingDialog=True)
-        doc.ExportAsFixedFormat(target, WD_EXPORT_FORMAT_PDF)
+        # 第 11 个参数 CreateBookmarks=1：按标题生成 PDF 书签，目录页码核验依赖它。
+        doc.ExportAsFixedFormat(target, WD_EXPORT_FORMAT_PDF, False, 0, 0, 0, 0, 0,
+                                True, True, 1, True, True, False)
         return int(doc.ComputeStatistics(2))
     finally:
         stop.set()

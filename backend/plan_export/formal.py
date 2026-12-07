@@ -300,6 +300,10 @@ def verify(pdf, chapters, ctx):
 
 
 def export_formal(ctx, target, stem, convert=True):
+    # 完整版 v3 使用独立的封面/目录/分章排版；精简版与旧版完整版保持原路径。
+    if ctx.get("templateVersion") == "integrated-v3.0":
+        from .full_v3 import export_formal as export_full_v3
+        return export_full_v3(ctx, target, stem, convert)
     from .convert import _soffice_binary, convert_docx_to_pdf
     from . import brief, full
     started=time.monotonic()

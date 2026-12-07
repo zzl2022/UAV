@@ -10,13 +10,15 @@ const minuteOf=value=>{
 };
 const positionText=position=>position?`东 ${position[0].toFixed(1)} m，南 ${position[2].toFixed(1)} m`:'—';
 
-export function mountFleetPanel(pane,getState,mobileInput,{app,pauseThreat,scene,siteId,visible}){
+export function mountFleetPanel(pane,getState,mobileInput,{app,pauseThreat,scene,siteId,visible,focus}){
  const section=document.createElement('section');pane.append(section);
  section.innerHTML=`<button type="button" aria-controls="task3-daily-body" aria-expanded="false" id="task3-daily-toggle">日常部署</button>
  <div id="task3-daily-body" hidden><label>可用警车数量 / 辆<input type="number" min="0" step="1" inputmode="numeric" aria-describedby="task3-fleet-hint" class="fleet-count"></label>
  <p class="hint" id="task3-fleet-hint">车数是硬约束。驻点与覆盖来自当前方案移动补盲最终复核；车辆按停留/转移时隙调度，不再把同时驻点或历史回放当作日常调度。</p>
  <p role="status" class="task3-fleet-status"></p><p class="hint fleet-reference" hidden></p>
  <button type="button" class="fleet-retry" hidden>重新核算</button><p class="fleet-live-coverage" aria-live="polite"></p>
+ <label class="task3-main-demo-toggle"><input type="checkbox" class="fleet-main-demo"> 主页面演示警车部署</label>
+ <p class="hint fleet-main-demo-hint" role="status">生成车辆排程后可开启主页面演示。</p>
  <div class="fleet-roster" hidden><h4>当前方案完整车辆时刻表</h4><div class="fleet-schedule-list"></div>
  <h4>人员班次（独立辅助估算）</h4><details class="fleet-crew-settings"><summary>调整接班时间、服务时长与班长</summary>
  <label>首班接班时间<input type="time" value="08:00" class="fleet-start"></label>
@@ -26,10 +28,11 @@ export function mountFleetPanel(pane,getState,mobileInput,{app,pauseThreat,scene
  <table class="task3-table fleet-crew-table" aria-label="驻点值守班次"><thead><tr><th>班次</th><th>接班</th><th>交班</th><th>时长</th></tr></thead><tbody></tbody></table>
  <p class="hint">人员班段只用于车组轮换估算，不生成额外覆盖。实际出勤需与值班表核对。</p></div></div>`;
  const toggle=section.firstElementChild,body=toggle.nextElementSibling,input=body.querySelector('.fleet-count');
- const status=body.querySelector('[role=status]'),reference=body.querySelector('.fleet-reference'),retry=body.querySelector('.fleet-retry'),live=body.querySelector('.fleet-live-coverage');
+ const status=body.querySelector('.task3-fleet-status'),reference=body.querySelector('.fleet-reference'),retry=body.querySelector('.fleet-retry'),live=body.querySelector('.fleet-live-coverage');
+ const mainDemoInput=body.querySelector('.fleet-main-demo'),mainDemoHint=body.querySelector('.fleet-main-demo-hint');
  const roster=body.querySelector('.fleet-roster'),staff=roster.querySelector('.fleet-staff'),shiftTable=roster.querySelector('.fleet-crew-table'),scheduleList=roster.querySelector('.fleet-schedule-list');
  const replay=mountFleetReplay(body,scene,siteId),mapLayer=mountFleetScheduleLayer(scene);
- let schedule=null,context=null,basis=null,baselineWorker=null,solveWorker=null,timer=null,lastSignature=null,requestSerial=0,lastNotify=0,crewEditing=false;
+ let schedule=null,context=null,basis=null,baselineWorker=null,solveWorker=null,timer=null,lastSignature=null,requestSerial=0,lastNotify=0,crewEditing=false,mainDemo=false;
  const eventRows=new Map(),activeRows=new Set();
  const notify=()=>{const now=performance.now();if(now-lastNotify<180)return;lastNotify=now;app.dispatchEvent(new CustomEvent('task3-fleet-update'));};
  const timeline=mountFleetPlaybackBar(app,pauseThreat,state=>{
@@ -42,10 +45,28 @@ export function mountFleetPanel(pane,getState,mobileInput,{app,pauseThreat,scene
   }
   notify();
  });
+ const canMainDemo=()=>!!schedule&&schedule.schema==='fleet-schedule/1'&&schedule.usedVehicleCount>0&&!!getState().fresh&&sameContext(getState());
+ function mainDemoReason(){
+  if(!schedule)return '生成车辆排程后可开启主页面演示。';
+  if(!schedule.usedVehicleCount)return '当前排程没有使用车辆，无法开启主页面演示。';
+  if(!sameContext(getState()))return '当前方案、工况或地图已变化，请重新生成车辆排程。';
+  if(!getState().fresh)return '当前结果正在更新或已失效，请重新生成车辆排程。';
+  return '已开启：离开警车模块或收起任务三面板后，警车与时间轴仍在主地图播放。';
+ }
+ function syncMainDemo(){
+  if(!canMainDemo())mainDemo=false;
+  mainDemoInput.checked=mainDemo;mainDemoInput.disabled=!canMainDemo();
+  mainDemoHint.textContent=mainDemoReason();
+  mainDemoHint.dataset.tone=canMainDemo()?'ready':'warning';
+ }
+ function applyAnimationVisibility(open){
+  const show=!!open||mainDemo;
+  mapLayer.setOpen(show);timeline.setOpen(show);
+ }
  function stopSolve(){clearTimeout(timer);timer=null;solveWorker?.terminate();solveWorker=null;}
  function stopBaseline(){baselineWorker?.terminate();baselineWorker=null;}
  function clearSchedule(){
-  stopSolve();timeline.clear();mapLayer.clear();schedule=null;lastSignature=null;eventRows.clear();activeRows.clear();scheduleList.replaceChildren();live.textContent='';delete live.dataset.coveredCount;delete live.dataset.timeSecond;roster.hidden=!crewEditing;
+  stopSolve();timeline.clear();mapLayer.clear();schedule=null;lastSignature=null;eventRows.clear();activeRows.clear();scheduleList.replaceChildren();live.textContent='';delete live.dataset.coveredCount;delete live.dataset.timeSecond;roster.hidden=!crewEditing;mainDemo=false;syncMainDemo();
  }
  function sameContext(state){
   return context&&context.basePlan===state.basePlan&&context.runId===state.runId&&context.condition===state.condition&&context.summary===state.summary&&context.site===siteId();
@@ -111,8 +132,9 @@ export function mountFleetPanel(pane,getState,mobileInput,{app,pauseThreat,scene
   if(!result.optimization.stationSelectionOptimal)details.push('驻点求解达到时限，当前组合是已验证可行值，不称为最优。');
   if(basis?.message&&coverage.totalBlindCount>0)details.push(basis.message);
   reference.textContent=details.join(' ');reference.hidden=false;retry.hidden=true;
-  renderTimetable();renderCrew();mapLayer.install(result);mapLayer.setOpen(true);
-  timeline.install(signature(state,available,crewOptions()),result);notify();
+  renderTimetable();renderCrew();mapLayer.install(result);
+  timeline.install(signature(state,available,crewOptions()),result);
+  syncMainDemo();applyAnimationVisibility(!body.hidden&&visible());notify();
  }
  function failed(message){
   clearSchedule();stopBaseline();status.textContent=message;reference.hidden=true;retry.hidden=false;notify();
@@ -153,17 +175,20 @@ export function mountFleetPanel(pane,getState,mobileInput,{app,pauseThreat,scene
  }
  function refresh(force=false){
   const open=!body.hidden&&visible(),state=getState(),available=input.valueAsNumber;
-  replay.refresh(open);timeline.setOpen(open);
+  replay.refresh(open);
   if(!sameContext(state)||!state.fresh){
-   crewEditing=false;clearSchedule();stopBaseline();basis=state.summary??null;context={...state,site:siteId()};
+   crewEditing=false;mainDemo=false;clearSchedule();stopBaseline();basis=state.summary??null;context={...state,site:siteId()};
   }
+  syncMainDemo();
   if(!open){
    crewEditing=false;stopSolve();stopBaseline();
-   // 切到方案页导出时保留同身份的有效排班；只有用户收起日常部署或上下文失效才清除。
-   if(body.hidden)clearSchedule();else{mapLayer.setOpen(false);notify();}
+   // 面板收起或离开警车模块只暂停面板内后台任务；同身份调度保留，
+   // 主页面演示开启时地图与时间轴继续运行，关闭时仅隐藏动画层。
+   applyAnimationVisibility(false);
+   notify();
    return;
   }
-  mapLayer.setOpen(true);
+  applyAnimationVisibility(true);
   if(!state.fresh){status.textContent=state.pending?'正在复核不限量警车部署，完成后可重新调度。':'请先用当前参数生成方案。';return;}
   if(!Number.isSafeInteger(available)||available<0){clearSchedule();status.textContent=input.value?'请输入非负整数。':'请输入可用警车数量。';return;}
   let options,nextSignature;
@@ -174,13 +199,31 @@ export function mountFleetPanel(pane,getState,mobileInput,{app,pauseThreat,scene
   status.textContent=state.blindCount?(basis?'正在生成限额车辆的停留、转移与覆盖时间表…':'正在准备当前方案的真实驻点与完整覆盖数据…'):'当前工况没有采样盲点，正在生成零需求调度。';
   timer=setTimeout(()=>{timer=null;try{solve(state,available,options);}catch(error){failed(error.message);}},180);
  }
- toggle.onclick=()=>{body.hidden=!body.hidden;toggle.setAttribute('aria-expanded',String(!body.hidden));refresh(true);if(!body.hidden)input.focus();};
+ toggle.onclick=()=>{body.hidden=!body.hidden;toggle.setAttribute('aria-expanded',String(!body.hidden));refresh(false);if(!body.hidden)input.focus();};
  retry.onclick=()=>{basis=getState().summary??basis;refresh(true);};
  input.oninput=()=>{crewEditing=false;refresh(true);};
  roster.addEventListener('input',event=>{if(event.target.matches('.fleet-start,.fleet-hours,.fleet-shift-hours')){crewEditing=true;refresh(true);}});
+ mainDemoInput.onchange=()=>{
+  if(mainDemoInput.checked&&!canMainDemo()){mainDemoInput.checked=false;syncMainDemo();return;}
+  mainDemo=mainDemoInput.checked;
+  // 开启主页面演示时暂停冲突的威胁播放；关闭时只停止警车，不自动启动其它动画。
+  if(mainDemo){
+   pauseThreat?.();
+   const positions=(schedule?.stations??[]).map(station=>station.position).filter(position=>Array.isArray(position));
+   if(positions.length&&typeof focus==='function'){
+    const xs=positions.map(position=>position[0]),zs=positions.map(position=>position[2]),ys=positions.map(position=>position[1]);
+    const center=[(Math.min(...xs)+Math.max(...xs))/2,(Math.min(...ys)+Math.max(...ys))/2,(Math.min(...zs)+Math.max(...zs))/2];
+    const span=Math.max(1200,Math.min(3000,Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...zs)-Math.min(...zs))*2.4));
+    focus(center,span);
+   }
+  }
+  syncMainDemo();applyAnimationVisibility(!body.hidden&&visible());notify();
+ };
  return {refresh,getEstimate,getSchedule:()=>schedule,isPlaying:()=>timeline.isPlaying(),update(stamp){timeline.update(stamp);replay.update(stamp);notify();},
   getDiagnostics:()=>({schema:schedule?.schema??null,status:schedule?.status??'empty',available:schedule?.availableVehicleCount??null,used:schedule?.usedVehicleCount??0,
    theoreticalVehicleCount:schedule?.theoreticalVehicleCount??null,reserve:schedule?.reserveVehicleCount??null,everCoveredCount:schedule?.coverage.everCoveredCount??0,
    remainingSampleIds:[...(schedule?.coverage.remainingSampleIds??[])],globalOptimalProven:schedule?.optimization.globalOptimalProven??false,
+   identity:schedule?.identity??null,retained:!!schedule,
+   mainDemo:{enabled:mainDemo,available:canMainDemo(),reason:mainDemoReason()},
    timeline:timeline.getState(),map:mapLayer.diagnostics(),workers:{baseline:!!baselineWorker,solve:!!solveWorker}})};
 }

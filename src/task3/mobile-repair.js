@@ -95,7 +95,7 @@ export async function repairPlanWithMobileRadars({city,query,plan,sampling,equip
   const device=applyEquipmentProfile(createDevice(presetId,`mobile-candidate-${++candidateCount}`,position),equipmentProfiles);
   device.parameters.pitch=pitch;device.parameters.frequencyGHz=EQUIPMENT_CHANNELS_GHZ[presetId][0];
   device.mobileRepair={platform:'police-car',deployment:'警车移动部署',mountHeightM:limits.mountHeightM,mountHeightSource:'模型假设',roadReachabilityVerified:false};
-  const site={id:`mobile-candidate-site-${candidateCount}`,position:[...position],buildingId:null,name:'开阔地表几何代理点（未验证道路可达）',installation:`警车移动部署（可移动雷达）；挂载高度 ${limits.mountHeightM} m（模型假设）；不代表道路可达或施工条件已实测`,deployment:'police-car',groundM:ground,surfaceM:surface,mountHeightM:limits.mountHeightM,mountHeightSource:'模型假设',installationProxy:1,roadReachabilityVerified:false};
+  const site={id:`mobile-candidate-site-${candidateCount}`,position:[...position],buildingId:null,name:'开阔地表几何代理点',installation:`警车移动部署（可移动雷达）；挂载高度 ${limits.mountHeightM} m`,deployment:'police-car',groundM:ground,surfaceM:surface,mountHeightM:limits.mountHeightM,mountHeightSource:'模型假设',installationProxy:1,roadReachabilityVerified:false};
   return {key,groundKey,device,site,anchorIndex,anchorSampleId:anchor.id,searchPhase,coverSampleIds:[]};
  };
  let stopped=false;

@@ -400,7 +400,7 @@ def _full_devices(rep, plan):
     contributions = plan.get("coverageContributions") or {}
     for index, device in enumerate(devices):
         site = sites[index] if index < len(sites) else {}
-        device["siteName"] = site.get("name") or "开阔地表几何代理点（未验证道路可达）"
+        device["siteName"] = site.get("name") or "开阔地表几何代理点"
         device["buildingId"] = site.get("buildingId")
         selected = (evidence.get(device["id"]) or {}).get("selection") or {}
         device["evidence"] = {

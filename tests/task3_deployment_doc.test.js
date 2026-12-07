@@ -99,7 +99,7 @@ test('deployment doc: 当前选中而非推荐方案不会被替换成推荐指�
 
 test('deployment doc: 移动派生状态与新增案例如实标注，未重算内容明确排除',()=>{
  const {report,run,plan}=fixture(),device={id:'mobile-1',presetId:'radar-03d',type:'radar',name:'03D',position:[400,72,-200],parameters:{pitch:-30,frequencyGHz:16},mobileRepair:{platform:'police-car',roadReachabilityVerified:false}};
- plan.devices.push(device);plan.sites.push({id:'mobile-site',name:'开阔地表几何代理点（未验证道路可达）',position:[...device.position],installation:'警车移动部署'});plan.coverageContributions[device.id]=[{condition:'nominal',coveredSamples:10,independentSamples:9},{condition:'silent',coveredSamples:9,independentSamples:8}];
+ plan.devices.push(device);plan.sites.push({id:'mobile-site',name:'开阔地表几何代理点',position:[...device.position],installation:'警车移动部署'});plan.coverageContributions[device.id]=[{condition:'nominal',coveredSamples:10,independentSamples:9},{condition:'silent',coveredSamples:9,independentSamples:8}];
  plan.derivation={basePlanId:'balanced',conditionId:'nominal',status:'partial',addedDeviceCount:1,selected:[{deviceId:device.id,newlyCoveredSampleIds:['sample-1','sample-2']}],assumptions:['挂载高度 2 m 为模型假设。']};
  const model=createDeploymentDocument({report,run,rules:[rule]});assert.equal(model.mobileRepair.enabled,true);assert.ok(model.cases.some(item=>item.deviceId===device.id&&item.mobile));assert.ok(model.limitations.some(item=>item.includes('威胁推演未对派生方案重算')));
 });

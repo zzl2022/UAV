@@ -14,12 +14,31 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SITES_DIR = ROOT / "public" / "data" / "sites"
+RECON_ID = "recon"
+RECON_META = ROOT / "public" / "data" / "city.json"
 
 _CACHE: dict[str, dict] = {}
+
+
+def _custom_dirs():
+    dirs = [ROOT / "public" / "data" / "custom-sites"]
+    configured = os.environ.get("UAV_CUSTOM_SITES_DIR")
+    if configured:
+        dirs.append(Path(configured))
+    return dirs
+
+
+def _custom_folder(scene_id):
+    for base in _custom_dirs():
+        folder = base / str(scene_id)
+        if folder.is_dir() and list(folder.glob("*-gba.json")):
+            return folder
+    return None
 
 
 class SceneError(RuntimeError):
@@ -82,7 +101,15 @@ def list_scenes():
 
 
 def resolve_scene_id(scene_id=None, scene_name=None):
-    """把前端给的场景标识/名称/经纬度匹配到站点目录名。"""
+    """把前端给的场景标识/名称匹配到站点目录名。
+
+    ``recon`` 对应仓库内的郑州重建场景（``public/data/city.json``）；自定义区域
+    按 ``public/data/custom-sites/<slug>`` 或 ``UAV_CUSTOM_SITES_DIR`` 查找。
+    """
+    if scene_id and str(scene_id).strip().lower() == RECON_ID:
+        return RECON_ID
+    if scene_name and any(word in str(scene_name) for word in ("河南博物院", "郑州")):
+        return RECON_ID
     scenes = list_scenes()
     if scene_id and str(scene_id) in scenes:
         return str(scene_id)
@@ -91,6 +118,8 @@ def resolve_scene_id(scene_id=None, scene_name=None):
         for candidate in scenes:
             if candidate.lower() == lowered:
                 return candidate
+        if _custom_folder(str(scene_id).strip()):
+            return str(scene_id).strip()
     if scene_name:
         name = str(scene_name)
         for candidate in scenes:
@@ -103,11 +132,22 @@ def resolve_scene_id(scene_id=None, scene_name=None):
             title = str(meta.get("name") or "")
             if title and name and (name in title or title.split(" ")[0] in name):
                 return candidate
+        if any(word in name for word in ("河南博物院", "郑州")):
+            return RECON_ID
     return None
 
 
 def _paths(scene_id):
+    if str(scene_id) == RECON_ID:
+        if not RECON_META.exists():
+            raise SceneError("缺少郑州重建场景数据 public/data/city.json")
+        return RECON_META, None
     folder = SITES_DIR / scene_id
+    if not folder.is_dir():
+        custom = _custom_folder(scene_id)
+        if custom is None:
+            raise SceneError(f"场景 {scene_id} 缺少几何数据")
+        folder = custom
     geometry = folder / f"{scene_id}-gba.json"
     meta = folder / f"{scene_id}-gba-meta.json"
     if not geometry.exists():
@@ -126,6 +166,11 @@ def _load_meta(scene_id):
         _, meta_path = _paths(scene_id)
     except SceneError:
         return {}
+    if str(scene_id) == RECON_ID:
+        try:
+            return _read_json(RECON_META).get("metadata") or {}
+        except (OSError, ValueError):
+            return {}
     if not meta_path or not meta_path.exists():
         return {}
     try:

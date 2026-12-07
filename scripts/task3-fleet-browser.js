@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
 import {mkdir} from 'node:fs/promises';
+import {createServer as createNetServer} from 'node:net';
 import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright-core';
 import {createServer,preview} from 'vite';
@@ -15,10 +17,26 @@ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH??'
 const page=await browser.newPage({viewport:{width:1500,height:1000},reducedMotion:'reduce'}),errors=[];
 page.on('pageerror',e=>errors.push(e.message));
 const timeout=300000;
-let server;
+let server,api;
+async function startCurrentApi(){
+ const port=await new Promise((resolve,reject)=>{const probe=createNetServer();probe.once('error',reject);probe.listen(0,'127.0.0.1',()=>{const value=probe.address().port;probe.close(error=>error?reject(error):resolve(value));});});
+ const python=fileURLToPath(new URL(process.platform==='win32'?'../.venv/Scripts/python.exe':'../.venv/bin/python',import.meta.url));
+ const child=spawn(python,['-u','backend/server.py','--port',String(port)],{cwd:root,env:{...process.env,PYTHONIOENCODING:'utf8'},stdio:['ignore','pipe','pipe']});
+ let log='',startupError=null;child.on('error',error=>{startupError=error;});
+ for(const stream of [child.stdout,child.stderr])stream.on('data',chunk=>{log=(log+chunk.toString()).slice(-12000);});
+ const url=`http://127.0.0.1:${port}`,deadline=Date.now()+45000;
+ while(Date.now()<deadline){
+  if(startupError)throw startupError;
+  if(child.exitCode!==null||child.signalCode!==null)throw Error(`当前源码后端提前退出：${log}`);
+  try{const response=await fetch(url+'/api/export/plan/health',{signal:AbortSignal.timeout(1500)});if(response.ok)return {child,url,log:()=>log};}catch{}
+  await new Promise(resolve=>setTimeout(resolve,200));
+ }
+ child.kill();throw Error(`当前源码后端启动超时：${log}`);
+}
 try{
  let url=process.env.APP_URL?.replace(/\/$/,'');
  if(!url){
+  api=await startCurrentApi();process.env.CAPABILITY_API_URL=api.url;
   if(process.argv.includes('--preview'))server=await preview({root,preview:{host:'127.0.0.1',port:0}});
   else{server=await createServer({root,server:{host:'127.0.0.1',port:0},logLevel:'error'});await server.listen();}
   url='http://127.0.0.1:'+server.httpServer.address().port;
@@ -107,11 +125,75 @@ try{
  await speed.selectOption('60');await play.click();await page.waitForFunction(()=>window.task3Diagnostics.fleetSchedule.timeline.elapsed>0,null,{timeout:10000});
  const multiVehicle=await page.evaluate(()=>({used:window.__task3FleetSchedule.usedVehicleCount,layerVehicles:window.task3Diagnostics.fleetSchedule.map.vehicleCount,positions:window.task3Diagnostics.fleetSchedule.map.vehicles.map(vehicle=>({id:vehicle.id,position:vehicle.position})),elapsed:window.task3Diagnostics.fleetSchedule.timeline.elapsed}));
  assert.equal(multiVehicle.layerVehicles,multiVehicle.used);assert.ok(new Set(multiVehicle.positions.map(vehicle=>vehicle.id)).size>=2);
- await play.click();await count.fill('1');await waitCount(1);
- await page.locator('#task3-daily-toggle').click();assert.equal(await bar.isVisible(),false);await page.waitForFunction(()=>window.task3Diagnostics.fleetSchedule?.map.vehicleCount===0,null,{timeout:10000});diag=await diagnostics();assert.equal(diag.map.vehicleCount,0);assert.equal(diag.map.visible,false);assert.deepEqual(diag.workers,{baseline:false,solve:false});
- await page.locator('#task3-daily-toggle').click();await waitCount(1);
+ await play.click();
+ const mainDemo=body.locator('.fleet-main-demo'),mainHint=body.locator('.fleet-main-demo-hint');
+ await page.waitForFunction(()=>{const el=document.querySelector('.fleet-main-demo');return el&&!el.disabled&&window.__task3FleetSchedule?.usedVehicleCount>0;},null,{timeout});
+ assert.equal(await mainDemo.isChecked(),false);assert.match(await mainHint.innerText(),/已开启|可开启|生成/);
+ await mainDemo.check();
+ await page.waitForFunction(()=>window.task3Diagnostics.fleetSchedule?.mainDemo?.enabled===true&&!document.querySelector('#task3-fleet-playback-bar').hidden&&window.task3Diagnostics.fleetSchedule?.map.visible,null,{timeout});
+ assert.equal(await bar.isVisible(),true);assert.equal(await body.locator('.task3-fleet-status').isVisible(),true);
+ await speed.selectOption('60');await play.click();
+ await page.waitForFunction(()=>window.task3Diagnostics.fleetSchedule?.timeline?.playing&&window.task3Diagnostics.fleetSchedule.timeline.elapsed>0,null,{timeout:10000});
+ // 离开警车模块：主页面时间轴与图层必须继续存在。
+ await open('plans');
+ await page.waitForFunction(()=>window.task3Diagnostics.activeTab==='plans'&&!document.querySelector('#task3-fleet-playback-bar').hidden&&window.task3Diagnostics.fleetSchedule?.map.visible,null,{timeout});
+ // 收起整个任务三侧边栏后，主页面时间轴与车辆仍继续。
+ await page.evaluate(()=>window.__ac8HudMenus?.find(menu=>menu.kind==='deployment')?.close?.());
+ await page.waitForFunction(()=>!window.__ac8HudMenus?.find(menu=>menu.kind==='deployment')?.isOpen(),null,{timeout:10000});
+ await page.waitForTimeout(300);
+ assert.equal(await bar.isVisible(),true);assert.equal(await page.evaluate(()=>window.task3Diagnostics.fleetSchedule?.map.visible),true);
+ const beforeSidebarClose=await page.evaluate(()=>window.task3Diagnostics.fleetSchedule.timeline.elapsed);
+ await page.waitForTimeout(600);
+ assert.ok(await page.evaluate(before=>window.task3Diagnostics.fleetSchedule.timeline.elapsed>before,beforeSidebarClose),'收起侧边栏后时间轴仍须推进');
+ await page.evaluate(()=>document.getElementById('toggle-deployment').click());
+ await page.waitForFunction(()=>window.__ac8HudMenus?.find(menu=>menu.kind==='deployment')?.isOpen(),null,{timeout:10000});
+ await open('plans');
+ const transferWindows=schedule.vehicles.map(vehicle=>vehicle.events.filter(event=>event.kind==='transfer').map(event=>[event.startSecond,event.endSecond]));
+ let bothMovingTime=null,oneMovingTime=null;
+ for(let second=1;second<=schedule.durationSeconds;second++){
+  const moving=transferWindows.filter(windows=>windows.some(([start,end])=>second>=start&&second<end)).length;
+  if(moving&&oneMovingTime===null)oneMovingTime=second;
+  if(moving>=2){bothMovingTime=second;break;}
+ }
+ const seekTime=bothMovingTime??oneMovingTime??0;
+ await range.fill(String(seekTime));
+ await page.waitForFunction(second=>Math.abs(window.task3Diagnostics.fleetSchedule?.timeline.elapsed-second)<.5,seekTime,{timeout:10000});
+ const expectedAtSeek=fleetScheduleAt(schedule,seekTime);diag=await diagnostics();
+ assert.equal(diag.timeline.movingVehicleCount,expectedAtSeek.movingVehicleCount);
+ if(bothMovingTime!==null)assert.ok(diag.timeline.movingVehicleCount>=2,'主页面应同时显示至少两辆运动中警车');
+ await page.screenshot({path:dir+'/main-demo-two-moving.png'});
+ assert.deepEqual(await speed.locator('option').allTextContents(),['1×','60×','600×']);
+ await speed.selectOption('60');await play.click();await page.waitForTimeout(900);await play.click();
+ await page.waitForTimeout(400);const paused=await diagnostics();assert.ok(Math.abs(paused.timeline.elapsed-seekTime)>.2,'主页面时间轴应真实推进');
+ await page.waitForTimeout(500);assert.ok(Math.abs((await diagnostics()).timeline.elapsed-paused.timeline.elapsed)<2,'暂停后时间不得继续推进');
+ await range.fill('0');await page.waitForFunction(()=>Math.abs(window.task3Diagnostics.fleetSchedule.timeline.elapsed)<.3,null,{timeout:10000});
+ diag=await diagnostics();const initial=fleetScheduleAt(schedule,0);
+ diag.map.vehicles.forEach(vehicle=>{const expected=initial.vehicles.find(item=>item.vehicleId===vehicle.id);expected.position.forEach((value,index)=>assert.ok(Math.abs(vehicle.position[index]-value)<1e-5));});
+ await range.fill(String(seekTime));await page.waitForFunction(second=>Math.abs(window.task3Diagnostics.fleetSchedule.timeline.elapsed-second)<.5,seekTime,{timeout:10000});
+ // 收起任务三的日常部署面板：调度和动画均不得被销毁。
+ await open('blindspots');
+ await page.locator('[data-sub="mobile"]').click();
+ if(!(await body.isVisible()))await page.locator('#task3-daily-toggle').click();
+ await page.locator('#task3-daily-toggle').click();assert.equal(await body.isVisible(),false);
+ await page.waitForFunction(()=>window.task3Diagnostics.fleetSchedule?.mainDemo.enabled===true&&!document.querySelector('#task3-fleet-playback-bar').hidden&&window.task3Diagnostics.fleetSchedule?.map.visible,null,{timeout});
+ await open('plans');
+ await page.waitForFunction(()=>!document.querySelector('#task3-fleet-playback-bar').hidden&&window.__task3FleetSchedule?.usedVehicleCount>0,null,{timeout});
+ // 关闭主页面演示：只隐藏动画层，调度保留供精简版/完整版导出。
+ await open('blindspots');
+ await page.locator('[data-sub="mobile"]').click();
+ if(!(await body.isVisible()))await page.locator('#task3-daily-toggle').click();
+ await mainDemo.uncheck();
+ await open('plans');
+ await page.waitForFunction(()=>window.task3Diagnostics.fleetSchedule?.timeline.visible===false&&window.task3Diagnostics.fleetSchedule?.map.visible===false,null,{timeout});
+ const retained=await page.evaluate(()=>({schedule:window.__task3FleetSchedule?.usedVehicleCount??null,main:window.task3Diagnostics.fleetSchedule?.mainDemo}));
+ assert.ok(retained.schedule>=2,'关闭主页面演示不得删除有效调度');assert.equal(retained.main.enabled,false);
+ await open('blindspots');
+ await page.locator('[data-sub="mobile"]').click();
+ if(!(await body.isVisible()))await page.locator('#task3-daily-toggle').click();
+ await count.fill('1');await waitCount(1);
  await count.fill('0');await waitCount(0);schedule=await current();assert.equal(schedule.usedVehicleCount,0);assert.equal(schedule.coverage.everCoveredCount,0);assert.equal(schedule.coverage.remainingSampleIds.length,original.blind);
  assert.equal(await roster.isVisible(),false);assert.match(await status.innerText(),new RegExp('从未服务 '+original.blind+' 个'));assert.equal(await bar.isVisible(),false);
+ assert.equal(await mainDemo.isDisabled(),true);assert.match(await mainHint.innerText(),/没有使用车辆/);
  await toggle.check();await page.waitForFunction(()=>window.task3Diagnostics.mobileRepair&&!window.task3Diagnostics.busy,null,{timeout});
  const deployed=await read(),summary=deployed.mobile;assert.equal(summary.beforeBlindCount,original.blind);assert.equal(summary.afterBlindCount,deployed.blind);
  assert.ok(summary.selected.every(row=>Array.isArray(row.coverSampleIds)));assert.deepEqual(new Set(summary.selected.flatMap(row=>row.coverSampleIds)),new Set(summary.coveredSampleIds));
@@ -121,11 +203,60 @@ try{
  await toggle.uncheck();assert.deepEqual(await read(),original);
  await page.locator('[data-sub="blind"]').click();
  const condition=page.locator('#task3-condition');await condition.selectOption({index:1});
+ await page.waitForFunction(()=>window.__task3FleetSchedule===null&&window.task3Diagnostics.fleetSchedule?.map.vehicleCount===0,null,{timeout:10000});
  const changed=await read();await page.locator('[data-sub="mobile"]').click();await waitCount(1);schedule=await current();
  assert.equal(schedule.coverage.totalBlindCount,changed.blind);assert.equal(schedule.identity.conditionId,await condition.inputValue());assert.deepEqual(auditFleetSchedule(schedule),[]);
+ // 关闭主页面动画后导出完整版，日常排班仍须来自同一份有效调度。
+ await open('plans');
+ const exportResponse=page.waitForResponse(response=>response.url().endsWith('/api/export/plan')&&response.request().method()==='POST',{timeout:300000});
+ const downloadPromise=page.waitForEvent('download',{timeout:300000});downloadPromise.catch(()=>{});
+ await page.locator('#task3-export-pdf').click();
+ const response=await exportResponse;
+ if(!response.ok())throw Error(`完整版导出失败 ${response.status()}：${await response.text()}`);
+ const payload=response.request().postDataJSON();
+ assert.equal(payload.review.daily?.schema,'fleet-schedule/1','完整版请求必须仍携带日常排班');
+ assert.equal(payload.review.daily.identity.planId,await page.evaluate(()=>window.task3Diagnostics.planId));
+ assert.equal(payload.review.daily.identity.conditionId,await condition.inputValue());
+ assert.ok(payload.review.daily.usedVehicleCount>=1);
+ const exported=await downloadPromise,suggested=exported.suggestedFilename();
+ assert.match(suggested,/（详细版）（/,'完整版下载文件名必须使用详细版动态标题');
+ const exportPath=dir+'/'+suggested;await exported.saveAs(exportPath);
+ // 切换方案后旧车辆与旧时间轴必须释放。
+ await open('plans');
+ const planSelect=page.locator('#task3-plan'),currentPlanId=await page.evaluate(()=>window.task3Diagnostics.planId);
+ const otherPlan=await planSelect.locator('option').evaluateAll((options,current)=>options.map(option=>option.value).find(value=>value!==current),currentPlanId);
+ assert.ok(otherPlan,'方案对比表需至少两套方案以验证切换清理');
+ await planSelect.selectOption(otherPlan);
+ await page.waitForFunction(id=>window.task3Diagnostics.planId===id,otherPlan,{timeout});
+ await page.waitForFunction(()=>window.__task3FleetSchedule===null&&window.task3Diagnostics.fleetSchedule?.map.vehicleCount===0&&window.task3Diagnostics.fleetSchedule?.timeline.visible===false&&window.task3Diagnostics.fleetSchedule?.mainDemo.enabled===false,null,{timeout});
+ // 重新求解必须停止旧动画并释放旧车辆。
+ await open('blindspots');
+ await page.locator('[data-sub="mobile"]').click();
+ if(!(await body.isVisible()))await page.locator('#task3-daily-toggle').click();
+ await waitCount(1);
+ await mainDemo.check();
+ await page.waitForFunction(()=>window.task3Diagnostics.fleetSchedule?.mainDemo.enabled===true,null,{timeout:10000});
+ await open('input');
+ await page.locator('[data-sub="generate"]').click();
+ await page.locator('#task3-run-side').click();
+ await page.waitForFunction(()=>window.task3Diagnostics.busy,null,{timeout:10000});
+ await page.waitForFunction(()=>window.__task3FleetSchedule===null&&window.task3Diagnostics.fleetSchedule?.map.vehicleCount===0&&window.task3Diagnostics.fleetSchedule?.timeline.visible===false&&window.task3Diagnostics.fleetSchedule?.mainDemo.enabled===false,null,{timeout:timeout});
+ await page.waitForFunction(()=>window.task3Diagnostics.ready&&!window.task3Diagnostics.busy,null,{timeout});
+ // 切换地图后旧车辆与旧时间轴必须释放。
+ await page.evaluate(()=>window.__ac8HudMenus?.find(menu=>menu.kind==='deployment')?.close?.());
+ await page.waitForFunction(()=>!window.__ac8HudMenus?.find(menu=>menu.kind==='deployment')?.isOpen(),null,{timeout:10000});
+ await page.waitForTimeout(600);
+ const targetScene=sceneId==='recon'?'wuxi':'recon';
+ await openSceneMenu(page,'scene');await page.selectOption('#model-select',targetScene);
+ await page.waitForFunction(id=>window.cityDiagnostics?.modelMode===id&&!document.querySelector('#model-select').disabled,targetScene,{timeout:180000});
+ await closeSceneMenu(page);
+ await page.waitForFunction(()=>window.task3Diagnostics.fleetSchedule?.map.vehicleCount===0&&window.task3Diagnostics.fleetSchedule?.timeline.visible===false&&window.task3Diagnostics.fleetSchedule?.mainDemo.enabled===false,null,{timeout});
  assert.deepEqual(errors,[]);
- console.log(JSON.stringify({result:'PASS',scene:sceneId,multiVehicle,checks:['finite-vehicle schedule','real coverage recomputation','fleet Three.js layer','unified timeline','backward seek','zero vehicles','mobile summary','cleanup','condition change'],viewports:['1500×1000','390×844'],pageErrors:errors}));
+ console.log(JSON.stringify({result:'PASS',scene:sceneId,multiVehicle,exportPath,checks:['finite-vehicle schedule','real coverage recomputation','fleet Three.js layer','main-page demo decoupled from panel','two moving vehicles after leaving module','sidebar collapse retains playback','play/pause/speed/backward seek','collapse retains schedule','export daily schedule after animation off','plan/condition/re-solve/map cleanup','unified timeline','zero vehicles','mobile summary','cleanup'],viewports:['1500×1000','390×844'],pageErrors:errors}));
 }catch(error){
  console.error('Fleet panel:',await page.locator('.task3-fleet-status').textContent({timeout:1000}).catch(()=>''),errors);
  throw error;
-}finally{await browser.close();await server?.close();}
+}finally{
+ await browser.close();await server?.close();
+ if(api&&api.child.exitCode===null&&api.child.signalCode===null){const exited=new Promise(resolve=>api.child.once('exit',resolve));api.child.kill();await exited;}
+}

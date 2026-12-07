@@ -6,7 +6,7 @@ import {repairPlanWithMobileRadars} from './mobile-repair.js';
 import {buildCustomRoute,simulateThreat,threatSummaryText} from './threats.js';
 import {recordedConflict} from './route-review.js';
 import {loadSiteCity} from '../site-analysis.js';
-import {evaluate} from '../sensors/engine.js';
+import {evaluate,opticalFov} from '../sensors/engine.js';
 import {scenarios} from '../planning/optimizer.js';
 import {emcAnalysis} from './emc.js';
 let city,query,sceneKey='recon';
@@ -22,6 +22,142 @@ export async function computeCustomSingleThreat({query,input,yieldTask=async()=>
  const single={...result,custom:true,config,text:threatSummaryText(result)};
  const conflict=recordedConflict(single,query);if(conflict)throw Error(conflict+' 已阻止播放。');
  return {planId:plan.id,scenarioKey:'single',single};
+}
+
+export const RADIAL_COVERAGE = Object.freeze({angularStepDeg:1.8,radialStepM:20,bandsM:[1000,2000,3000],method:'evaluate+query.trace+current-emc/1'});
+
+const finiteAgl=value=>typeof value==='number'&&Number.isFinite(value);
+const roundTenth=value=>Math.round(value*10)/10;
+
+// 图题与射线计算使用同一实际高度层：优先 60 m，否则取真实采样中最近层。
+export function coverageHeightLayer(samples){
+ const levels=[...new Set((samples??[]).map(sample=>sample?.agl).filter(finiteAgl).map(Number))].sort((a,b)=>a-b);
+ if(!levels.length)return {heightM:60,levels:[],source:'默认 60 m（采样未记录 AGL）'};
+ const exact=levels.find(value=>Math.abs(value-60)<1e-9);
+ if(exact!==undefined)return {heightM:exact,levels,source:`采样高度层 ${exact} m`};
+ const nearest=levels.reduce((best,value)=>Math.abs(value-60)<Math.abs(best-60)?value:best,levels[0]);
+ return {heightM:nearest,levels,source:`采样最近层 ${nearest} m`};
+}
+
+function displayRadiusFor(device,samples){
+ const east=device.position?.[0],z=device.position?.[2];
+ let maximum=0;
+ if(Number.isFinite(east)&&Number.isFinite(z))for(const sample of samples??[]){
+  const p=sample?.position;
+  if(Array.isArray(p)&&p.length===3&&p.every(Number.isFinite))maximum=Math.max(maximum,Math.hypot(p[0]-east,p[2]-z));
+ }
+ return Math.max(500,Math.ceil(maximum/500)*500);
+}
+
+function scopeReachFor(device,bounds){
+ if(!bounds)return Infinity;
+ const values=['west','east','south','north'].map(key=>Number(bounds[key]));
+ if(values.some(value=>!Number.isFinite(value)))return Infinity;
+ const east=device.position?.[0],z=device.position?.[2];
+ if(!Number.isFinite(east)||!Number.isFinite(z))return Infinity;
+ let maximum=0;
+ for(const x of [values[0],values[1]])for(const zz of [values[2],values[3]])maximum=Math.max(maximum,Math.hypot(x-east,zz-z));
+ return maximum;
+}
+
+// 只遍历设备真实水平视场；返回的角度是沿视场展开的连续值，跨 0° 时可为负或大于 360。
+export function coverageRayAngles(device,target,step=RADIAL_COVERAGE.angularStepDeg){
+ const parameters=device?.parameters??{};
+ let fov=parameters.azimuthFov??360;
+ if(device?.type==='optical'){
+  try{fov=opticalFov(parameters,target?.opticalMode??'wide').horizontal;}
+  catch{fov=parameters.azimuthFov??360;}
+ }
+ fov=Math.max(.1,Math.min(360,Number.isFinite(Number(fov))?Number(fov):360));
+ const heading=((Number(parameters.heading)||0)%360+360)%360;
+ if(fov>=360-1e-9){
+  const count=Math.max(24,Math.round(360/step));
+  return {fovDeg:360,fullCircle:true,stepDeg:360/count,angles:Array.from({length:count},(_,index)=>index*360/count)};
+ }
+ const start=heading-fov/2,end=heading+fov/2,count=Math.max(2,Math.floor(fov/step)+1),angles=[];
+ for(let index=0;index<count;index++)angles.push(start+index*step);
+ if(Math.abs(angles.at(-1)-end)>1e-6)angles.push(end);
+ return {fovDeg:fov,fullCircle:false,stepDeg:step,angles};
+}
+
+function rayTargetState({query,device,target,environment,condition,margin,penalty,heightM,azimuthDeg,distanceM}){
+ const east=device.position[0]+Math.sin(azimuthDeg*Math.PI/180)*distanceM;
+ const z=device.position[2]-Math.cos(azimuthDeg*Math.PI/180)*distanceM;
+ const ground=query.groundAt?.(east,z);
+ if(!Number.isFinite(ground))return false;
+ const surface=query.surfaceAt?.(east,z);
+ const position=[east,ground+heightM,z];
+ if(Number.isFinite(surface)&&position[1]<=surface+.1)return false;
+ const context=query.trace(device.position,position);
+ const result=evaluate(device,{...target,position,...condition.target},
+  {...condition.environment,cochannelDb:(condition.environment.cochannelDb??0)+penalty},context);
+ return result.status==='within-model'&&result.marginDb!==null&&result.marginDb>=margin;
+}
+
+// 真实径向射线：每条射线保存连续覆盖区间，允许建筑造成多个岛与间断。
+export async function computeExportRadialCoverage({query,plan:planOption,input,yieldTask=async()=>{},progress=()=>{}}){
+ const {plan:planFromInput,samples,settings,environment,target,conditionId,deviceIds}=input??{};
+ const plan=planOption??planFromInput;
+ if(!plan?.devices)throw Error('径向覆盖计算缺少当前方案设备');
+ if(!Array.isArray(samples)||!samples.length)throw Error('径向覆盖计算缺少采样快照');
+ const condition=scenarios(environment).find(item=>item.id===conditionId);
+ if(!condition)throw Error(`当前运行不存在工况 ${conditionId}`);
+ const margin=settings?.marginReserveDb;
+ if(!Number.isFinite(margin))throw Error('当前运行缺少覆盖安全裕量');
+ const emc=emcAnalysis(plan.devices),height=coverageHeightLayer(samples);
+ const started=performance.now(),devices={};
+ let completed=0,evaluations=0,rayCount=0;
+ for(const deviceId of deviceIds){
+  const device=plan.devices.find(item=>item.id===deviceId);
+  if(!device)throw Error(`当前方案缺少代表设备 ${deviceId}`);
+  const declaredMax=Number(device.parameters?.maxRange);
+  const radius=Math.min(Number.isFinite(declaredMax)?declaredMax:Infinity,displayRadiusFor(device,samples),scopeReachFor(device,input.bounds));
+  const maxRangeM=Math.max(RADIAL_COVERAGE.radialStepM,Math.floor(radius/RADIAL_COVERAGE.radialStepM)*RADIAL_COVERAGE.radialStepM);
+  if(!(maxRangeM>0)||!Number.isFinite(maxRangeM))throw Error(`设备 ${deviceId} 没有可计算的径向范围`);
+  const {angles,stepDeg,fullCircle,fovDeg}=coverageRayAngles(device,target);
+  const penalty=emc.penalties[deviceId]??0;
+  const rays=[];
+  const estimatedTotal=angles.length*Math.ceil(maxRangeM/RADIAL_COVERAGE.radialStepM);
+  let deviceCompleted=0;
+  for(const azimuthDeg of angles){
+   const cache=new Map();
+   const coveredAt=async distance=>{
+    const key=roundTenth(distance);
+    if(!cache.has(key)){cache.set(key,rayTargetState({query,device,target,environment,condition,margin,penalty,heightM:height.heightM,azimuthDeg,distanceM:distance}));evaluations++;}
+    completed++;deviceCompleted++;
+    if(deviceCompleted%80===0){progress({stage:'export-radial',completed:deviceCompleted,total:estimatedTotal,deviceId});await yieldTask();}
+    return cache.get(key);
+   };
+   const segments=[];
+   let previous=0,state=await coveredAt(RADIAL_COVERAGE.radialStepM),start=state?0:null;
+   let distance=RADIAL_COVERAGE.radialStepM;
+   while(distance<maxRangeM-1e-9){
+    previous=distance;distance=Math.min(maxRangeM,distance+RADIAL_COVERAGE.radialStepM);
+    const next=await coveredAt(distance);
+    if(next!==state){
+     let low=previous,high=distance,lowState=state;
+     for(let index=0;index<6;index++){
+      const middle=(low+high)/2;
+      if((await coveredAt(middle))===lowState)low=middle;else high=middle;
+     }
+     const boundary=roundTenth((low+high)/2);
+     if(state)segments.push([roundTenth(start),boundary]);
+     else start=boundary;
+     state=next;
+    }
+   }
+   if(state&&start!==null)segments.push([roundTenth(start),roundTenth(maxRangeM)]);
+   rays.push({azimuthDeg:roundTenth(azimuthDeg),segments});rayCount++;
+  }
+  devices[deviceId]={deviceId,type:device.type,presetId:device.presetId??null,heightM:height.heightM,
+   maxRangeM,azimuthFovDeg:roundTenth(fovDeg),headingDeg:roundTenth(Number(device.parameters?.heading)||0),
+   fullCircle,angularStepDeg:roundTenth(stepDeg),radialStepM:RADIAL_COVERAGE.radialStepM,rays};
+  progress({stage:'export-radial',completed:deviceCompleted,total:estimatedTotal,deviceId});
+  await yieldTask();
+ }
+ return {method:RADIAL_COVERAGE.method,heightM:height.heightM,heightLevels:height.levels,heightSource:height.source,
+  angularStepDeg:RADIAL_COVERAGE.angularStepDeg,radialStepM:RADIAL_COVERAGE.radialStepM,bandsM:[...RADIAL_COVERAGE.bandsM],
+  elapsedMs:Math.round(performance.now()-started),evaluationCount:evaluations,rayCount,devices};
 }
 
 export async function computeExportCoverageMasks({query,input,city=null,yieldTask=async()=>{},progress=()=>{}}){
@@ -46,6 +182,7 @@ export async function computeExportCoverageMasks({query,input,city=null,yieldTas
   masks[deviceId]=Array.from(mask);
  }
  progress({stage:'export-coverage',completed,total});
+ const rays=input.radial===false?null:await computeExportRadialCoverage({query,plan,input,yieldTask,progress});
  const figurePoints=[...plan.devices.map(device=>device.position),...samples.map(sample=>sample.position)];
  let buildings=[];
  if(Array.isArray(city?.buildings)&&figurePoints.length){
@@ -59,7 +196,7 @@ export async function computeExportCoverageMasks({query,input,city=null,yieldTas
    return minX<=east&&maxX>=west&&minZ<=north&&maxZ>=south;
   });
  }
- return {planId:plan.id,conditionId,runId,reportRequestId,deviceIds:[...deviceIds],sampleCount:samples.length,masks,buildings,
+ return {planId:plan.id,conditionId,runId,reportRequestId,deviceIds:[...deviceIds],sampleCount:samples.length,masks,buildings,rays,
   coveredCounts:Object.fromEntries(deviceIds.map(id=>[id,masks[id].filter(Boolean).length])),emcCounts:{...emc.counts},method:'evaluate+query.trace+current-emc/1'};
 }
 

@@ -146,6 +146,9 @@ _FONT_CANDIDATES = {
         "simhei.ttf",
         "simsun.ttc",
         "C:/Windows/Fonts/NotoSansSC-VF.ttf",
+        "/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/google-noto-cjk/NotoSansCJK-DemiLight.ttc",
+        "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
     ),
     True: (
         "C:/Windows/Fonts/msyhbd.ttc",
@@ -153,6 +156,9 @@ _FONT_CANDIDATES = {
         "simhei.ttf",
         "simsun.ttc",
         "C:/Windows/Fonts/NotoSansSC-VF.ttf",
+        "/usr/share/fonts/google-noto-cjk/NotoSansCJK-Bold.ttc",
+        "/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
     ),
 }
 _FONT_DIR = "C:/Windows/Fonts"
@@ -741,8 +747,12 @@ def _sites_figure(spec, out_path, size, leg_h: float = 96.0,
     points = _points(spec)
     origin_e, origin_n = scene["origin"]
 
-    # 底图跨度：基线 5600 = outerExtentM(5000) × 1.12（四周留边）
-    span = max(scene["extent"] * 1.12, 1.0)
+    # 底图跨度：基线 5600 = outerExtentM(5000) × 1.12（四周留边）；
+    # 完整版 v3 通过 viewFactor 再向外扩一圈，显示更多周边建筑。
+    span = max(scene["extent"] * _as_float(spec.get("viewFactor"), 1.12), 1.0)
+    if spec.get("fitPoints") and points:
+        max_offset = max(max(abs(p["east"] - origin_e), abs(p["north"] - origin_n)) for p in points)
+        span = max(span, max_offset * 2.3)
     scale = (H - leg_h) / span
     cx, cy = W / 2.0, (H - leg_h) / 2.0
 
@@ -761,7 +771,8 @@ def _sites_figure(spec, out_path, size, leg_h: float = 96.0,
 
     # -- 2 公里统计边界 + 统计原点 ------------------------------------------
     rr = scene["core"] * scale
-    pen.ellipse((cx - rr, cy - rr, cx + rr, cy + rr), outline=_RING_2KM, width=4)
+    ring_width = 6 if _as_float(spec.get("viewFactor"), 1.12) > 1.2 else 4
+    pen.ellipse((cx - rr, cy - rr, cx + rr, cy + rr), outline=_RING_2KM, width=ring_width)
     pen.ellipse((cx - 7, cy - 7, cx + 7, cy + 7), fill=_ORIGIN_DOT)
 
     # -- 点位圆点 ----------------------------------------------------------
@@ -842,7 +853,7 @@ def _sites_figure(spec, out_path, size, leg_h: float = 96.0,
         (_MOBILE_SITE, "车载站"),
         (_BLD_FORBID, "禁部署建筑"),
         (_RING_2KM, "2公里边界"),
-        (_ORIGIN_DOT, "统计原点"),
+        (_ORIGIN_DOT, "核心中心"),
     )
     xx = 22.0
     for color, name in items:
@@ -913,6 +924,37 @@ def layout_figure(spec: dict, out_path) -> str:
         return _sites_figure(spec, out_path, size, leg_h=96.0, label_px=30.0, legend_px=29.0)
     except Exception as exc:
         return _placeholder(out_path, size, "全部点位平面定位图",
+                            ("图件渲染失败，已输出占位图。", _brief(exc)))
+
+
+def cover_scene_figure(spec: dict, out_path) -> str:
+    """封面低对比度建筑轮廓图：只画建筑与核心边界，不标点位、不带图例。"""
+    size = _size_of(spec, (2000, 1100))
+    W, H = size
+    try:
+        scene = _scene(spec)
+        origin_e, origin_n = scene["origin"]
+        span = max(scene["extent"] * 1.15, 1.0)
+        scale = min((W - 100) / span, (H - 100) / span)
+        cx, cy = W / 2.0, H / 2.0
+
+        def xy(east, north):
+            return (cx + (east - origin_e) * scale, cy - (north - origin_n) * scale)
+
+        pen = _Pen((W, H), "#ffffff", 2)
+        forbid_ids = scene["forbid_ids"]
+        for pts, _height, bid in scene["buildings"]:
+            forbidden = bid is not None and bid in forbid_ids
+            pen.polygon([xy(e, n) for e, n in pts],
+                        fill="#e6dddd" if forbidden else "#e9edf0",
+                        outline="#c2cbd2", width=2)
+        for pts in scene["forbid_rings"]:
+            pen.polygon([xy(e, n) for e, n in pts], fill="#e6dddd", outline="#c2cbd2", width=2)
+        rr = scene["core"] * scale
+        pen.ellipse((cx - rr, cy - rr, cx + rr, cy + rr), outline="#dde3e8", width=3)
+        return pen.save(out_path)
+    except Exception as exc:
+        return _placeholder(out_path, size, "场景俯视底图",
                             ("图件渲染失败，已输出占位图。", _brief(exc)))
 
 

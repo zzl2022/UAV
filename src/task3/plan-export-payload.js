@@ -11,7 +11,7 @@ const EXPORT_ENDPOINT = '/api/export/plan';
 const HEALTH_ENDPOINT = '/api/export/plan/health';
 export const DEFAULT_PLAN_EXPORT_TIMEOUT_MS = 180000;
 export const DEFAULT_PLAN_EXPORT_PROBE_TIMEOUT_MS = 4000;
-export const PLAN_EXPORT_TEMPLATE_VERSIONS = Object.freeze({full:'integrated-v2.0',brief:'brief-v2.0'});
+export const PLAN_EXPORT_TEMPLATE_VERSIONS = Object.freeze({full:'integrated-v3.0',brief:'brief-v2.0'});
 export const BRIEF_PLAN_NAMES = Object.freeze({economy:'经济型',balanced:'均衡型',enhanced:'增强型'});
 
 const FALLBACK_SCENE_NAME = '当前场景';
@@ -227,7 +227,10 @@ export function buildPlanExportPayload({
     schemaVersion: 'plan-export/2.0',
     templateVersion: kind === 'brief' ? PLAN_EXPORT_TEMPLATE_VERSIONS.brief : PLAN_EXPORT_TEMPLATE_VERSIONS.full,
     kind: kind === 'brief' ? 'brief' : 'full',
-    selectedPlanIds: kind === 'brief' ? [...(selectedPlanIds ?? (activePlanId ? [activePlanId] : []))] : null,
+    // 完整版 v3 也按勾选方案分章；未显式提供勾选时由后端回退到 activePlanId。
+    selectedPlanIds: selectedPlanIds
+      ? [...selectedPlanIds]
+      : (kind === 'brief' ? (activePlanId ? [activePlanId] : []) : null),
     report: report ?? null,
     run: run ?? null,
     activePlanId: activePlanId ?? null,
@@ -285,16 +288,26 @@ export function briefDocumentTitle(sceneName, plans = []) {
   return `${briefPlanTitle(sceneName)}（精简版）（${names.join('、')}）`;
 }
 
+export function detailedDocumentTitle(sceneName, plans = []) {
+  const names = plans.map(briefPlanDisplayName);
+  if (!names.length || names.length > 3) {
+    throw new Error('详细版标题需要 1–3 个不同方案的明确名称。');
+  }
+  return `${briefPlanTitle(sceneName)}（详细版）（${names.join('、')}）`;
+}
+
 function filenameTitle(value) {
-  return String(value ?? '').replace(ILLEGAL_FILENAME_CHARACTERS, '')
+  const title = String(value ?? '').replace(ILLEGAL_FILENAME_CHARACTERS, '')
     .replace(/[\s\u0085]+/gu, ' ').trim().replace(/[. ]+$/g, '') || '当前场景区域反无装备优化部署方案';
+  return /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])\./i.test(title) ? '_' + title : title;
 }
 
 export function planExportFilename({sceneName, planName, plans, kind = 'full'} = {}) {
-  if (kind === 'brief') return `${filenameTitle(briefDocumentTitle(sceneName, plans ?? [{id:'custom',name:planName}]))}.pdf`;
-  const scene = filenamePart(sceneName, FALLBACK_SCENE_NAME);
-  const plan = filenamePart(planName, '当前方案');
-  return `${scene}-${plan}-部署方案-完整版.pdf`;
+  if (kind === 'brief') {
+    return `${filenameTitle(briefDocumentTitle(sceneName, plans ?? [{id: 'custom', name: planName ?? '当前方案'}]))}.pdf`;
+  }
+  const selected = plans?.length ? plans : [{id: 'custom', name: planName ?? '当前方案'}];
+  return `${filenameTitle(detailedDocumentTitle(sceneName, selected))}.pdf`;
 }
 
 function httpExportError(message, status) {
@@ -329,8 +342,9 @@ export function isPlanExportParamError(error) {
 function exportRequestBody(payload) {
   if (!payload.report) return JSON.stringify(payload);
   const {report:source, activePlanId} = payload;
-  const ids = payload.kind === 'brief' ? payload.selectedPlanIds : [activePlanId];
-  // 精简版按方案对比顺序保留全部勾选方案；完整版仍只保留当前方案。
+  const ids = payload.selectedPlanIds ?? (activePlanId ? [activePlanId] : []);
+  // 完整版 v3 与精简版一样按方案对比顺序保留全部勾选方案；
+  // 未提供勾选时回退到当前方案，兼容旧调用方。
   const plans = (ids ?? []).map(id => source.plans?.find(plan => plan.id === id)).filter(Boolean).map(plan => ({...plan}));
   const threatsByPlan = {}, emc = {}, blindspots = {};
   for (const id of plans.map(plan => plan.id)) {

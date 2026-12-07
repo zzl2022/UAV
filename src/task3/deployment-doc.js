@@ -39,14 +39,14 @@ function representativeCases(report,plan,conditionId,maxCases=4,selectedIds=null
   const reasons=[`${condition.name}下实际覆盖 ${contribution.coveredSamples}/${metric.total} 个采样，其中 ${contribution.independentSamples} 个由该设备独立覆盖。`];
   if(mobile){
    const action=plan.derivation?.selected?.find(item=>item.deviceId===device.id);
-   reasons.push(`移动补盲过程记录显示，该设备新增覆盖 ${action?.newlyCoveredSampleIds?.length??0} 个 ${plan.derivation?.conditionId===condition.id?condition.name:'启动补盲时所选工况'}盲点；点位是开阔地表几何代理，道路可达性未验证。`);
+   reasons.push(`移动补盲过程记录显示，该设备新增覆盖 ${action?.newlyCoveredSampleIds?.length??0} 个 ${plan.derivation?.conditionId===condition.id?condition.name:'启动补盲时所选工况'}盲点；点位是开阔地表几何代理。`);
   }else{
    reasons.push(`点位距核心中心 ${number(distanceToCoreM)} m，${distanceToCoreM<=coreRadius?'位于核心权重区内':'位于核心权重区外，承担外围采样覆盖'}；部署依据为 ${site.installation??'流水线真实候选点安装代理'}。`);
    reasons.push(contribution.independentSamples>0?'该点具有独立覆盖采样，因而优先作为解释方案空间覆盖构成的代表点。':'该点与其他设备形成重叠覆盖，用于解释当前方案的冗余覆盖构成。');
   }
   return {
    deviceId:device.id,displayName:entry.displayName,type:device.type,typeName:TYPES[device.type]??device.type,modelName:entry.modelName,
-   position:[...device.position],siteName:site.name??(mobile?'开阔地表几何代理点（未验证道路可达）':'流水线实际候选点'),installation:site.installation??'流水线实际候选点安装代理',mobile,
+   position:[...device.position],siteName:site.name??(mobile?'开阔地表几何代理点':'流水线实际候选点'),installation:site.installation??'流水线实际候选点安装代理',mobile,
    conditionId:condition.id,coveredSamples:contribution.coveredSamples,independentSamples:contribution.independentSamples,totalSamples:metric.total,distanceToCoreM,reasons,
   };
  };

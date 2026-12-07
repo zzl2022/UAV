@@ -408,7 +408,7 @@ def _device_rows(ctx):
 
 def _device_entry_text(ctx, d, core_km):
     """逐台说明段一：安装对象、位置、距核心、圈内外与职责。"""
-    site_name = d.get("siteName") or d.get("siteId") or "开阔地表几何代理点（未验证道路可达）"
+    site_name = d.get("siteName") or d.get("siteId") or "开阔地表几何代理点"
     building = d.get("buildingId") or "None"
     inside = f"位于{core_km}公里统计圈内" if d["inside"] else "属外围协同点，仍参与整套优化"
     role = d.get("roleNote") or ROLE.get(d["type"], "")

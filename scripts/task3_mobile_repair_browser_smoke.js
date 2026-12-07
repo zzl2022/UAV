@@ -70,7 +70,7 @@ try{
  const viewport=await page.locator('#viewport').boundingBox();await page.mouse.move(viewport.x+marker.x,viewport.y+marker.y);
  await page.waitForFunction(id=>{const card=document.querySelector('#task3-device-hover');return card&&!card.hidden&&card.dataset.deviceId===id;},marker.deviceId,{timeout:10000});
  const hoverText=await page.locator('#task3-device-hover').textContent(),deviceIndex=derivedPlan.devices.findIndex(device=>device.id===marker.deviceId),device=derivedPlan.devices[deviceIndex];
- for(const expected of [`设备-${deviceIndex+1}`,'警车移动部署','挂载高度 2 m','模型假设','未验证道路可达',`当前模型频点 ${device.parameters.frequencyGHz} GHz`,'覆盖贡献','EMC 状态'])assert.ok(hoverText.includes(expected),`悬停缺少 ${expected}`);
+ for(const expected of [`设备-${deviceIndex+1}`,'警车移动部署','挂载高度 2 m','开阔地表几何代理点',`当前模型频点 ${device.parameters.frequencyGHz} GHz`,'覆盖贡献','EMC 状态'])assert.ok(hoverText.includes(expected),`悬停缺少 ${expected}`);
  await page.screenshot({path:'artifacts/task3/mobile-repair.png'});
  await page.mouse.move(viewport.x+2,viewport.y+2);
  await page.locator('#toggle-deployment').click();

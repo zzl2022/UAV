@@ -41,8 +41,19 @@ DEFAULT_GRID_SPACING_M = 500.0
 DEFAULT_HEIGHTS_M = [30, 60, 100]
 DEFAULT_BUDGET = 600.0
 DEFAULT_MAX_DEVICES = 64
-FALLBACK_SITE_NAME = "开阔地表几何代理点（未验证道路可达）"
+FALLBACK_SITE_NAME = "开阔地表几何代理点"
 SCOPE_NOTE = "禁部署建筑不进入点位选择，但照常作为遮挡体参与覆盖计算。"
+ROAD_CAVEAT_TOKENS = ("（未验证道路可达）", "(未验证道路可达)", "道路可达性未验证")
+
+
+def _strip_road_caveat(value):
+    """兼容旧运行快照：去掉站点名或说明中已废弃的道路可达括号/提示。"""
+    if not isinstance(value, str):
+        return value
+    text = value
+    for token in ROAD_CAVEAT_TOKENS:
+        text = text.replace(token, "")
+    return re.sub(r"\s{2,}", " ", text).strip(" ，；;")
 
 KIND_ALIASES = {
     "full": "full", "brief": "brief",
@@ -469,6 +480,25 @@ def _devices(kind, plan, report, request, core_east, core_z, scope):
         name = _clean_text(device.get("displayName") or device.get("name") or device.get("presetId")
                            or device.get("id"))
         code = _clean_text(device.get("code")) or f"S{index + 1:02d}"
+        parameters = device.get("parameters") if isinstance(device.get("parameters"), dict) else {}
+        mobile_meta = device.get("mobileRepair") if isinstance(device.get("mobileRepair"), dict) else {}
+        array_sources = (device, site, parameters)
+
+        def array_value(key):
+            for source in array_sources:
+                value = source.get(key) if isinstance(source, dict) else None
+                if value not in (None, ""):
+                    return value
+            return None
+
+        def number_or_none(value):
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                return None
+            return float(value) if math.isfinite(float(value)) else None
+
+        array_members = array_value("arrayMembers") or array_value("members")
+        if isinstance(array_members, (list, tuple)):
+            array_members = "、".join(_clean_text(item) for item in array_members if _clean_text(item))
         entry = {
             "code": code,
             "id": _clean_text(device.get("id")) or code,
@@ -483,9 +513,30 @@ def _devices(kind, plan, report, request, core_east, core_z, scope):
             "east": east,
             "up": up,
             "north": -z,
-            "buildingId": device.get("buildingId") or site.get("buildingId") or None,
-            "siteName": _clean_text(site.get("name")) or FALLBACK_SITE_NAME,
-            "parameters": device.get("parameters") if isinstance(device.get("parameters"), dict) else {},
+            "buildingId": (site.get("buildingId") if mobile
+                           else (device.get("buildingId") or site.get("buildingId"))) or None,
+            "siteName": _strip_road_caveat(_clean_text(site.get("name"))) or FALLBACK_SITE_NAME,
+            "parameters": parameters,
+            # 施工与布设字段：有则原样保留，缺失保持 None，不补 0、不推算。
+            "siteId": _clean_text(site.get("id")) or None,
+            "mountKind": _clean_text(site.get("mountKind")) or None,
+            "supportY": number_or_none(site.get("supportY")),
+            "aboveGroundM": number_or_none(site.get("aboveGroundM")),
+            "mountHeightM": number_or_none(site.get("mountHeightM") or mobile_meta.get("mountHeightM")),
+            "groundM": number_or_none(site.get("groundM")),
+            "surfaceM": number_or_none(site.get("surfaceM")),
+            "installationProxy": number_or_none(site.get("installationProxy")),
+            "roadReachabilityVerified": site.get("roadReachabilityVerified")
+                if isinstance(site.get("roadReachabilityVerified"), bool)
+                else mobile_meta.get("roadReachabilityVerified") if isinstance(mobile_meta.get("roadReachabilityVerified"), bool)
+                else None,
+            "deployment": _clean_text(site.get("deployment") or mobile_meta.get("deployment")) or None,
+            "installationText": _strip_road_caveat(_clean_text(site.get("installation") or device.get("installation"))) or None,
+            "roleNote": _strip_road_caveat(_clean_text(device.get("roleNote") or site.get("roleNote"))) or None,
+            "notes": _strip_road_caveat(_clean_text(device.get("notes") or site.get("notes"))) or None,
+            "arrayId": _clean_text(array_value("arrayId") or array_value("array")) or None,
+            "arrayGroup": _clean_text(array_value("arrayGroup") or array_value("group")) or None,
+            "arrayMembers": _clean_text(array_members) or None,
         }
         if kind == "full":
             selection = None
@@ -1057,6 +1108,11 @@ def payload_from_platform(request):
     report = _require(request, "report", "请求")
     if not isinstance(report, dict):
         raise PayloadError("请求字段 report 需为平台流水线报告对象")
+
+    # 完整版 v3：多方案分章，逐台施工字段，不依赖平台截图/设备证据。
+    if kind == "full" and request.get("templateVersion") == "integrated-v3.0":
+        from .full_v3_context import build_full_v3_payload
+        return build_full_v3_payload(request)
 
     if kind == "brief" and ("schemaVersion" in request or "templateVersion" in request):
         plans = _as_list(_require(report, "plans", "report"), "report.plans")
