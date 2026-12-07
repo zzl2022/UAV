@@ -8,7 +8,7 @@ import tempfile
 
 import pytest
 from PIL import Image, ImageColor
-from backend.plan_export.brief_coverage import MONO_DISTANCE_COLORS
+from backend.plan_export.brief_coverage import DISTANCE_COLORS
 from backend.plan_export.brief_standard import figure_caption
 
 from backend.test_plan_export_api import request
@@ -129,7 +129,7 @@ def test_brief_context_structure_and_dynamic_inputs(scene,spacing,levels,budget,
     doc=render(ctx,BRIEF)
     titles=[p.text for p in doc.paragraphs if p.style.name=="Heading 1"]
     assert titles==[title for title,_ in BRIEF]
-    assert len(doc.tables)==7 and len(doc.inline_shapes)==2
+    assert len(doc.tables)==8 and len(doc.inline_shapes)==2
     texts=[p.text for p in doc.paragraphs]
     overview=texts.index("一、部署方案概述")
     first,second=texts[overview+1:overview+3]
@@ -139,7 +139,7 @@ def test_brief_context_structure_and_dynamic_inputs(scene,spacing,levels,budget,
     captions=[p.text for p in doc.paragraphs if re.match(r"^表\d+ ",p.text)]
     assert captions[:4]==["表1 分区域部署数量","表2 装备类型、型号、数量与主要任务","表3 可移动警车补盲详情","表4 四种工况覆盖与盲区比较"]
     assert "见表1、2、3" in texts[texts.index("二、装备部署详情")+1]
-    assert sum(p.text.startswith("图1 ") or p.text.startswith("图2 ") for p in doc.paragraphs)==2
+    assert sum(cell.text.count('覆盖示意图') for table in doc.tables for row in table.rows for cell in row.cells)==2
 
 
 def test_full_manifest_and_body_snapshot():
@@ -290,10 +290,11 @@ def test_brief_figures_are_current_multi_height_pngs_and_honor_exclusions():
         assert image.format=="PNG" and image.size==(1400,1400)
         images.append(image.tobytes())
         pixels=list(image.get_flattened_data())
-        assert pixels.count(ImageColor.getrgb(MONO_DISTANCE_COLORS[0]))>500, "1 公里内连续覆盖区域必须真实着色"
-        assert all(r==g==b for r,g,b in image.get_flattened_data())
+        assert pixels.count(ImageColor.getrgb(DISTANCE_COLORS[0]))>500, "1 公里内连续覆盖区域必须真实着色"
+        assert any(r!=g or g!=b for r,g,b in image.get_flattened_data())
         caption=figure_caption(ctx,device,figure_index)
-        assert caption in [p.text for p in render(ctx,BRIEF).paragraphs]
+        doc=render(ctx,BRIEF)
+        assert caption in [p.text for table in doc.tables for row in table.rows for cell in row.cells for p in cell.paragraphs]
         assert "60米高度层" in caption and device['id'] not in caption
         assert f"显示半径{device['radiusM']/1000:g}公里" in caption
     assert images[0]!=images[1]
@@ -333,7 +334,7 @@ def test_full_daily_schedule_accepts_identity_bound_to_active_plan():
 def test_brief_daily_schedule_is_conditional_and_ordered():
     req=fixture()
     doc=render(payload_from_platform(req),BRIEF)
-    assert len(doc.tables)==7
+    assert len(doc.tables)==8
     assert not any("逐车排班" in p.text for p in doc.paragraphs)
     identity={"runId":req["run"]["runId"],"planId":"balanced","conditionId":"nominal"}
     req["review"]["daily"]={"schema":"fleet-schedule/1","status":"scheduled","identity":identity,
@@ -344,7 +345,7 @@ def test_brief_daily_schedule_is_conditional_and_ordered():
         ]}]}
     doc=render(payload_from_platform(req),BRIEF)
     captions=[p.text for p in doc.paragraphs if re.match(r"^表\d+ ",p.text)]
-    assert len(doc.tables)==8
+    assert len(doc.tables)==9
     assert captions[3]=="表4 日常部署逐车排班" and captions[4]=="表5 四种工况覆盖与盲区比较"
     schedule=doc.tables[5]
     assert [cell.text for cell in schedule.rows[0].cells]==["车辆","开始时间","结束时间","任务","服务点位或去向","服务盲点数"]
@@ -357,7 +358,7 @@ def test_brief_conditions_blindness_and_attachment_expression_matrix():
     req["report"]["plans"][0]["sites"][0]["installation"]="警车移动部署"
     ctx=payload_from_platform(req)
     doc=render(ctx,BRIEF)
-    coverage=doc.tables[5]
+    coverage=doc.tables[6]
     assert [cell.text for cell in coverage.rows[0].cells]==["评估工况","全域覆盖率","核心区覆盖率","采样盲区占比"]
     assert [row.cells[0].text for row in coverage.rows[1:]]==["理想基线情况","无人机无线电静默","环境电磁干扰","气象与噪声干扰"]
     assert coverage.rows[3].cells[1].text=="缺失" and coverage.rows[4].cells[1].text=="缺失"

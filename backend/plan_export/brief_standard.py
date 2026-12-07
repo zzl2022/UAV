@@ -1,4 +1,4 @@
-"""精简版固定规范：独立封面、固定字号、中文名称和独立半页图件。"""
+"""精简版固定规范：独立封面、固定字号、中文名称和并排彩色图件。"""
 from io import BytesIO
 import re
 
@@ -17,7 +17,7 @@ from .convert import ConvertError
 JUSTIFY = WD_ALIGN_PARAGRAPH.JUSTIFY
 CENTER = WD_ALIGN_PARAGRAPH.CENTER
 SECTIONS = ("一、部署方案概述", "二、装备部署详情", "三、关键点位展示", "四、方案可行性分析")
-FIGURE_WIDTH_CM = 11.8
+FIGURE_WIDTH_CM = 8.3
 
 
 def font(run, size=12, bold=False):
@@ -273,21 +273,45 @@ def figures(ctx, doc):
                  f"安装高程为{_number(device['up'])}米，承担{TYPE_TASKS.get(device['type'], '目标感知')}任务；"
                  f"各高度层合计有效覆盖{device['coveredCount']}/{device['sampleCount']}个采样点。")
     doc.para(f"两台设备类型不同，核心水平夹角为{_number(ctx['brief']['pair']['angleDeg'])}度。"
-             "两幅图分别使用对应设备的实际径向检出结果，灰度深浅表示距离分层，建筑遮挡与未覆盖区域保留空白。图中覆盖面积不替代离散采样覆盖率。")
-    for number, device in enumerate(ctx["brief"]["pair"]["devices"], 1):
-        p = doc.doc.add_paragraph()
+             "两幅图分别使用对应设备的实际径向检出结果，颜色深浅表示距离分层，建筑遮挡与未覆盖区域保留空白。图中覆盖面积不替代离散采样覆盖率。")
+    anchor = doc.doc.add_paragraph()
+    anchor.paragraph_format.page_break_before = True
+    anchor.paragraph_format.keep_with_next = True
+    anchor.paragraph_format.space_before = anchor.paragraph_format.space_after = Pt(0)
+    anchor.paragraph_format.line_spacing = Pt(1)
+    font(anchor.add_run(), 1)
+    table = doc.doc.add_table(rows=1, cols=2)
+    table.autofit = False
+    borders = OxmlElement('w:tblBorders')
+    for side in ('top', 'left', 'bottom', 'right', 'insideH', 'insideV'):
+        border = OxmlElement('w:' + side)
+        border.set(qn('w:val'), 'nil')
+        borders.append(border)
+    table._tbl.tblPr.append(borders)
+    table.rows[0]._tr.get_or_add_trPr().append(OxmlElement('w:cantSplit'))
+    for number, (device, cell) in enumerate(zip(ctx["brief"]["pair"]["devices"], table.rows[0].cells), 1):
+        table.columns[number-1].width = cell.width = Cm(8.6)
+        p = cell.paragraphs[0]
         p.alignment = CENTER
         p.paragraph_format.first_line_indent = Pt(0)
         p.paragraph_format.space_before = p.paragraph_format.space_after = Pt(0)
         p.paragraph_format.line_spacing = 1
         p.paragraph_format.keep_with_next = True
-        p.paragraph_format.page_break_before = number == 1
         p.add_run().add_picture(BytesIO(ctx["figures"][device["figureKey"]]), width=Cm(FIGURE_WIDTH_CM))
-        doc.caption(figure_caption(ctx, device, number), before=0)
+        caption = cell.add_paragraph()
+        caption.alignment = JUSTIFY
+        caption.paragraph_format.first_line_indent = Pt(0)
+        caption.paragraph_format.space_before = Pt(0)
+        caption.paragraph_format.space_after = Pt(4)
+        caption.paragraph_format.line_spacing = 1.15
+        font(caption.add_run(figure_caption(ctx, device, number)), 10.5)
+    # Keep the following page's existing paragraph-spacing behavior after a table.
+    tail = doc.para('', indent=False, size=1, after=4)
+    tail.paragraph_format.line_spacing = Pt(1)
 
 
 def feasibility(ctx, doc):
-    doc.heading(SECTIONS[3]).paragraph_format.page_break_before = True
+    doc.heading(SECTIONS[3])
     _subheading(doc, "（一）工况说明")
     doc.para("四种工况采用控制变量方法评估，核心目标、装备点位、安装高程、覆盖角度和采样网格保持一致。"
              "理想基线情况采用默认环境与目标发射参数；无人机无线电静默工况关闭目标无线电发射；环境电磁干扰工况提高电磁干扰水平；"
@@ -387,11 +411,17 @@ def verify_brief_pdf(pdf, ctx):
                 raise ConvertError("精简版方案章节或数据表不完整")
             images = [(page_index, info) for page_index in range(starts[index],end) for info in document[page_index].get_image_info()]
             if len(images) != 2 or images[0][0] != images[1][0]:
-                raise ConvertError("精简版两幅覆盖图须独立纵向排布在同一图件页")
+                raise ConvertError("精简版两幅覆盖图须并排放置在同一图件页")
+            images.sort(key=lambda item: item[1]['bbox'][0])
+            left, right = (item[1]['bbox'] for item in images)
+            if abs(left[1]-right[1]) > 2 or left[2] > right[0]+1:
+                raise ConvertError("精简版两幅覆盖图未水平并排对齐")
             for number, (page_index, info) in enumerate(images, 1):
-                if info['bbox'][2]-info['bbox'][0] < 325 or info['bbox'][3]-info['bbox'][1] < 325:
-                    raise ConvertError("精简版覆盖图未达到半页放大尺寸")
-                if compact(figure_caption(module, module['brief']['pair']['devices'][number-1], number)) not in texts[page_index]:
+                if info['bbox'][2]-info['bbox'][0] < 230 or info['bbox'][3]-info['bbox'][1] < 230:
+                    raise ConvertError("精简版覆盖图尺寸小于并排版式规定")
+                x0, y0, x1, y1 = info['bbox']
+                caption_text = document[page_index].get_text(clip=(x0-2, y1-1, x1+2, min(document[page_index].rect.height-55, y1+100)))
+                if compact(figure_caption(module, module['brief']['pair']['devices'][number-1], number)) not in compact(caption_text):
                     raise ConvertError("精简版每幅覆盖图必须具有独立图题")
         for page in document:
             for drawing in page.get_drawings():
@@ -408,6 +438,6 @@ def verify_brief_pdf(pdf, ctx):
                 pixmap = pymupdf.Pixmap(document, image[0])
                 if pixmap.n >= 3:
                     data = memoryview(pixmap.samples)
-                    if any(data[i] != data[i+1] or data[i] != data[i+2] for i in range(0,len(data),pixmap.n)):
-                        raise ConvertError("精简版图件中仍有彩色内容")
+                    if not any(data[i] != data[i+1] or data[i] != data[i+2] for i in range(0,len(data),pixmap.n)):
+                        raise ConvertError("精简版覆盖图未恢复彩色")
         return len(texts)

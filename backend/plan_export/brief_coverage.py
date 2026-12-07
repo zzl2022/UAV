@@ -308,7 +308,7 @@ def bind_brief_coverage(request, plan):
                 "heightM": height, "rayMeta": ray_meta}
         from .brief_language import device_label
         display_index = next(i for i, item in enumerate(inventory) if item["id"] == device["id"])
-        spec.update(monochrome=True, device=dict(device, displayLabel=device_label(device, display_index)))
+        spec.update(printStyle=True, device=dict(device, displayLabel=device_label(device, display_index)))
         image = render_coverage(spec)
         stream = BytesIO()
         image.save(stream, "PNG", optimize=True)
@@ -382,11 +382,11 @@ def _print_font(size, western=False):
 class _CoverageDraw:
     """Draw in the existing logical coordinates on a supersampled RGB canvas."""
 
-    def __init__(self, image, scale, monochrome=False):
+    def __init__(self, image, scale, print_style=False):
         self.draw = ImageDraw.Draw(image, "RGBA")
         self.scale = scale
         self.fonts = {}
-        self.monochrome = monochrome
+        self.print_style = print_style
 
     def _parts(self, text, font, scale=1):
         size = round(font.size * 1.25 * scale)
@@ -422,12 +422,12 @@ class _CoverageDraw:
         return self._shape("arc", xy, **kwargs)
 
     def textlength(self, text, **kwargs):
-        if self.monochrome:
+        if self.print_style:
             return sum(self.draw.textlength(part, font=face) for part, face in self._parts(text, kwargs['font']))
         return self.draw.textlength(text, **kwargs)
 
     def text(self, xy, text, *, font, **kwargs):
-        if self.monochrome:
+        if self.print_style:
             x, y = self._xy(xy)
             for part, face in self._parts(text, font, self.scale):
                 self.draw.text((x, y), part, font=face, **kwargs)
@@ -466,8 +466,9 @@ def render_coverage(spec):
     supersample = 3
     image = Image.new("RGB", (width * supersample, height * supersample), "white")
     monochrome = bool(spec.get("monochrome"))
+    print_style = bool(spec.get("printStyle", monochrome))
     colors = MONO_DISTANCE_COLORS if monochrome else DISTANCE_COLORS
-    draw = _CoverageDraw(image, supersample, monochrome)
+    draw = _CoverageDraw(image, supersample, print_style)
     center_x, center_y = width / 2, map_height / 2 + 20
     scale = min((width - 100) / (2 * radius), (map_height - 100) / (2 * radius))
 
@@ -551,9 +552,9 @@ def render_coverage(spec):
         label_y = center_y - boundary_pixels * math.sin(label_angle)
         text = f"{band / 1000:g} 公里"
         text_width = draw.textlength(text, font=boundary_font)
-        draw.rectangle((label_x - 6, label_y - (35 if monochrome else 27), label_x + text_width + 6, label_y + 6),
+        draw.rectangle((label_x - 6, label_y - (35 if print_style else 27), label_x + text_width + 6, label_y + 6),
                        fill="white", outline="#0b3b4a", width=2)
-        draw.text((label_x, label_y - (32 if monochrome else 24)), text, font=boundary_font, fill="#0b3b4a")
+        draw.text((label_x, label_y - (32 if print_style else 24)), text, font=boundary_font, fill="#0b3b4a")
 
     core_x, core_y = project(core[0], -core[2])
     core_pixels = core_radius * scale
@@ -573,7 +574,7 @@ def render_coverage(spec):
     label_width = draw.textlength(label, font=label_font)
     label_x = min(max(20, device_x + 24), width - label_width - 50)
     label_y = min(max(20, device_y - 42), map_height - 60)
-    draw.rectangle((label_x - 9, label_y - 5, label_x + label_width + 9, label_y + (44 if monochrome else 34)),
+    draw.rectangle((label_x - 9, label_y - 5, label_x + label_width + 9, label_y + (44 if print_style else 34)),
                    fill="white", outline="#0b6b4f", width=2)
     draw.text((label_x, label_y), label, font=label_font, fill="#124b3b")
 
@@ -603,7 +604,7 @@ def render_coverage(spec):
         text_width = draw.textlength(text, font=_font(21))
         if x + text_width + 70 > width:
             x, y = 30, y + 45
-        draw.rectangle((x, y, x + 24, y + (24 if monochrome else 19)), fill=color,
+        draw.rectangle((x, y, x + 24, y + (24 if print_style else 19)), fill=color,
                        outline="#888888" if monochrome and color=="#ffffff" else None)
         draw.text((x + 34, y - 5), text, font=_font(21), fill="#243943")
         x += 34 + text_width + 35

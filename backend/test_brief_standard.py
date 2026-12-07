@@ -15,22 +15,27 @@ from backend.plan_export.brief_metrics import threat_metrics
 from backend.plan_export.payload import PayloadError
 
 
-def test_fixed_fonts_cover_alignment_and_independent_enlarged_figures():
+def test_fixed_fonts_cover_alignment_and_independent_colored_figures():
     ctx = payload_from_platform(fixture(scene="复杂城市——无锡市市民中心"))
     ctx['briefScale'] = .65  # Old saved page-fitting hints must never shrink fonts.
     doc = render_brief(ctx)
     assert doc.core_properties.author == ORGANIZATION
     assert doc.core_properties.title == "无锡市市民中心区域反无装备优化部署方案"
     assert len(doc.sections) == 2
+    assert not next(p for p in doc.paragraphs if p.text == '四、方案可行性分析').paragraph_format.page_break_before
     assert not doc._element.xpath('.//w:br[@w:type="page"]'), '表格后的单独分页段落可能制造空白页'
     assert doc.styles['Normal'].font.size.pt == 12
     assert doc.styles['Title'].font.size.pt == 15
-    assert all(shape.width.cm >= 11.79 for shape in doc.inline_shapes)
-    picture_paragraphs = [p for p in doc.paragraphs if p._p.findall('.//' + qn('w:drawing'))]
+    assert all(abs(shape.width.cm - 8.3) < .01 for shape in doc.inline_shapes)
+    paragraphs = list(doc.paragraphs) + [p for table in doc.tables for row in table.rows for cell in row.cells for p in cell.paragraphs]
+    picture_paragraphs = [p for p in paragraphs if p._p.findall('.//' + qn('w:drawing'))]
     assert len(picture_paragraphs) == 2
-    captions = [p for p in doc.paragraphs if re.match(r'^图[12] ',p.text)]
+    captions = [p for p in paragraphs if re.match(r'^图[12] ',p.text)]
     assert len(captions) == 2
-    for p in doc.paragraphs:
+    layout = next(table for table in doc.tables if table._tbl.findall('.//' + qn('w:drawing')))
+    assert len(layout.rows) == 1 and len(layout.columns) == 2
+    assert all(cell._tc.findall('.//' + qn('w:drawing')) for cell in layout.rows[0].cells)
+    for p in paragraphs:
         if p.style.name == 'Normal' and p.text and p.paragraph_format.first_line_indent and p.paragraph_format.first_line_indent.pt == 24:
             assert all(run.font.size.pt == 12 for run in p.runs if run.text)
         for run in p.runs:
@@ -42,7 +47,7 @@ def test_fixed_fonts_cover_alignment_and_independent_enlarged_figures():
             assert str(run.font.color.rgb) == '000000'
     for image in ctx['figures'].values():
         pixels=Image.open(BytesIO(image)).convert('RGB')
-        assert all(r==g==b for r,g,b in pixels.get_flattened_data())
+        assert any(r!=g or g!=b for r,g,b in pixels.get_flattened_data())
 
 
 def test_human_names_no_technical_identifiers_and_no_appendix_introduction():

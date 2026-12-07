@@ -31,25 +31,22 @@ def check(request_path, pdf_path, docx_path=None, render_dir=None):
                 matches=[]
                 for page_index in range(starts[module_index],end):
                     page=document[page_index]
-                    for block in page.get_text('dict')['blocks']:
-                        if block['type']!=0:
-                            continue
-                        text=re.sub(r'\s+', '', ''.join(s['text'] for line in block['lines'] for s in line['spans']))
-                        if caption in text:
-                            matches.append((page,block['bbox']))
+                    images=sorted(page.get_image_info(),key=lambda item:item['bbox'][0])
+                    if len(images)!=2:
+                        continue
+                    image=images[number-1]['bbox']
+                    clip=(image[0]-2,image[3]-1,image[2]+2,min(page.rect.height-55,image[3]+100))
+                    if caption in re.sub(r'\s+', '', page.get_text(clip=clip)):
+                        matches.append(page_index)
                 assert len(matches)==1, ('图题必须独立且唯一',caption)
-                page,bbox=matches[0]
-                images=sorted(page.get_image_info(),key=lambda item:item['bbox'][1])
-                image=images[number-1]['bbox']
-                assert bbox[1]>=image[3]-1, '图题必须位于对应图片下方'
-                if number==1:
-                    assert bbox[3]<=images[1]['bbox'][1]+1, '第一幅图题不得覆盖第二幅图片'
         pixel_checks=[]
         for index,page in enumerate(document):
             pixmap=page.get_pixmap(matrix=pymupdf.Matrix(.5,.5),alpha=False)
             data=memoryview(pixmap.samples)
-            assert all(data[i]==data[i+1]==data[i+2] for i in range(0,len(data),pixmap.n)), '页面含非灰度像素'
-            pixel_checks.append({'page':index+1,'images':len(page.get_image_info()),'monochrome':True})
+            monochrome=all(data[i]==data[i+1]==data[i+2] for i in range(0,len(data),pixmap.n))
+            image_count=len(page.get_image_info())
+            assert monochrome == (image_count==0), '仅覆盖图使用原有配色，其他页面保持黑白'
+            pixel_checks.append({'page':index+1,'images':image_count,'monochrome':monochrome})
     if docx_path:
         doc=Document(docx_path)
         assert doc.styles['Normal'].font.size.pt==12 and doc.styles['Title'].font.size.pt==15
