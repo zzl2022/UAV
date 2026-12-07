@@ -59,7 +59,8 @@ def controlled_tempdir(prefix, *, defer_cleanup=False):
 
 
 def _abs(path):
-    return os.path.abspath(str(path)).replace("/", "\\")
+    absolute = os.path.abspath(str(path))
+    return absolute.replace("/", "\\") if os.name == "nt" else absolute
 
 
 def _writable_dir(path):
