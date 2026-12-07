@@ -123,6 +123,7 @@ test('capacity=1 device reports one target per frame and records the overflow ho
  }
  const a=result.perTarget.find(p=>p.id==='a'),b=result.perTarget.find(p=>p.id==='b');
  assert.equal(a.detectedFraction,1);assert.equal(b.detectedFraction,0);assert.equal(b.firstDetectionTime,null);
+ assert.equal(result.summary.detectedTargetCount,1);assert.equal(result.summary.targetDetectionRate,.5);
  assert.equal(result.summary.overflowEvents,result.frames.length);assert.equal(result.summary.overflowedTargets,1);
  assert.ok(threatSummaryText(result).includes('容量溢出'));
 });
@@ -132,6 +133,7 @@ test('simultaneous frames merge staggered timelines; per-target stats use real d
  const routes=[buildRadialRoute(flatQuery,bounds,{azimuthDeg:0,aglM:45,speedMps:15,id:'a'}),buildRadialRoute(flatQuery,bounds,{azimuthDeg:90,aglM:45,speedMps:15,id:'b',startDelayS:20})];
  const result=await simulateThreat({query:flatQuery,devices:[device],routes,target:{...DEFAULT_TARGET},environment:{...DEFAULT_ENV},core:[0,0,0],simultaneous:true});
  assert.equal(result.summary.targetCount,2);
+ assert.equal(result.summary.detectedTargetCount,2);assert.equal(result.summary.targetDetectionRate,1);
  assert.ok(result.frames.some(f=>f.targets.length===1&&f.time<20),'b 起飞前帧内只有 a');
  assert.ok(result.frames.some(f=>f.targets.length===2),'汇合后帧内两架');
  assert.ok(result.frames.some(f=>f.targets.length===1&&f.time>routes[0].duration),'a 到达后帧内只剩 b');

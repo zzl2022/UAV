@@ -138,7 +138,7 @@ def centered(doc, text, size, *, bold=False, keep=False):
 
 def render(ctx, chapters, toc=None):
     if chapters is BRIEF:
-        from .brief_content import render_brief
+        from .brief_standard import render_brief
         return render_brief(ctx)
     full = chapters is FULL
     p = ctx["activePlan"]
@@ -243,7 +243,7 @@ def compact(text):
 
 def verify(pdf, chapters, ctx):
     if chapters is BRIEF:
-        from .brief_content import verify_brief_pdf
+        from .brief_standard import verify_brief_pdf
         return verify_brief_pdf(pdf, ctx), {}, ""
     import pymupdf
     with pymupdf.open(pdf) as doc:
@@ -317,7 +317,7 @@ def export_formal(ctx, target, stem, convert=True):
         ctx["meta"].update(converter={"soffice":"LibreOffice","word":"Microsoft Word"}[converter] if convert else "未转换",
                            validation="中文、章节、图件及页码核验通过" if convert else "未校验 PDF")
         toc={}
-        brief_scales=[0.8,0.72,0.65] if chapters is BRIEF else []
+        brief_scales=[1.0] if chapters is BRIEF else []
         attempts=len(brief_scales) if chapters is BRIEF else 4
         for attempt in range(attempts):
             if chapters is BRIEF:

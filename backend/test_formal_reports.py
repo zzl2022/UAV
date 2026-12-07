@@ -8,7 +8,8 @@ import tempfile
 
 import pytest
 from PIL import Image, ImageColor
-from backend.plan_export.brief_coverage import DISTANCE_COLORS
+from backend.plan_export.brief_coverage import MONO_DISTANCE_COLORS
+from backend.plan_export.brief_standard import figure_caption
 
 from backend.test_plan_export_api import request
 from backend.plan_export.platform_payload import payload_from_platform
@@ -128,13 +129,13 @@ def test_brief_context_structure_and_dynamic_inputs(scene,spacing,levels,budget,
     doc=render(ctx,BRIEF)
     titles=[p.text for p in doc.paragraphs if p.style.name=="Heading 1"]
     assert titles==[title for title,_ in BRIEF]
-    assert len(doc.tables)==5 and len(doc.inline_shapes)==2
+    assert len(doc.tables)==7 and len(doc.inline_shapes)==2
     texts=[p.text for p in doc.paragraphs]
     overview=texts.index("一、部署方案概述")
     first,second=texts[overview+1:overview+3]
     assert ctx["activePlan"]["name"] in first and str(spacing) in first
     assert "贪心" not in first and "反删" not in first and "候选迭代" not in first
-    assert all(item in second for item in ("部署设计","覆盖推演","多维择优","多威胁鲁棒性","电磁兼容"))
+    assert all(item in second for item in ("部署设计","覆盖推演","多维择优","多威胁鲁棒性","目标检出率"))
     captions=[p.text for p in doc.paragraphs if re.match(r"^表\d+ ",p.text)]
     assert captions[:4]==["表1 分区域部署数量","表2 装备类型、型号、数量与主要任务","表3 可移动警车补盲详情","表4 四种工况覆盖与盲区比较"]
     assert "见表1、2、3" in texts[texts.index("二、装备部署详情")+1]
@@ -282,22 +283,25 @@ def test_brief_figures_are_current_multi_height_pngs_and_honor_exclusions():
         sample["agl"]=(30,60,100)[index%3]
     ctx=payload_from_platform(req)
     images=[]
-    for device in ctx["brief"]["pair"]["devices"]:
+    for figure_index,device in enumerate(ctx["brief"]["pair"]["devices"],1):
         assert device["heights"]==[30.0,60.0,100.0]
         assert device["heightM"]==60.0 and device["rayMeta"]["radialStepM"]==20.0
         image=Image.open(BytesIO(ctx["figures"][device["figureKey"]]))
         assert image.format=="PNG" and image.size==(1400,1400)
         images.append(image.tobytes())
         pixels=list(image.get_flattened_data())
-        assert pixels.count(ImageColor.getrgb(DISTANCE_COLORS[0]))>500, "1 公里内连续覆盖区域必须真实着色"
-        caption=next(p.text for p in render(ctx,BRIEF).paragraphs if re.match(r"^图\d+ ",p.text) and device["id"] in p.text)
-        assert "60米高度层" in caption and f"显示半径{device['radiusM']/1000:g}公里" in caption
+        assert pixels.count(ImageColor.getrgb(MONO_DISTANCE_COLORS[0]))>500, "1 公里内连续覆盖区域必须真实着色"
+        assert all(r==g==b for r,g,b in image.get_flattened_data())
+        caption=figure_caption(ctx,device,figure_index)
+        assert caption in [p.text for p in render(ctx,BRIEF).paragraphs]
+        assert "60米高度层" in caption and device['id'] not in caption
+        assert f"显示半径{device['radiusM']/1000:g}公里" in caption
     assert images[0]!=images[1]
-    assert any(pixel==(216,107,118) for pixel in Image.open(BytesIO(ctx["figures"][ctx["brief"]["pair"]["devices"][0]["figureKey"]])).get_flattened_data())
+    before=ctx["figures"][ctx["brief"]["pair"]["devices"][0]["figureKey"]]
     req["buildingExclusions"]=[]
     ctx=payload_from_platform(req)
     image=Image.open(BytesIO(ctx["figures"][ctx["brief"]["pair"]["devices"][0]["figureKey"]]))
-    assert not any(pixel==(216,107,118) for pixel in image.get_flattened_data())
+    assert before!=ctx["figures"][ctx["brief"]["pair"]["devices"][0]["figureKey"]]
 
 
 @pytest.mark.parametrize(("verdict","expected"),[("pass","通过"),("degraded","存在提示／降额"),("fail","未通过"),(None,"未评估")])
@@ -329,7 +333,7 @@ def test_full_daily_schedule_accepts_identity_bound_to_active_plan():
 def test_brief_daily_schedule_is_conditional_and_ordered():
     req=fixture()
     doc=render(payload_from_platform(req),BRIEF)
-    assert len(doc.tables)==5
+    assert len(doc.tables)==7
     assert not any("逐车排班" in p.text for p in doc.paragraphs)
     identity={"runId":req["run"]["runId"],"planId":"balanced","conditionId":"nominal"}
     req["review"]["daily"]={"schema":"fleet-schedule/1","status":"scheduled","identity":identity,
@@ -340,11 +344,11 @@ def test_brief_daily_schedule_is_conditional_and_ordered():
         ]}]}
     doc=render(payload_from_platform(req),BRIEF)
     captions=[p.text for p in doc.paragraphs if re.match(r"^表\d+ ",p.text)]
-    assert len(doc.tables)==6
+    assert len(doc.tables)==8
     assert captions[3]=="表4 日常部署逐车排班" and captions[4]=="表5 四种工况覆盖与盲区比较"
-    schedule=doc.tables[3]
-    assert [cell.text for cell in schedule.rows[0].cells]==["车辆","开始","结束","事件","点位／去向","服务盲点数"]
-    assert schedule.rows[2].cells[3].text=="转移"
+    schedule=doc.tables[5]
+    assert [cell.text for cell in schedule.rows[0].cells]==["车辆","开始时间","结束时间","任务","服务点位或去向","服务盲点数"]
+    assert schedule.rows[2].cells[3].text=="点位转移"
 
 
 def test_brief_conditions_blindness_and_attachment_expression_matrix():
@@ -353,29 +357,29 @@ def test_brief_conditions_blindness_and_attachment_expression_matrix():
     req["report"]["plans"][0]["sites"][0]["installation"]="警车移动部署"
     ctx=payload_from_platform(req)
     doc=render(ctx,BRIEF)
-    coverage=doc.tables[3]
-    assert [cell.text for cell in coverage.rows[0].cells]==["工况","全域覆盖率","核心区覆盖率","盲区占比"]
+    coverage=doc.tables[5]
+    assert [cell.text for cell in coverage.rows[0].cells]==["评估工况","全域覆盖率","核心区覆盖率","采样盲区占比"]
     assert [row.cells[0].text for row in coverage.rows[1:]]==["理想基线情况","无人机无线电静默","环境电磁干扰","气象与噪声干扰"]
     assert coverage.rows[3].cells[1].text=="缺失" and coverage.rows[4].cells[1].text=="缺失"
     attachment=doc.tables[-1]
-    assert [cell.text for cell in attachment.rows[0].cells]==["编号","型号","距核心（m）","东向坐标（m）","北向坐标（m）","高程（m）"]
+    assert [cell.text.replace('\n','') for cell in attachment.rows[0].cells]==["设备名称","型号与功能名称","距核心（米）","东向坐标（米）","北向坐标（米）","高程（米）"]
     assert "（车载）" in attachment.rows[1].cells[1].text
     assert not any(p.text.startswith("注：") for p in doc.paragraphs)
     text="\n".join(p.text for p in doc.paragraphs)
     assert text.index("（一）工况说明")<text.index("（二）盲区分析")<text.index("（三）电磁兼容分析")
-    assert "单机单点入侵" in text
+    assert "控制变量方法" in text
 
 
 @pytest.mark.parametrize(("repair","expected"),[
     (None,"未运行"),
-    ({"conditionId":"nominal","beforeBlindCount":3,"afterBlindCount":1,"addedDeviceCount":2,"status":"partial"},"部分补盲"),
+    ({"conditionId":"nominal","beforeBlindCount":3,"afterBlindCount":1,"addedDeviceCount":2,"status":"partial"},"部分完成"),
     ({"conditionId":"nominal","beforeBlindCount":3,"afterBlindCount":0,"addedDeviceCount":2,"status":"covered"},"当前采样盲点已消除"),
 ])
 def test_brief_repair_expression_matrix(repair,expected):
     req=fixture()
     req["report"]["plans"][0]["derivation"]=repair or {}
     doc=render(payload_from_platform(req),BRIEF)
-    assert doc.tables[2].rows[1].cells[-1].text==expected
+    assert doc.tables[4].rows[1].cells[-1].text==expected
 
 
 def test_brief_zero_and_missing_blindspots_are_not_conflated():
@@ -383,11 +387,11 @@ def test_brief_zero_and_missing_blindspots_are_not_conflated():
     metric=req["report"]["plans"][0]["metrics"][0]
     metric.update(covered=metric["total"],coverageRate=1.0,coreCoverageRate=1.0,blindRate=0.0)
     doc=render(payload_from_platform(req),BRIEF)
-    assert "当前工况无采样盲点" in "\n".join(p.text for p in doc.paragraphs)
+    assert "当前工况无未覆盖采样点" in "\n".join(p.text for p in doc.paragraphs)
     req=fixture()
     req["report"]["plans"][0]["metrics"][0]["covered"]=None
     doc=render(payload_from_platform(req),BRIEF)
-    assert "盲点统计缺失" in "\n".join(p.text for p in doc.paragraphs)
+    assert "未提供有效盲点统计" in "\n".join(p.text for p in doc.paragraphs)
 
 
 @pytest.mark.parametrize("ids",[None,[],["balanced","balanced"],["balanced","coverage","economy","balanced"],["missing"]])
@@ -427,14 +431,14 @@ def test_brief_daily_only_belongs_to_identity_matching_active_module():
 
 
 @pytest.mark.parametrize("count",[1,2,3])
-def test_brief_modular_real_pdf_is_fixed_3n_pages(count,tmp_path):
+def test_brief_modular_real_pdf_has_cover_and_naturally_paginated_modules(count,tmp_path):
     from backend.server import plan_export_document, plan_export_health
     if not plan_export_health().get("converters"):
         pytest.skip("未安装 Word 或 LibreOffice，跳过真实 PDF 转换")
     ids=["balanced","coverage","economy"][:count]
     req=fixture(plan_ids=ids)
     outcome=plan_export_document(req,outdir=tmp_path/str(count))
-    assert outcome["data"] and outcome["pages"]==3*count
+    assert outcome["data"] and outcome["pages"]>=1+4*count
     assert outcome["payload"]["selectedPlanIds"]==ids
     assert [module["activePlan"]["id"] for module in outcome["payload"]["briefModules"]]==ids
     expected_title="合成街区区域反无装备优化部署方案（精简版）（"+"、".join(

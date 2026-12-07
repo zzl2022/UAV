@@ -287,6 +287,8 @@ export async function simulateThreat({query,devices,routes,target,environment,co
  const overflowed=new Set(frames.flatMap(f=>f.overflow.map(o=>o.targetId)));
  const summary={
   targetCount:routes.length,
+  detectedTargetCount:firsts.length,
+  targetDetectionRate:routes.length?firsts.length/routes.length:null,
   meanFirstDetectionTime:firsts.length?firsts.reduce((a,b)=>a+b,0)/firsts.length:null,
   meanDetectedFraction:fractions.reduce((a,b)=>a+b,0)/Math.max(1,fractions.length),
   minDetectedFraction:Math.min(...fractions),
