@@ -11,6 +11,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import pymupdf
 from docx import Document
+from docx.enum.table import WD_ALIGN_VERTICAL
+from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml.ns import qn
 from backend.plan_export.platform_payload import payload_from_platform
 from backend.plan_export.brief_standard import verify_brief_pdf, figure_caption, plan_title
@@ -51,7 +53,13 @@ def check(request_path, pdf_path, docx_path=None, render_dir=None):
         doc=Document(docx_path)
         assert doc.styles['Normal'].font.size.pt==12 and doc.styles['Title'].font.size.pt==15
         paragraphs=list(doc.paragraphs)
+        for p in doc.paragraphs:
+            if re.match(r'^表\d+ ',p.text):
+                assert p.alignment==WD_ALIGN_PARAGRAPH.CENTER,'表题须居中'
         for table in doc.tables:
+            if table.rows[0]._tr.xpath('./w:trPr/w:tblHeader'):
+                assert all(cell.vertical_alignment==WD_ALIGN_VERTICAL.CENTER for cell in table.rows[0].cells),'表头须垂直居中'
+                assert all(p.alignment==WD_ALIGN_PARAGRAPH.CENTER for cell in table.rows[0].cells for p in cell.paragraphs),'表头须水平居中'
             for row in table.rows:
                 for cell in row.cells:
                     assert not re.search('[A-Za-z]',cell.text),'表格中存在未翻译的英文内容'

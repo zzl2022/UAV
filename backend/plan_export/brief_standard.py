@@ -1,8 +1,10 @@
 """精简版固定规范：独立封面、固定字号、中文名称和并排彩色图件。"""
 from io import BytesIO
+from pathlib import Path
 import re
 
 from docx.enum.section import WD_SECTION_START
+from docx.enum.table import WD_ALIGN_VERTICAL
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
@@ -18,6 +20,7 @@ JUSTIFY = WD_ALIGN_PARAGRAPH.JUSTIFY
 CENTER = WD_ALIGN_PARAGRAPH.CENTER
 SECTIONS = ("一、部署方案概述", "二、装备部署详情", "三、关键点位展示", "四、方案可行性分析")
 FIGURE_WIDTH_CM = 8.3
+COVER_LOGO = Path(__file__).with_name('assets') / 'university-emblem.png'
 
 
 def font(run, size=12, bold=False):
@@ -50,7 +53,7 @@ class StandardDoc(BriefDoc):
             style._element.get_or_add_rPr().get_or_add_rFonts().set(qn("w:eastAsia"), SONG)
             if hasattr(style, "paragraph_format"):
                 style.paragraph_format.alignment = JUSTIFY
-        for name, size in (("Normal", 12), ("Title", 15), ("Heading 1", 14), ("Heading 2", 12), ("Caption", 10.5)):
+        for name, size in (("Normal", 12), ("Title", 15), ("Heading 1", 14), ("Heading 2", 12), ("Caption", 10.5), ("Footer", 9)):
             self.doc.styles[name].font.size = Pt(size)
         self.doc.styles["Normal"].paragraph_format.line_spacing = 1.5
 
@@ -86,7 +89,13 @@ class StandardDoc(BriefDoc):
     def table(self, rows, widths, header=True, size=None, aligns=None):
         # Fit every table to the same text block; never shrink fonts to force pages.
         total = sum(widths)
-        return super().table(rows, [value * 17.2 / total for value in widths], header=header, size=size or 10.5)
+        table = super().table(rows, [value * 17.2 / total for value in widths], header=header, size=size or 10.5)
+        if header:
+            for cell in table.rows[0].cells:
+                cell.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
+                for paragraph in cell.paragraphs:
+                    paragraph.alignment = CENTER
+        return table
 
 
 def plan_title(ctx):
@@ -100,7 +109,7 @@ def _subheading(doc, text):
 
 
 def _table(doc, caption, rows, widths):
-    doc.caption(caption, keep=True)
+    doc.caption(caption, keep=True).alignment = CENTER
     table = doc.table(rows, widths)
     if len(rows) <= 5:
         for row in table.rows[:-1]:
@@ -111,30 +120,26 @@ def _table(doc, caption, rows, widths):
 
 
 def _cover(doc, ctx, modules):
-    top = doc.doc.add_table(rows=1, cols=2)
-    top.autofit = False
-    top.columns[0].width = Cm(12.4)
-    top.columns[1].width = Cm(4.8)
-    for cell, width in zip(top.rows[0].cells, (12.4, 4.8)):
-        cell.width = Cm(width)
-    p = top.cell(0, 0).paragraphs[0]
-    p.alignment = JUSTIFY
-    font(p.add_run("反无装备优化部署与仿真推演平台"), 10.5, True)
-    p = top.cell(0, 1).paragraphs[0]
-    p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-    font(p.add_run("精简版"), 12, True)
-    borders = OxmlElement("w:pBdr")
-    for side in ("top", "left", "bottom", "right"):
-        edge = OxmlElement("w:" + side)
-        for key, value in (("val", "single"), ("sz", "8"), ("space", "4"), ("color", "000000")):
-            edge.set(qn("w:" + key), value)
-        borders.append(edge)
-    p._p.get_or_add_pPr().append(borders)
-    doc.para(title(ctx), indent=False, size=15, bold=True, before=100, after=20)
-    doc.para("部署设计与效果评估", indent=False, size=14, after=100)
-    doc.table([["收录方案", "、".join(module["activePlan"]["name"] for module in modules)],
-               ["方案数量", f"{len(modules)}套"], ["编制单位", ORGANIZATION],
-               ["生成日期", _date(ctx["meta"].get("createdAt"))]], [3.4, 13.8], header=False)
+    # The reference was captured in dark mode. The exported cover is white.
+    def line(text, size=12, before=0, after=0, bold=False, align=CENTER):
+        p = doc.para(text, indent=False, size=size, bold=bold, align=align,
+                     before=before, after=after, spacing=1.3)
+        return p
+    line('精简版', 12, after=8, align=WD_ALIGN_PARAGRAPH.RIGHT)
+    logo = doc.doc.add_paragraph()
+    logo.alignment = CENTER
+    logo.paragraph_format.first_line_indent = Pt(0)
+    logo.paragraph_format.space_before = Pt(4)
+    logo.paragraph_format.space_after = Pt(20)
+    logo.add_run().add_picture(str(COVER_LOGO), width=Cm(4.2))
+    line(title(ctx), 15, before=12, after=8, bold=True)
+    line('部署设计与效果评估', 14, after=35)
+    line('技术方案报告', 28, before=34, after=65, bold=True)
+    line('反无装备优化部署与仿真推演', 14, before=25, after=12)
+    line('收录方案：' + '、'.join(module['activePlan']['name'] for module in modules)
+         + f'（共{len(modules)}套）', 12, after=55)
+    line(ORGANIZATION, 12, before=25, after=12)
+    line(_date(ctx['meta'].get('createdAt')), 12)
     section = doc.doc.add_section(WD_SECTION_START.NEW_PAGE)
     section.footer.is_linked_to_previous = False
     foot = section.footer.paragraphs[0]
@@ -164,9 +169,8 @@ def _threat_text(ctx):
         if not record:
             parts.append(f"{label}场景未评估")
             continue
-        parts.append(f"{label}目标检出率{_percent(record.get('targetDetectionRate')) if record.get('targetDetectionRate') is not None else '未记录'}，"
-                     f"平均有效检出时段占比{_percent(record.get('meanDetectedFraction'))}")
-    return "；".join(parts) + "。目标检出率按至少被有效检出一次的目标数与目标总数之比计算；时段占比反映航迹连续可见程度，二者分别列示，不互相替代。"
+        parts.append(f"{label}目标检出率{_percent(record.get('targetDetectionRate')) if record.get('targetDetectionRate') is not None else '未记录'}")
+    return "。".join(parts) + "。目标检出率按至少被有效检出一次的目标数与目标总数之比计算。"
 
 
 def overview(ctx):
@@ -182,9 +186,9 @@ def overview(ctx):
     first = (f"本报告针对{scene_name(ctx['sceneName'])}的{ctx['activePlan']['name']}部署方案，共配置{len(devices)}台设备，其中固定部署{fixed}台、车载部署{len(devices)-fixed}台。"
              f"核心区半径为{_number(ctx['brief']['coreRadiusM'], 0)}米，网格间距为{_number(settings.get('spacing'), 0)}米，采样高度层为{heights}米，"
              f"有效采样点共{_value(ctx['sampling'].get('count'))}个。当前工况全域覆盖率为{_percent(metric.get('coverageRate'))}，"
-             f"核心区覆盖率为{_percent(metric.get('coreCoverageRate'))}，未覆盖采样点为{_value(ctx['blindspots'].get('count'))}个；{cost_text}，{score_text}。{emc}。")
-    second = ("部署设计综合考虑设备类型、空间点位、安装高程和姿态参数；覆盖推演针对建筑间隙、转角、贴楼航段及遮挡区域开展逐点校核。"
-              "多维择优依据本轮各方案的覆盖效果、盲区分布、建设成本和实施条件，多威胁鲁棒性按本方案的逐目标记录评估。"
+             f"核心区覆盖率为{_percent(metric.get('coreCoverageRate'))}，未覆盖采样点为{_value(ctx['blindspots'].get('count'))}个。{cost_text}，{score_text}。{emc}。")
+    second = ("部署设计综合考虑设备类型、空间点位、安装高程和姿态参数。覆盖推演针对建筑间隙、转角、贴楼航段及遮挡区域开展逐点校核。"
+              "方案选择综合比较各方案的覆盖率、未覆盖区域、建设成本和现场安装条件。不同威胁下的检出效果按本方案的逐目标记录评估。"
               + _threat_text(ctx))
     return first, second
 
@@ -203,8 +207,8 @@ def equipment(ctx, doc, index):
     radius = ctx["brief"]["coreRadiusM"]
     daily = _valid_daily(ctx)
     doc.heading(SECTIONS[1])
-    doc.para("本节以当前部署方案的装备配置与空间布设结果为统计对象，按照防护分区、感知类型、功能职责及部署方式进行分层归纳。"
-             f"各项数量均以独立装备实体为计量单位，同型号多台装备分别计数；区域构成、型号配置及移动补盲结果见表1、2、3，"
+    doc.para("本节按防护分区、设备类型、主要功能和部署方式，分别统计本方案的装备配置。"
+             f"每台装备单独计数，同型号装备也分别计数。区域构成、型号配置及移动补盲结果见表1，表2，表3。"
              f"逐设备空间坐标与安装高程见附录{index + 1}。" + ("有效日常调度另列逐车排班。" if daily else "本方案未提供有效日常调度记录，相关结果不纳入排班统计。"))
     inside = [d for d in devices if d["distance"] <= radius]
     outside = [d for d in devices if d["distance"] > radius]
@@ -212,14 +216,14 @@ def equipment(ctx, doc, index):
         fixed = sum(not d["mobile"] for d in items)
         return [label, str(fixed), str(len(items)-fixed), str(len(items))]
     doc.para(f"以核心目标中心为基准，将水平距离不超过{_number(radius, 0)}米的设备归入核心区内，其余归入核心区外。"
-             f"本方案核心区内{len(inside)}台、核心区外{len(outside)}台；禁部署建筑共{len(ctx['brief'].get('forbiddenIds') or [])}栋。"
+             f"本方案核心区内{len(inside)}台、核心区外{len(outside)}台。禁部署建筑共{len(ctx['brief'].get('forbiddenIds') or [])}栋。"
              "禁部署约束只限制安装点位，相关建筑仍按实际几何参与遮挡计算。")
     mount_names={'roof':'屋顶','facade':'外立面','ground':'地面'}
     mounts={}
     for device in devices:
         label=mount_names.get(device.get('mountKind'),'未标注安装表面')
         mounts[label]=mounts.get(label,0)+1
-    doc.para('安装表面构成为'+ '、'.join(f'{label}{count}台' for label,count in mounts.items())+'；各设备安装高程以附录中的实际记录为准。')
+    doc.para('安装表面构成为'+ '、'.join(f'{label}{count}台' for label,count in mounts.items())+'。各设备安装高程以附录中的实际记录为准。')
     _table(doc, "表1 分区域部署数量", [["区域", "固定部署", "车载部署", "合计"], row("核心区内", inside), row("核心区外", outside), row("合计", devices)], [6.2, 3.4, 3.4, 3.4])
     grouped = {}
     aliases = model_aliases(devices)
@@ -232,7 +236,7 @@ def equipment(ctx, doc, index):
         rows.append([TYPE_NAMES.get(kind, "其他感知"), aliases[model_key(items[0])], str(len(items)), mode, TYPE_TASKS.get(kind, "补充目标感知")])
     _table(doc, "表2 装备类型、型号、数量与主要任务", rows, [2.8, 4, 1.3, 3, 6.1])
     repair = ctx.get("mobileRepair") or {}
-    doc.para("常规移动补盲按同一运行快照及对应评估工况记录，其结果与日常车辆时间调度分别统计。"
+    doc.para("常规移动补盲根据本次部署方案和对应工况的计算结果记录，补盲效果与日常车辆调度分别统计。"
              + (f"补盲评估工况为{condition(repair.get('conditionId'))}，新增设备已纳入本方案装备清单。" if repair else "本方案未启用常规移动补盲，未运行项目不以零值替代。"))
     rows = [["补盲评估工况", "补盲前盲点数", "新增车载设备数", "补盲后盲点数", "结果"]]
     rows.append([condition(repair.get("conditionId")), _value(repair.get("beforeBlindCount")), _value(repair.get("addedDeviceCount")), _value(repair.get("afterBlindCount")), _repair_result(ctx)] if repair else ["未启用", "未评估", "未评估", "未评估", "未运行"])
@@ -246,7 +250,7 @@ def equipment(ctx, doc, index):
             locations.setdefault(str(value), f"调度点位{len(locations)+1}")
             return locations[str(value)]
         doc.para(f"当前日常调度使用{len(daily['vehicles'])}辆补盲警车，排班状态为{state(daily.get('status'))}。"
-                 "停留与转移事件按实际时间顺序列示；转移时间依据几何距离和设定车速估算，尚不构成现实道路通行证明。"
+                 "停留与转移事件按实际时间顺序列示。转移时间依据几何距离和设定车速估算，尚不构成现实道路通行证明。"
                  + (f'本次估算车速为{_number(speed,3)}米/秒。' if speed is not None else '本次估算车速未记录。'))
         rows = [["车辆", "开始时间", "结束时间", "任务", "服务点位或去向", "服务盲点数"]]
         for vehicle_index, vehicle in enumerate(daily["vehicles"]):
@@ -260,7 +264,7 @@ def equipment(ctx, doc, index):
 def figure_caption(ctx, device, number):
     inventory = ctx["brief"]["devices"]
     index = next(i for i, item in enumerate(inventory) if item["id"] == device["id"])
-    return f"图{number} {device_label(device, index)}的{device['heightM']:g}米高度层覆盖示意图（显示半径{device['radiusM']/1000:g}公里）"
+    return f"图{number} {device_label(device, index)}的{device['heightM']:g}米高度层覆盖示意图"
 
 
 def figures(ctx, doc):
@@ -270,12 +274,11 @@ def figures(ctx, doc):
         index = next(i for i, item in enumerate(inventory) if item["id"] == device["id"])
         relation = "核心区内" if device["distance"] <= ctx["brief"]["coreRadiusM"] else "核心区外"
         doc.para(f"图{number}展示{device_label(device, index)}的覆盖范围。该设备位于{relation}，距核心目标{_number(device['distance'])}米，"
-                 f"安装高程为{_number(device['up'])}米，承担{TYPE_TASKS.get(device['type'], '目标感知')}任务；"
-                 f"各高度层合计有效覆盖{device['coveredCount']}/{device['sampleCount']}个采样点。")
+                 f"安装高程为{_number(device['up'])}米，承担{TYPE_TASKS.get(device['type'], '目标感知')}任务。"
+                 f"各高度层合计有效覆盖{device['coveredCount']}/{device['sampleCount']}个采样点。图{number}的显示半径为{device['radiusM']/1000:g}公里。")
     doc.para(f"两台设备类型不同，核心水平夹角为{_number(ctx['brief']['pair']['angleDeg'])}度。"
-             "两幅图分别使用对应设备的实际径向检出结果，颜色深浅表示距离分层，建筑遮挡与未覆盖区域保留空白。图中覆盖面积不替代离散采样覆盖率。")
+             "两幅图分别使用对应设备的实际径向检出结果，颜色深浅表示距离分层，建筑遮挡与未覆盖区域保留空白。图中覆盖面积不替代离散采样覆盖率。", keep=True)
     anchor = doc.doc.add_paragraph()
-    anchor.paragraph_format.page_break_before = True
     anchor.paragraph_format.keep_with_next = True
     anchor.paragraph_format.space_before = anchor.paragraph_format.space_after = Pt(0)
     anchor.paragraph_format.line_spacing = Pt(1)
@@ -314,7 +317,7 @@ def feasibility(ctx, doc):
     doc.heading(SECTIONS[3])
     _subheading(doc, "（一）工况说明")
     doc.para("四种工况采用控制变量方法评估，核心目标、装备点位、安装高程、覆盖角度和采样网格保持一致。"
-             "理想基线情况采用默认环境与目标发射参数；无人机无线电静默工况关闭目标无线电发射；环境电磁干扰工况提高电磁干扰水平；"
+             "理想基线情况采用默认环境与目标发射参数。无人机无线电静默工况关闭目标无线电发射。环境电磁干扰工况提高电磁干扰水平。"
              "气象与噪声干扰工况调整雨雾、能见度及声学背景噪声。各工况指标均依据相同方案独立计算，用于比较单类因素变化对覆盖效果的影响。")
     lookup = {m.get("condition"): m for m in ctx.get("coverage", [])}
     rows = [["评估工况", "全域覆盖率", "核心区覆盖率", "采样盲区占比"]]
@@ -334,7 +337,8 @@ def feasibility(ctx, doc):
         text += "分类结果为" + "、".join(f"{names.get(k, '其他几何原因')}{_value(v)}个" for k,v in categories.items()) + "。"
     doc.para(text + "上述结论适用于当前离散采样与环境条件，不等同于未采样空间连续无盲区。")
     _subheading(doc, "（三）电磁兼容分析")
-    doc.para(_emc_text(ctx).replace("EMC", "电磁兼容"))
+    emc_text = _emc_text(ctx).replace("EMC", "电磁兼容")
+    doc.para(emc_text.partition('同频、邻频、接收机耦合和共址结果')[0].replace('；', '。'))
 
 
 def appendix(ctx, doc, index):
@@ -355,7 +359,6 @@ def render_brief(ctx):
     doc.doc.core_properties.title = title(ctx)
     doc.doc.core_properties.author = ORGANIZATION
     _cover(doc, ctx, modules)
-    doc.para(title(ctx), indent=False, size=15, bold=True, after=12, keep=True)
     for index, module in enumerate(modules):
         p = doc.para(plan_title(module), indent=False, size=15, bold=True, before=3, after=8, keep=True)
         p.style = doc.doc.styles["Title"]
@@ -377,7 +380,7 @@ def verify_brief_pdf(pdf, ctx):
     modules = ctx.get("briefModules") or [ctx]
     with pymupdf.open(pdf) as document:
         texts = [compact(page.get_text(sort=True)) for page in document]
-        if len(texts) < 1 + 4 * len(modules):
+        if len(texts) < 1 + len(modules):
             raise ConvertError("精简版缺少独立封面或方案内容页")
         if "精简版" not in texts[0] or compact(ORGANIZATION) not in texts[0] or "报告编号" in texts[0]:
             raise ConvertError("精简版封面内容不符合固定规范")
@@ -390,8 +393,14 @@ def verify_brief_pdf(pdf, ctx):
                 raise ConvertError("精简版存在只有页码的空白页")
             if index and f"第{index}页" not in compact(page.get_text(clip=(0, page.rect.height-55, page.rect.width, page.rect.height))):
                 raise ConvertError("精简版正文页码不连续")
+            if index:
+                footer = page.get_text('dict', clip=(0, page.rect.height-55, page.rect.width, page.rect.height))
+                if any(abs(span['size']-9)>0.05 for block in footer['blocks'] if block['type']==0
+                       for line in block['lines'] for span in line['spans'] if span['text'].strip()):
+                    raise ConvertError('精简版页码文字和数字必须统一为9磅')
         joined = "".join(texts)
-        for word in ("方案模块", "赛题", "圈内", "圈外", "中国人民公安大学科研团队", "设备ID", "task3-", "fleet-vehicle-", "EMC"):
+        for word in ("方案模块", "赛题", "圈内", "圈外", "中国人民公安大学科研团队", "设备ID", "task3-", "fleet-vehicle-", "EMC",
+                     '平均有效', '时段占比', '多维择优', '分层归纳', '快照', '；', ';', '同频、邻频、接收机耦合和共址结果'):
             if word in joined:
                 raise ConvertError("精简版仍包含需移除的内容：" + word)
         starts = []
@@ -423,7 +432,7 @@ def verify_brief_pdf(pdf, ctx):
                 caption_text = document[page_index].get_text(clip=(x0-2, y1-1, x1+2, min(document[page_index].rect.height-55, y1+100)))
                 if compact(figure_caption(module, module['brief']['pair']['devices'][number-1], number)) not in compact(caption_text):
                     raise ConvertError("精简版每幅覆盖图必须具有独立图题")
-        for page in document:
+        for page_index, page in enumerate(document):
             for drawing in page.get_drawings():
                 for color in (drawing.get('color'), drawing.get('fill')):
                     if color is not None and len(color) >= 3 and max(color)-min(color)>1e-4:

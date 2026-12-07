@@ -141,7 +141,7 @@ try{
      'data=json.load(sys.stdin)',
      'ctx=payload_from_platform(data["request"])',
      'pages=verify_brief_pdf(data["path"],ctx)',
-     'print(json.dumps({"pages":pages,"images":2*len(ctx["briefModules"]),"deviceIds":ctx["selectedPlanIds"]}))',
+     'print(json.dumps({"pages":pages,"images":1+2*len(ctx["briefModules"]),"coverageImages":2*len(ctx["briefModules"]),"coverImages":1,"deviceIds":ctx["selectedPlanIds"]}))',
     ].join('\n')],{encoding:'utf8',input:JSON.stringify({request,path})});
     checked=JSON.parse(checkOutput.trim().split(/\r?\n/).at(-1));
    }else{
