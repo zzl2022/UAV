@@ -109,3 +109,55 @@ def test_height_layer_prefers_60_and_ray_validation_rejects_wrong_steps():
     data["devices"]["dev-1"]["rays"][0]["segments"] = [[500.0, 100.0]]
     with pytest.raises(PayloadError, match="无序或越界"):
         _validate_rays({"rays": data}, normalized, radius, 60.0, [{"agl": 60.0}])
+
+
+def test_distance_bands_have_distinct_perceived_lightness_and_correct_radii():
+    def lightness(color):
+        rgb = [int(color[index:index + 2], 16) / 255 for index in (1, 3, 5)]
+        linear = [value / 12.92 if value <= .04045 else ((value + .055) / 1.055) ** 2.4 for value in rgb]
+        luminance = sum(value * weight for value, weight in zip(linear, (.2126, .7152, .0722)))
+        return 116 * luminance ** (1 / 3) - 16
+
+    levels = [lightness(color) for color in DISTANCE_COLORS]
+    assert all(b - a >= 10 for a, b in zip(levels, levels[1:])), "相邻距离色带需有明确明度差"
+    image = render_coverage(spec(rays()))
+    scale = 1080 / 7000
+    for distance, color in zip((900, 1500, 2500, 3250), DISTANCE_COLORS):
+        # Sample well inside each physical band, away from labels and boundaries.
+        angle = math.radians(40)
+        pixel = (round(700 + math.sin(angle) * distance * scale),
+                 round(610 - math.cos(angle) * distance * scale))
+        assert image.getpixel(pixel) == tuple(int(color[j:j + 2], 16) for j in (1, 3, 5))
+
+
+def test_subpixel_edges_are_antialiased_without_changing_input_or_output_size():
+    import copy
+
+    data = spec(rays())
+    original = copy.deepcopy(data)
+    image = render_coverage(data)
+    assert data == original, "图像润色不得改写覆盖实判或几何输入"
+    assert image.size == (1400, 1400) and image.mode == "RGB", "PDF图片占位尺寸保持不变"
+    color = tuple(int(DISTANCE_COLORS[-1][j:j + 2], 16) for j in (1, 3, 5))
+    edge_colors = set(image.crop((1100, 280, 1170, 330)).get_flattened_data())
+    interpolated = []
+    for pixel in edge_colors:
+        fractions = [(255 - value) / (255 - channel) for value, channel in zip(pixel, color)]
+        if all(.05 < value < .95 for value in fractions) and max(fractions) - min(fractions) < .08:
+            interpolated.append(pixel)
+    assert len(interpolated) >= 5, "曲线边缘需有多个亚像素过渡，不能直接以整数像素硬描边"
+
+
+def test_dense_building_outlines_do_not_allocate_a_full_canvas_mask_per_building(monkeypatch):
+    original_new = Image.new
+    large_masks = []
+    def new_image(mode, size, *args, **kwargs):
+        if mode == "1" and size[0] >= 1400 and size[1] >= 1400:
+            large_masks.append(size)
+        return original_new(mode, size, *args, **kwargs)
+    monkeypatch.setattr(Image, "new", new_image)
+    buildings = [{"id": str(index), "rings": [[[index * 40, 0, 800], [index * 40 + 30, 0, 800],
+                                               [index * 40 + 30, 0, 830], [index * 40, 0, 830]]]}
+                 for index in range(24)]
+    render_coverage(spec(rays(), buildings=buildings))
+    assert large_masks == [], "高分辨率建筑描边不得为每栋建筑分配整幅图片大小的遮罩"

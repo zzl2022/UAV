@@ -154,6 +154,9 @@ def document_context(request, plan, kind, version):
     repair = plan.get("derivation") or {}
     threats = {k: v["summary"] for k, v in ((report.get("threatsByPlan") or {}).get(pid) or {}).items()
                if isinstance(v, dict) and isinstance(v.get("summary"), dict) and v["summary"]}
+    if kind == "brief":
+        from .brief_metrics import threat_metrics
+        threats = threat_metrics((report.get("threatsByPlan") or {}).get(pid))
     if kind == "full":
         platform_panels, platform_figures = _bind_platform_panels(
             review, identity, scene["name"], kind, bool(threats))

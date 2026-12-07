@@ -4,15 +4,19 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
+from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 from .payload import PayloadError
 
 MISSING = "缺失"
-DISTANCE_COLORS = ("#17637d", "#378ba2", "#78b7c9", "#a7ccd9")
+# A single blue ramp with distinct lightness steps, including the >3 km band.
+DISTANCE_COLORS = ("#3f788d", "#80b0c4", "#bbd7e2", "#ecf3f6")
+MONO_DISTANCE_COLORS = ("#454545", "#858585", "#b5b5b5", "#dedede")
 DISTANCE_BANDS_M = (1000.0, 2000.0, 3000.0)
 RADIAL_ANGULAR_STEP_DEG = 1.8
 RADIAL_STEP_RANGE_M = (10.0, 25.0)
@@ -302,6 +306,9 @@ def bind_brief_coverage(request, plan):
                 "origin": origin, "core": core, "coreRadiusM": core_radius,
                 "forbiddenIds": forbidden_ids, "radiusM": radius, "heights": height_levels,
                 "heightM": height, "rayMeta": ray_meta}
+        from .brief_language import device_label
+        display_index = next(i for i, item in enumerate(inventory) if item["id"] == device["id"])
+        spec.update(printStyle=True, device=dict(device, displayLabel=device_label(device, display_index)))
         image = render_coverage(spec)
         stream = BytesIO()
         image.save(stream, "PNG", optimize=True)
@@ -350,14 +357,86 @@ def _ring_points(ring):
     return points
 
 
-def _band_color(distance):
+def _band_color(distance, colors=DISTANCE_COLORS):
     if distance < DISTANCE_BANDS_M[0]:
-        return DISTANCE_COLORS[0]
+        return colors[0]
     if distance < DISTANCE_BANDS_M[1]:
-        return DISTANCE_COLORS[1]
+        return colors[1]
     if distance < DISTANCE_BANDS_M[2]:
-        return DISTANCE_COLORS[2]
-    return DISTANCE_COLORS[3]
+        return colors[2]
+    return colors[3]
+
+
+@lru_cache(maxsize=64)
+def _print_font(size, western=False):
+    paths = (("C:/Windows/Fonts/times.ttf", "/usr/share/fonts/truetype/liberation2/LiberationSerif-Regular.ttf") if western else
+             ("C:/Windows/Fonts/simsun.ttc", "/usr/share/fonts/opentype/noto/NotoSerifCJK-Regular.ttc"))
+    for path in paths:
+        try:
+            return ImageFont.truetype(path, size)
+        except OSError:
+            pass
+    return _font(size)
+
+
+class _CoverageDraw:
+    """Draw in the existing logical coordinates on a supersampled RGB canvas."""
+
+    def __init__(self, image, scale, print_style=False):
+        self.draw = ImageDraw.Draw(image, "RGBA")
+        self.scale = scale
+        self.fonts = {}
+        self.print_style = print_style
+
+    def _parts(self, text, font, scale=1):
+        size = round(font.size * 1.25 * scale)
+        return [(part, _print_font(size, bool(re.match(r"[A-Za-z0-9]", part))))
+                for part in re.findall(r"[A-Za-z0-9.%/]+|[^A-Za-z0-9.%/]+", text)]
+
+    def _xy(self, xy):
+        if isinstance(xy[0], (tuple, list)):
+            return [tuple(value * self.scale for value in point) for point in xy]
+        return tuple(value * self.scale for value in xy)
+
+    def _shape(self, method, xy, **kwargs):
+        kwargs["width"] = max(1, round(kwargs.get("width", 1) * self.scale))
+        return getattr(self.draw, method)(self._xy(xy), **kwargs)
+
+    def polygon(self, xy, **kwargs):
+        points = self._xy(xy)
+        fill, outline = kwargs.get("fill"), kwargs.get("outline")
+        self.draw.polygon(points, fill=fill)
+        if outline is not None:
+            # Pillow's wide polygon outline allocates a full-canvas mask for
+            # every building. A closed stroke needs no such per-building mask.
+            self.draw.line([*points, points[0]], fill=outline,
+                           width=max(1, round(kwargs.get("width", 1) * self.scale)), joint="curve")
+
+    def rectangle(self, xy, **kwargs):
+        return self._shape("rectangle", xy, **kwargs)
+
+    def line(self, xy, **kwargs):
+        return self._shape("line", xy, **kwargs)
+
+    def arc(self, xy, **kwargs):
+        return self._shape("arc", xy, **kwargs)
+
+    def textlength(self, text, **kwargs):
+        if self.print_style:
+            return sum(self.draw.textlength(part, font=face) for part, face in self._parts(text, kwargs['font']))
+        return self.draw.textlength(text, **kwargs)
+
+    def text(self, xy, text, *, font, **kwargs):
+        if self.print_style:
+            x, y = self._xy(xy)
+            for part, face in self._parts(text, font, self.scale):
+                self.draw.text((x, y), part, font=face, **kwargs)
+                x += self.draw.textlength(part, font=face)
+            return
+        key = (font.getname(), font.size)
+        if key not in self.fonts:
+            self.fonts[key] = font.font_variant(size=font.size * self.scale)
+        return self.draw.text(self._xy(xy), text, font=self.fonts[key], **kwargs)
 
 
 def render_coverage(spec):
@@ -383,8 +462,13 @@ def render_coverage(spec):
     forbidden = {str(item) for item in spec.get("forbiddenIds") or []}
     width, map_height, legend_height = 1400, 1180, 220
     height = map_height + legend_height
-    image = Image.new("RGB", (width, height), "white")
-    draw = ImageDraw.Draw(image)
+    # Supersample rasterization only; keep ray geometry, gaps and figure size.
+    supersample = 3
+    image = Image.new("RGB", (width * supersample, height * supersample), "white")
+    monochrome = bool(spec.get("monochrome"))
+    print_style = bool(spec.get("printStyle", monochrome))
+    colors = MONO_DISTANCE_COLORS if monochrome else DISTANCE_COLORS
+    draw = _CoverageDraw(image, supersample, print_style)
     center_x, center_y = width / 2, map_height / 2 + 20
     scale = min((width - 100) / (2 * radius), (map_height - 100) / (2 * radius))
 
@@ -400,10 +484,10 @@ def render_coverage(spec):
     for offset in range(-int(radius), int(radius) + 1, grid_step):
         x1, y1 = project(device["east"] + offset, device["north"] - radius)
         x2, y2 = project(device["east"] + offset, device["north"] + radius)
-        draw.line((x1, y1, x2, y2), fill="#f0f2f4", width=1)
+        draw.line((x1, y1, x2, y2), fill="#f4f6f8", width=1)
         x1, y1 = project(device["east"] - radius, device["north"] + offset)
         x2, y2 = project(device["east"] + radius, device["north"] + offset)
-        draw.line((x1, y1, x2, y2), fill="#f0f2f4", width=1)
+        draw.line((x1, y1, x2, y2), fill="#f4f6f8", width=1)
 
     buildings = [building for building in spec["buildings"] if isinstance(building, dict)]
     building_rings = []
@@ -412,9 +496,9 @@ def render_coverage(spec):
         points = _ring_points(rings[0] if rings else [])
         if len(points) >= 3:
             building_rings.append((building, points))
-    # 白模建筑轮廓先铺底，连续辐射面覆盖其上；之后仅补描边，保留建筑阴影。
+    # 建筑先铺底；覆盖面上补轻描边与半透明底色，避免密集轮廓压过距离色带。
     for _building, points in building_rings:
-        draw.polygon([project(east, north) for east, north in points], fill="#eef0f2", outline="#c2c9cf")
+        draw.polygon([project(east, north) for east, north in points], fill="#edf1f4", outline="#d1dbe2")
 
     # 真实径向区间：每条射线按距离色带切分，建筑造成的间断保留为空白。
     for index, ray in enumerate(rays):
@@ -438,7 +522,7 @@ def render_coverage(spec):
             for left, right in zip(cuts, cuts[1:]):
                 if right - left <= 1e-9:
                     continue
-                color = _band_color((left + right) / 2)
+                color = _band_color((left + right) / 2, colors)
                 draw.polygon([polar(left, low), polar(right, low), polar(right, high), polar(left, high)],
                              fill=color)
 
@@ -448,9 +532,10 @@ def render_coverage(spec):
         outline = "#b94f5b" if is_forbidden else "#aab4bc"
         if is_forbidden:
             forbidden_present = True
-            draw.polygon([project(east, north) for east, north in points], fill="#d86b76", outline=outline)
+            draw.polygon([project(east, north) for east, north in points], fill="#666666" if monochrome else "#d86b76", outline=outline)
         else:
-            draw.polygon([project(east, north) for east, north in points], outline=outline, width=2)
+            draw.polygon([project(east, north) for east, north in points],
+                         fill=(162, 179, 191, 45), outline=(158, 176, 188, 110), width=1)
 
     # 距离分层界线：只画当前显示半径内真实存在的 1/2/3 km 分界，并标注公里数。
     boundary_font = _font(26, True)
@@ -459,38 +544,37 @@ def render_coverage(spec):
             continue
         boundary_pixels = band * scale
         for degree in range(0, 360, 8):
-            start, end = math.radians(degree), math.radians(degree + 4)
-            draw.line((center_x + boundary_pixels * math.cos(start), center_y - boundary_pixels * math.sin(start),
-                       center_x + boundary_pixels * math.cos(end), center_y - boundary_pixels * math.sin(end)),
-                      fill="#0b3b4a", width=3)
+            draw.arc((center_x - boundary_pixels, center_y - boundary_pixels,
+                      center_x + boundary_pixels, center_y + boundary_pixels),
+                     start=-degree - 4, end=-degree, fill="#5d8496", width=1.5)
         label_angle = math.radians(210)
         label_x = center_x + boundary_pixels * math.cos(label_angle)
         label_y = center_y - boundary_pixels * math.sin(label_angle)
         text = f"{band / 1000:g} 公里"
         text_width = draw.textlength(text, font=boundary_font)
-        draw.rectangle((label_x - 6, label_y - 27, label_x + text_width + 6, label_y + 6),
+        draw.rectangle((label_x - 6, label_y - (35 if print_style else 27), label_x + text_width + 6, label_y + 6),
                        fill="white", outline="#0b3b4a", width=2)
-        draw.text((label_x, label_y - 24), text, font=boundary_font, fill="#0b3b4a")
+        draw.text((label_x, label_y - (32 if print_style else 24)), text, font=boundary_font, fill="#0b3b4a")
 
     core_x, core_y = project(core[0], -core[2])
     core_pixels = core_radius * scale
     for degree in range(0, 360, 4):
-        start, end = math.radians(degree), math.radians(degree + 2)
-        draw.line((core_x + core_pixels * math.cos(start), core_y - core_pixels * math.sin(start),
-                   core_x + core_pixels * math.cos(end), core_y - core_pixels * math.sin(end)),
-                  fill="#1f6f8b", width=3)
+        draw.arc((core_x - core_pixels, core_y - core_pixels,
+                  core_x + core_pixels, core_y + core_pixels),
+                 start=-degree - 2, end=-degree, fill="#1f6f8b", width=2)
     draw.rectangle((core_x - 6, core_y - 6, core_x + 6, core_y + 6), fill="#1f6f8b")
     draw.text((core_x + 10, core_y - 26), "核心", font=_font(21, True), fill="#1f6f8b")
 
     device_x, device_y = project(device["east"], device["north"])
     draw.polygon(((device_x, device_y - 15), (device_x - 13, device_y + 11),
                   (device_x + 13, device_y + 11)), fill="#0b6b4f", outline="white")
-    label = f"{device['name']} · {device['id']} · 高程 {device['up']:g} m"
+    label = (f"{device['displayLabel']} · 高程{device['up']:g}米" if device.get('displayLabel') else
+             f"{device['name']} · {device['id']} · 高程 {device['up']:g} m")
     label_font = _font(23, True)
     label_width = draw.textlength(label, font=label_font)
     label_x = min(max(20, device_x + 24), width - label_width - 50)
     label_y = min(max(20, device_y - 42), map_height - 60)
-    draw.rectangle((label_x - 9, label_y - 5, label_x + label_width + 9, label_y + 34),
+    draw.rectangle((label_x - 9, label_y - 5, label_x + label_width + 9, label_y + (44 if print_style else 34)),
                    fill="white", outline="#0b6b4f", width=2)
     draw.text((label_x, label_y), label, font=label_font, fill="#124b3b")
 
@@ -508,22 +592,25 @@ def render_coverage(spec):
 
     draw.rectangle((0, map_height, width, height), fill="white")
     draw.line((0, map_height, width, map_height), fill="#c8ced4", width=2)
-    legend = [(DISTANCE_COLORS[0], "1公里内"), (DISTANCE_COLORS[1], "1–2公里"),
-              (DISTANCE_COLORS[2], "2–3公里"), ("#7d858c", "未覆盖／建筑遮挡"),
-              ("#1f6f8b", "核心边界"), ("#0b3b4a", "距离分层界线"), ("#0b6b4f", "当前设备")]
+    legend = [(colors[0], "1公里内"), (colors[1], "1–2公里"),
+              (colors[2], "2–3公里"), ("#ffffff" if monochrome else "#7d858c", "未覆盖／建筑遮挡"),
+              ("#1f6f8b", "核心边界"), ("#5d8496", "距离分层界线"), ("#0b6b4f", "当前设备")]
     if radius > 3000:
-        legend.insert(3, (DISTANCE_COLORS[3], "3公里以上"))
+        legend.insert(3, (colors[3], "3公里以上"))
     if forbidden_present:
-        legend.append(("#d86b76", "禁部署建筑"))
+        legend.append(("#666666" if monochrome else "#d86b76", "禁部署建筑"))
     x, y = 30, map_height + 24
     for color, text in legend:
         text_width = draw.textlength(text, font=_font(21))
         if x + text_width + 70 > width:
             x, y = 30, y + 45
-        draw.rectangle((x, y, x + 24, y + 19), fill=color)
+        draw.rectangle((x, y, x + 24, y + (24 if print_style else 19)), fill=color,
+                       outline="#888888" if monochrome and color=="#ffffff" else None)
         draw.text((x + 34, y - 5), text, font=_font(21), fill="#243943")
         x += 34 + text_width + 35
-    return image
+    # LANCZOS smooths subpixel edges without interpolating new coverage rays.
+    result = image.resize((width, height), Image.Resampling.LANCZOS)
+    return ImageOps.grayscale(result).convert("RGB") if monochrome else result
 
 
 def write_coverage_figure(spec, out_path):

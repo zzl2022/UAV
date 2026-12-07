@@ -10,6 +10,7 @@ import {
   downloadBlob,
   isPlanExportParamError,
   planExportFilename,
+  planExportResponseFilename,
   briefPlanTitle,
   briefDocumentTitle,
   briefPlanDisplayName,
@@ -26,6 +27,29 @@ import {computeExportCoverageMasks,computeExportRadialCoverage,coverageHeightLay
 import {createDevice,DEFAULT_ENV,DEFAULT_TARGET} from '../src/sensors/presets.js';
 
 const SITE_BASE = './data/sites/wuxi/wuxi-gba';
+
+test('精简版下载使用服务端规范地名，历史或无效响应头保留安全后备名称',()=>{
+ const name='杭州萧山机场区域反无装备优化部署方案（精简版）（均衡型）.pdf';
+ const response=new Response('',{headers:{'Content-Disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(name)}});
+ assert.equal(planExportResponseFilename(response,'fallback.pdf'),name);
+ assert.equal(planExportResponseFilename(new Response(''),'fallback.pdf'),'fallback.pdf');
+ assert.equal(planExportResponseFilename(new Response('',{headers:{'Content-Disposition':"attachment; filename*=UTF-8''%GG.pdf"}}),'fallback.pdf'),'fallback.pdf');
+});
+
+test('精简版传递逐目标检出证据；完整版原有摘要与回放裁剪口径不变', async()=>{
+ const evidence=[{id:'target-1',routeId:'target-1',firstDetectionTime:2,detectedFraction:.78,extra:'不传输'}];
+ for(const kind of ['brief','full']){
+  const payload={kind,templateVersion:kind==='brief'?'brief-v2.0':'integrated-v3.0',activePlanId:'balanced',selectedPlanIds:['balanced'],
+   report:{plans:[{id:'balanced'}],threatsByPlan:{balanced:{single:{summary:{targetCount:1,meanDetectedFraction:.78},perTarget:evidence,frames:['不传输']}}}}};
+  await withFetch(async(_url,init)=>{
+   const record=JSON.parse(init.body).report.threatsByPlan.balanced.single;
+   assert.equal(record.frames,undefined);
+   if(kind==='brief')assert.deepEqual(record.perTarget,[{id:'target-1',routeId:'target-1',firstDetectionTime:2,detectedFraction:.78}]);
+   else assert.equal(record.perTarget,undefined);
+   return new Response('%PDF-1.7',{headers:{'X-Plan-Template':payload.templateVersion}});
+  },()=>postPlanExport(payload))();
+ }
+});
 
 function withFetch(implementation, run) {
   return async () => {

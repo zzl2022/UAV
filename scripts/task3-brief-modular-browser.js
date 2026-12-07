@@ -125,7 +125,10 @@ try{
   const directory=join(out,labels[count-1]);await mkdir(directory,{recursive:true});
   const path=join(directory,expectedFilename);await file.saveAs(path);
   assert.deepEqual(await readdir(directory),[expectedFilename],'每个下载目录只能包含本次预期 PDF');
-  manifest.cases.push({count,selectedIds,title:expectedTitle,filename:expectedFilename,path:join(labels[count-1],expectedFilename),sceneName:request.sceneName,runId:request.run.runId,conditionId:request.conditionId,modules});
+  await mkdir(join(out,'requests'),{recursive:true});
+  const requestPath=join('requests',`${count}-plans.json`);
+  await writeFile(join(out,requestPath),JSON.stringify(request));
+  manifest.cases.push({count,selectedIds,title:expectedTitle,filename:expectedFilename,path:join(labels[count-1],expectedFilename),requestPath,sceneName:request.sceneName,runId:request.run.runId,conditionId:request.conditionId,modules});
   console.log(JSON.stringify({count,title:expectedTitle,path}));
  }
  assert.deepEqual(pageErrors,[],'浏览器不得出现 pageerror');

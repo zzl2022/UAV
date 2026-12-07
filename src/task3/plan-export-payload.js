@@ -302,6 +302,17 @@ function filenameTitle(value) {
   return /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])\./i.test(title) ? '_' + title : title;
 }
 
+// 精简版采用服务端按核心地名规范化后的文件名；历史服务缺少该头时保留后备名称。
+export function planExportResponseFilename(response, fallback) {
+  const disposition=response.headers?.get('Content-Disposition')??'';
+  const encoded=disposition.match(/filename\*=UTF-8''([^;]+)/i);
+  if(!encoded)return fallback;
+  try{
+    const name=decodeURIComponent(encoded[1].trim());
+    return /\.pdf$/i.test(name)?filenameTitle(name):fallback;
+  }catch{return fallback;}
+}
+
 export function planExportFilename({sceneName, planName, plans, kind = 'full'} = {}) {
   if (kind === 'brief') {
     return `${filenameTitle(briefDocumentTitle(sceneName, plans ?? [{id: 'custom', name: planName ?? '当前方案'}]))}.pdf`;
@@ -349,7 +360,9 @@ function exportRequestBody(payload) {
   const threatsByPlan = {}, emc = {}, blindspots = {};
   for (const id of plans.map(plan => plan.id)) {
     const threats = Object.fromEntries(Object.entries(source.threatsByPlan?.[id] ?? {}).map(
-      ([scenario,result]) => [scenario,{summary:result?.summary}],
+      ([scenario,result]) => [scenario,{summary:result?.summary,
+        ...(payload.kind==='brief'&&Array.isArray(result?.perTarget)?{perTarget:result.perTarget.map(
+          ({id,routeId,firstDetectionTime,detectedFraction})=>({id,routeId,firstDetectionTime,detectedFraction}))}:{})}],
     ));
     if (source.threatsByPlan?.[id]) threatsByPlan[id] = threats;
     if (source.emc?.[id]) emc[id] = source.emc[id];

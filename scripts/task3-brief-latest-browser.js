@@ -133,6 +133,8 @@ try{
      const filename=planExportFilename({sceneName:request.sceneName,kind:'brief',plans:request.report.plans});
      assert.equal(outcome.file.suggestedFilename(),filename);
      const path=join(out,filename);await outcome.file.saveAs(path);
+     await mkdir(out+'-requests',{recursive:true});
+     await writeFile(join(out+'-requests',filename+'.json'),JSON.stringify(request));
      downloaded={scene,spacing:currentSpacing,planId,deviceIds:selected.deviceIds,angleDeg:selected.angleDeg,filename,path};
      break;
     }finally{page.off('request',onRequest);}

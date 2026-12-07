@@ -394,129 +394,13 @@ def _attachment(ctx, doc):
     doc.table(rows, widths, size=attachment_size * doc.scale)
 
 
-def _module_marker(doc, module, index, part):
-    name = module["activePlan"]["name"]
-    return doc.para(f"方案模块{index + 1}：{name} · {part}", indent=False, size=10.5 * doc.scale,
-                    bold=True, name=HEI, after=2, spacing=1.0, keep=True)
-
-
 def render_brief(ctx):
-    """每个勾选方案固定两页正文和一页附录，所有模块共用连续页码。"""
-    modules = ctx.get("briefModules") or [ctx]
-    if not 1 <= len(modules) <= 3:
-        raise ConvertError("精简版必须包含 1–3 个方案模块")
-    if any(not module.get("brief") or len(module["brief"]["pair"]["devices"]) != 2 for module in modules):
-        raise ConvertError("精简版缺少经复核的两台设备覆盖图")
-    doc = BriefDoc(scale=ctx.get("briefScale", 0.8))
-    heading = doc.doc.styles["Heading 1"]
-    heading.font.name = HEI
-    heading.font.size = Pt(13 * doc.scale)
-    heading.font.bold = True
-    doc.footer_page_number()
-    doc.doc.core_properties.title = ctx["pdfTitle"]
-    for index, module in enumerate(modules):
-        if index:
-            doc.doc.add_page_break()
-        if index == 0:
-            doc.para(ctx["pdfTitle"], indent=False, align=CENTER, size=16 * doc.scale,
-                     bold=True, name=HEI, after=3, spacing=1.0)
-            doc.para("中国人民公安大学科研团队", indent=False, align=CENTER, size=10 * doc.scale, after=1, spacing=1.0)
-            doc.para(_date(module["meta"].get("createdAt")), indent=False, align=CENTER, size=8.5 * doc.scale, after=3, spacing=1.0)
-        _module_marker(doc, module, index, "正文1（概述与装备部署）")
-        _heading(doc, SECTION_TITLES[0])
-        for text in _overview(module):
-            doc.para(text, after=2)
-        _equipment_section(module, doc)
-
-        doc.doc.add_page_break()
-        _module_marker(doc, module, index, "正文2（真实覆盖与可行性）")
-        _coverage_section(module, doc)
-        _feasibility_section(module, doc, _valid_daily(module))
-
-        doc.doc.add_page_break()
-        _module_marker(doc, module, index, "附录")
-        _attachment(module, doc)
-    return doc.doc
+    """兼容既有调用入口；精简版只使用统一固定模板。"""
+    from .brief_standard import render_brief as build
+    return build(ctx)
 
 
 def verify_brief_pdf(pdf, ctx):
-    """逐物理页验证 3N 页、模块边界、图件、附件、标题和连续页脚。"""
-    import pymupdf
-    modules = ctx.get("briefModules") or [ctx]
-    expected_pages = 3 * len(modules)
-
-    def require(text, items, label):
-        for item in items:
-            if re.sub(r"\s+", "", str(item)) not in text:
-                raise ConvertError(f"精简版{label}缺少必需文本：{item}")
-
-    def ordered(text, items, label):
-        positions = [text.find(re.sub(r"\s+", "", item)) for item in items]
-        if any(position < 0 for position in positions) or positions != sorted(positions):
-            raise ConvertError(f"精简版{label}内容顺序错误")
-
-    with pymupdf.open(pdf) as document:
-        if document.page_count != expected_pages:
-            raise ConvertError(f"精简版应为 {expected_pages} 页（每方案三页），实际为 {document.page_count} 页")
-        pages = [re.sub(r"\s+", "", page.get_text(sort=True)) for page in document]
-        image_counts = [len(page.get_image_info()) for page in document]
-        for index, page in enumerate(document):
-            footer = re.sub(r"\s+", "", page.get_text(
-                clip=(0, page.rect.height - 63, page.rect.width, page.rect.height), sort=True))
-            if f"第{index + 1}页" not in footer:
-                raise ConvertError(f"精简版第 {index + 1} 页缺少实际连续页脚“第{index + 1}页”")
-        title = ctx.get("pdfTitle") or ""
-        names = [module["activePlan"]["name"] for module in modules]
-        expected_suffix = f"（{'、'.join(names)}）"
-        if not title.endswith(expected_suffix):
-            raise ConvertError("精简版内部标题末尾与所选方案名不一致")
-        require(pages[0], [title], "首页")
-        if "（精简版）" not in title:
-            raise ConvertError("精简版标题缺少版本标识")
-
-        for index, module in enumerate(modules):
-            first, second, appendix = pages[3 * index:3 * index + 3]
-            name = module["activePlan"]["name"]
-            marker = f"方案模块{index + 1}：{name}"
-            first_captions = ["表1 分区域部署数量", "表2 装备类型、型号、数量与主要任务", "表3 可移动警车补盲详情"]
-            require(first, [marker, SECTION_TITLES[0], SECTION_TITLES[1], *_overview(module), *first_captions],
-                    f"模块 {index + 1} 正文1")
-            daily = _valid_daily(module)
-            if daily:
-                first_captions.append("表4 日常部署逐车排班")
-            ordered(first, [marker, SECTION_TITLES[0], SECTION_TITLES[1], *first_captions], f"模块 {index + 1} 表序")
-            if daily:
-                require(first, ["表4 日常部署逐车排班"], f"模块 {index + 1} 正文1")
-            elif "表4日常部署逐车排班" in first:
-                raise ConvertError(f"精简版模块 {index + 1} 混入了其它方案的日常排班")
-            require(second, [marker, SECTION_TITLES[2], SECTION_TITLES[3],
-                             f"表{5 if daily else 4} 四种工况覆盖与盲区比较",
-                             "（一）工况说明", "（二）盲区分析", "（三）电磁兼容分析"],
-                    f"模块 {index + 1} 正文2")
-            ordered(second, ["理想基线情况", "无人机无线电静默", "环境电磁干扰", "气象与噪声干扰"],
-                    f"模块 {index + 1} 四工况")
-            if image_counts[3 * index + 1] != 2:
-                raise ConvertError(f"精简版模块 {index + 1} 正文2 应恰好包含两图，实际为 {image_counts[3 * index + 1]}")
-            if image_counts[3 * index] or image_counts[3 * index + 2]:
-                raise ConvertError(f"精简版模块 {index + 1} 的覆盖图溢出到正文1或附录")
-            figure_captions = []
-            for figure_index, device in enumerate(module["brief"]["pair"]["devices"], 1):
-                caption = (f"图{figure_index}{device['name']}{_height_label(device)}连续辐射覆盖"
-                           f"（含建筑遮挡，显示半径{device['radiusM'] / 1000:g}公里）；设备ID：{device['id']}")
-                figure_captions.append(caption)
-                require(second, [caption], f"模块 {index + 1} 图件")
-            ordered(second, [marker, SECTION_TITLES[2], *figure_captions, SECTION_TITLES[3], "（一）工况说明",
-                             f"表{5 if daily else 4} 四种工况覆盖与盲区比较", "（二）盲区分析", "（三）电磁兼容分析"],
-                    f"模块 {index + 1} 正文2")
-            require(appendix, [marker, SECTION_TITLES[4], "距核心（m）", "东向坐标（m）", "北向坐标（m）", "高程（m）"],
-                    f"模块 {index + 1} 附录")
-            for page_index, text in enumerate((first, second, appendix)):
-                if not text:
-                    raise ConvertError(f"精简版模块 {index + 1} 第 {page_index + 1} 页为空")
-        joined = "".join(pages)
-        if sum(image_counts) != 2 * len(modules):
-            raise ConvertError("精简版实际图片总数与方案模块数不符")
-        for forbidden in ("全部点位分布与关键点位标注", "关键点位及作用", "平台真实界面截图", "三维安装图"):
-            if forbidden in joined:
-                raise ConvertError(f"精简版仍包含已删除内容：{forbidden}")
-    return expected_pages
+    """兼容既有验收脚本，按新版封面、字号与自然分页规范核验。"""
+    from .brief_standard import verify_brief_pdf as verify
+    return verify(pdf, ctx)

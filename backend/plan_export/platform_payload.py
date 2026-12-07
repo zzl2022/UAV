@@ -1174,8 +1174,9 @@ def payload_from_platform(request):
             module_request = dict(request, activePlanId=pid, review=module_review)
             modules.append(document_context(module_request, module_plan, kind, template_version))
         from .brief_coverage import brief_document_title
+        from .brief_language import scene_name as brief_scene_name
         master = dict(modules[0], briefModules=modules, selectedPlanIds=list(selected_ids))
-        master["pdfTitle"] = brief_document_title(master["sceneName"], [plans_by_id[pid] for pid in selected_ids])
+        master["pdfTitle"] = brief_document_title(brief_scene_name(master["sceneName"]), [plans_by_id[pid] for pid in selected_ids])
         return master
 
     geometry = request.get("geometry") if isinstance(request.get("geometry"), dict) else {}

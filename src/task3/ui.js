@@ -16,7 +16,7 @@ import {recordedScenariosForPlan,recordedDuration,resolvePlaybackAvailability} f
 import {applyMobileRepairResult,restoreMobileRepairSnapshot} from './mobile-repair.js';
 import {captureDeviceEvidence,capturePlatformPanel,captureReportView} from './report-views.js';
 import {exportDeviceExplanationPdf} from './deployment-pdf.js';
-import {briefPlanDisplayName,buildPlanExportPayload,downloadBlob,orderedBriefPlanIds,planExportFilename,postPlanExport,representativeDeviceIds,selectBriefDevicePair} from './plan-export-payload.js';
+import {briefPlanDisplayName,buildPlanExportPayload,downloadBlob,orderedBriefPlanIds,planExportFilename,planExportResponseFilename,postPlanExport,representativeDeviceIds,selectBriefDevicePair} from './plan-export-payload.js';
 import {mountBuildingSelector} from './building-selector.js';
 import {recordedConflict} from './route-review.js';
 import {createSceneQuery} from '../sensors/scene.js';
@@ -901,7 +901,7 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
  function updateBriefSelectionStatus(){
   const status=$('task3-brief-selection-status');if(!status)return;
   const count=selectedBriefPlans().length;
-  status.textContent=count===0?'请至少勾选一套方案；详细版和精简版都按本表顺序导出。':`已勾选 ${count} 套方案：详细版生成 ${count} 章；精简版${count<=3?`生成 ${count*3} 页`:'最多勾选 3 套'}。`;
+  status.textContent=count===0?'请至少勾选一套方案；详细版和精简版都按本表顺序导出。':`已勾选 ${count} 套方案：详细版生成 ${count} 章；精简版${count<=3?'按固定字号自然分页':'最多勾选 3 套'}。`;
   status.dataset.tone=count>=1?'':'warning';
  }
  function updatePdfVisibility(){
@@ -1234,10 +1234,13 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
       terrainResolution:metadata.terrain?.resolution,terrainCRS:metadata.terrain?.crs}),
       imagery:Boolean(model.ground?.material?.map)},briefCoverageByPlan};
     const payload=buildPlanExportPayload({report:currentReport,run:currentRun,activePlanId:currentPlan.id,conditionId,review,sceneId,sceneName,kind,selectedPlanIds:planIds});
-    const blob=await postPlanExport(payload,{signal:controller.signal});
+    let filename=planExportFilename({sceneName:payload.sceneName,kind,plans:exportPlans});
+    const blob=await postPlanExport(payload,{signal:controller.signal,onResponse:response=>{
+     filename=planExportResponseFilename(response,filename);
+    }});
     if(!isCurrent())throw Error('导出期间方案、工况或勾选已变化，请重新导出。');
-    downloadBlob(blob,planExportFilename({sceneName:payload.sceneName,kind,plans:exportPlans}));
-    setStatus(`已生成 ${exportPlans.length} 套方案、共 ${exportPlans.length*3} 页的精简版 PDF。`);return;
+    downloadBlob(blob,filename);
+    setStatus(`已生成 ${exportPlans.length} 套方案的精简版 PDF（含独立封面，按内容自然分页）。`);return;
    }
    // 完整版 v3：按勾选方案分章；正文、坐标、设备表与排程由后端读取同一运行快照。
    const currentEstimate=currentFleetEstimate();
