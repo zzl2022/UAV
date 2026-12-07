@@ -81,8 +81,8 @@ app.innerHTML=`<header id="platform-topbar">
 <div id="city-panel">
   <section id="model-section"><h2>场景模型</h2>
   <label for="model-select">模型</label><div class="model-select-row"><select id="model-select" aria-label="选择地图模型">
-    <option value="recon" selected>复杂城市——河南博物院</option>
-    <option value="shenzhen">复杂城市——深圳国际交流中心(APEC举办地)</option>
+    <option value="recon" selected>核心区域——河南博物院</option>
+    <option value="shenzhen">核心区域——深圳国际交流中心</option>
     <option value="wuxi">复杂城市——无锡市市民中心</option>
     <option value="hangzhou">机场区域——杭州萧山机场</option>
   </select><button id="delete-custom-site" type="button" aria-label="删除当前自定义模型" hidden>×</button></div>
@@ -147,7 +147,7 @@ let currentCoreBounds=null,coreEditor=null;
 mountProjectChat(app,()=>({scene:mode,...task3?.getPlanChatContext()}));
 const BUILTIN_SITES={
   shenzhen:{
-    label:'复杂城市——深圳国际交流中心(APEC举办地)',short:'深圳国际交流中心',
+    label:'核心区域——深圳国际交流中心',short:'深圳国际交流中心',
     base:'./data/sites/shenzhen/shenzhen-gba',
     imagery:'./data/sites/shenzhen/shenzhen-imagery.jpg',
   },
