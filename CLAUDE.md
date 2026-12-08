@@ -17,9 +17,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ### 双引擎（前端 JS + 后端 Python）
 
 - **前端**：`index.html` → `src/main.js`（入口，单文件启动器）。`main.js` 初始化 Three.js 场景并挂载：
-  - `src/sensors/` — 设备建模面板与 JS 物理仿真（雷达/无线电/光电/声学的“假设参数·环境仿真”模式），含体场渲染、热力图、场景遮挡查询（`createSceneQuery.trace`）。
-  - `src/planning/` — “部署与飞行”：覆盖优化、飞行推演、遥测、语音报警（`optimizer.js`/`flight.js`/`worker.js`）。
-  - `src/task3/` — “优化推演”：推演输入、方案对比、盲区分布、通用布设规则、电磁兼容、飞行演示；含警车移动补盲与日常部署、50 m 精细网格、完整/精简 PDF。`main.js` 末尾动态 `import('./task3/ui.js')` 挂载，失败会禁用入口。
+  - `src/sensors/` — 设备建模面板与 JS 物理仿真。`engine.js`/`physics.js` 是雷达/无线电/光电/声学的“假设参数·环境仿真”计算核心；`scene.js` 提供建筑/地形遮挡查询（`createSceneQuery.trace`）；`volume*`、`heatmap*`、`coverage.js` 是体场与热力图；`equipment-*`（catalog/library/manager/demo/models）负责型号库、参数保存与设备仿真；`capability-*` 是 Python 资料基础评估的界面层，请求由 `src/student-capabilities/api.js` 组装。
+  - `src/planning/` — “部署与飞行”：`optimizer.js` 做加权集合覆盖，`flight.js` 做航线抬升与连续线段检查，`worker.js` 在 Worker 内跑覆盖优化，`ui.js` 组合面板、遥测与语音报警。
+  - `src/task3/` — “优化推演”：`pipeline.js` 是纯计算主流程，`worker.js` 在 Worker 中调度 pipeline、移动补盲、威胁仿真、电磁兼容与导出覆盖掩膜；`fleet-worker.js` 用 `highs` 求解警车排班；`ui.js` 组合推演输入、方案对比、盲区、通用布设规则与 EMC 面板。`main.js` 末尾动态 `import('./task3/ui.js')` 挂载，失败会禁用入口。
   - `src/student-capabilities/` — 装备建模统一入口的 API 客户端，通过 `/api/capabilities` 调 Python。
   - `src/scene-weather.js`、`src/scene-menu.js`、`src/intro.js`、`src/hud-menu.js`、`src/ac8-hud.js` — 气象表现、场景模型选择、开场、HUD 菜单。
   - `src/custom-sites.js` / `src/custom-site-core.js` — 自定义区域导入与核心建筑编辑（走 `/api/sites`）。
@@ -33,7 +33,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   - `/api/export/plan` → `backend/plan_export/`，生成完整/精简 PDF。
   - `/api/auth/*` → `backend/auth.py`，由 `UAV_WEB_USER` / `UAV_WEB_PASSWORD` / `UAV_SESSION_SECRET` 开启登录门禁；未配置时本地开发不启用。
 
-  Vite 开发态把 `/api/capabilities`、`/api/project-chat`、`/api/sites`、`/api/export` 和 `/data/custom-sites/` 代理到 8765（见 `vite.config.js`）。
+  Vite 开发态把 `/api/capabilities`、`/api/project-chat`、`/api/sites`、`/api/export` 和 `/data/custom-sites/` 代理到 8765（见 `vite.config.js`）。`npm run build` 设置了 `copyPublicDir: false`，由自定义插件 `uav-public-assets` 在 `writeBundle` 阶段复制 `public/`，并排除 `data/custom-sites` 与 `UAV_CUSTOM_SITES_DIR`——`dist/` 默认不含用户自定义区域。
 
 ### 装备模型包（`equipment_models/`）
 
@@ -54,7 +54,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `tests/`：Node 单测（`node --test`）；`tests/test_imagery.py`、`tests/test_footprints.py` 是数据管线 Python 测试。
 - `deploy/`：Linux 生产部署（Nginx、systemd、安装脚本）；登录门禁、静态站点和自定义区域存储见 `docs/linux-deployment.md`。
 - `docs/`、`output/documents/`：中文交付文档与报告（任务三算法、设备统一说明、参数与原理等），改动界面文案或导出字段时需与这些口径保持一致。
-- `README.md` 面向使用者，篇幅较长且含历史说明；代码行为以 `src/`、`backend/` 和测试为准。
+- `README.md` 面向使用者，篇幅较长且含历史说明；代码行为以 `src/`、`backend/` 和测试为准。注意 README 里“`public/data/` 不提交”的说法已过时：实际 `.gitignore` 没有忽略它，基础场景和站点模型是随仓库提交的运行数据。
 
 ## 常用命令
 
@@ -85,6 +85,8 @@ npm.cmd run dev
 npm.cmd run dev:frontend
 ```
 
+`npm.cmd run dev` 与 `dev:integrated` 等价，会先校验 `.venv` 和 Python ≥ 3.12；可传参换端口并禁用自动开浏览器：`npm.cmd run dev -- --no-browser --port 5174 --api-port 8766`。Ctrl+C 同时停止前后端。
+
 `dev:frontend` 通过 `CAPABILITY_API_URL`（默认 `http://127.0.0.1:8765`）连接后端。
 
 浏览器打开 `http://127.0.0.1:5173/`。页面和 Python 服务都要运行才能做光电/声学评估；静态部署 `dist/` 时需另配 `/api/capabilities` 反向代理到 Python 服务。
@@ -102,6 +104,8 @@ npm.cmd run build                                 # 产出可静态部署的 dis
 ```
 
 > 三组 Python 测试必须**分开运行**——两套模型包里有同名测试文件，一起跑会导入冲突。
+> 仓库没有 ESLint/Prettier/TypeScript 检查脚本，`npm test` 也不递归发现子目录；新增 JS 测试必须放在 `tests/*.test.js`。
+> `npm run test:imagery` 实际执行 `unittest discover`，且脚本内写的是 `.venv/bin/python`（Unix 路径）；Windows 用 `.\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*.py"`。`tests/test_footprints.py` 同理。
 
 CI（`.github/workflows/*.yml`）的完整校验顺序：`npm test` → 上述三组 pytest 分别运行 → `npm run test:imagery` → `npm run plan:build` → `npm run build` → `npm run export:model` → `npm run report:sensors`。提交前至少跑与改动相关的 JS 单测和对应 Python 组。
 
@@ -111,7 +115,13 @@ CI（`.github/workflows/*.yml`）的完整校验顺序：`npm test` → 上述�
 npm.cmd run test:equipment:browser                 # 装备建模统一入口
 npm.cmd run test:browser                           # 城市模型渲染/导出
 npm.cmd run test:planning:browser                  # 任务三部署
+npm.cmd run test:workspace:browser                 # 浮动窗口
+npm.cmd run test:sites:browser                     # 站点切换
+npm.cmd run test:task3:review:browser              # 任务三评审/验收
+npm.cmd run test:task3:plan-pdf:browser            # 任务三方案 PDF
 ```
+
+其余启动、装备库、检测、交互、移动端修复等冒烟入口都以 `test:*:browser` 命名，完整清单见 `package.json`。
 
 ### 数据与报告
 
@@ -132,6 +142,9 @@ npm.cmd run prepare:sites:win # 重建大兴/房山/铁路站点数据（也可�
 - 建筑遮挡只表示直达路径受影响，不能据此把声学/光电能力判为零。
 - 自定义区域导入上限：单文件 64 MB、总计 200 MB、200 个文件；必须提供 SHP + 同名 DBF/PRJ 和带坐标系的 DEM GeoTIFF，影像与白模可选。生成结果存服务器，删除后不可恢复。
 - 5G-A 与静电两类当前只做参数管理与资料展示，不参与雷达/无线电/任务三的覆盖优化计算；不要把这两类当作可部署设备接入推演。
+- 资料基础评估结果不会进入任务三/部署优化的评分，两套链路保持隔离；光电/声学也没有 JS 体场渲染，体场只支持雷达/无线电。
+- 型号参数保存在浏览器 localStorage；只有点击“加入装备库”的型号会进入任务三装备清单，清单上限 50 条引用。
 - 环境、目标、装备库或场景变化后，任务三旧方案与回放会失效，必须重新生成；不要拿旧回放数据下新结论。
+- 任务三 50 m 精细网格有组合上限：当采样点数 × 候选点数超过 200 万时，`pipeline.js` 直接报错，需要缩小范围或增大间距。
 - 本地 `npm run dev` 默认无登录门禁；生产由 Nginx `auth_request` + `/etc/uav/uav-web.env` 控制，未登录访问 `/api/capabilities` 等接口会返回 401。
 - 界面文案、报告、文档均为中文；新增界面与导出字段需与既有中文口径一致。

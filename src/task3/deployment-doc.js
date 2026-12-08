@@ -3,6 +3,7 @@ import {TYPES} from '../sensors/presets.js';
 import {THREAT_SCENARIOS} from './constants.js';
 import {createDeviceDisplayMap} from './device-display.js';
 import {matchDeploymentRules} from './rule-matches.js';
+import {matchDisplayRules} from './display-rules.js';
 
 export const DEPLOYMENT_DOC_SCHEMA='task3-deployment-doc/1.0';
 const number=(value,digits=1)=>Number(value).toFixed(digits);
@@ -167,7 +168,13 @@ function buildPlanDocument({report,run,plan,rules,conditionId,documentKind,gener
  if(!emc)throw Error(`方案 ${plan.id} 缺少 EMC 结果`);
  const scoring=report.scoring?.plans?.find(item=>item.id===plan.id);
  const coverage=coverageModel(report,plan);
- const matched=review?.book?matchDeploymentRules(review.book.acceptedRules,report,plan,review.previousInputs,run).map(({rule,basis,status,deviceIds,applicableIds,evidence,runId,comparisonRunId,caseRunIds})=>({id:rule.id,condition:rule.condition,conclusion:rule.conclusion,basis,status,deviceIds,applicableIds,evidence,runId,comparisonRunId,caseRunIds,validatedMaps:rule.validatedMapCount,limitations:rule.limitations})):null;
+ const ruleSet=review?.book?.displayRules??review?.book?.acceptedRules;
+ const matched=review?.book
+  ?(review.book.displayRules
+    ?matchDisplayRules(ruleSet,report,plan,run,review.buildings??null)
+    :matchDeploymentRules(review.book.acceptedRules,report,plan,review.previousInputs,run))
+   .map(({rule,basis,status,deviceIds,applicableIds,evidence,runId,comparisonRunId,caseRunIds})=>({id:rule.id,condition:rule.condition,conclusion:rule.conclusion,basis,status,deviceIds,applicableIds,evidence,runId,comparisonRunId,caseRunIds,validatedMaps:rule.validatedMapCount,limitations:rule.limitations}))
+  :null;
  const sceneName=review?.sceneName??report.sceneName??'当前场景';
  const typicalDevices=typical.map(({deviceId,modelName,independentSamples,coveredSamples})=>({sceneName,runId:run.runId,planId:plan.id,deviceId,conditionId:condition.id,modelName,independentSamples,coveredSamples}));
  const examples=(selectedIds?cases:typical).map(c=>{

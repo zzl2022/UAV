@@ -141,7 +141,9 @@ test('规则面板展示真实案例 runId；缺对照的零关联不冒充案�
  }
  const previousDocument=globalThis.document;globalThis.document={createElement:tag=>new FakeNode(tag)};
  try{
-  const {r,p,run}=fixture(),pane=new FakeNode('div');renderRuleBook(pane,book,r,p,null,run);
+  const {r,p,run}=fixture(),pane=new FakeNode('div');
+  const legacyBook=structuredClone(book);delete legacyBook.displayRules;
+  renderRuleBook(pane,legacyBook,r,p,null,run);
   const sections=pane.children.filter(node=>node.className==='task3-rule');assert.equal(sections.length,9);
   const text=node=>[node.textContent,...node.children.map(text)].join('\n'),byId=id=>text(sections.find(node=>node.children[0].textContent.startsWith(id)));
   assert.match(byId('R01'),/已匹配 · 案例 runId：run-current/);assert.match(byId('R01'),/关联设备（3）/);

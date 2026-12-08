@@ -8,12 +8,11 @@ import {createSyntheticTask3Fixture} from './fixtures/task3-baseline.js';
 
 const date=s=>'2017-01-01T12:00:'+s+'Z';
 const point=(s,x)=>({time:date(s),position:[x,0,0]});
-test('历史警车仅分配两种几何体，车轮共享资源，退出时各释放一次',()=>{
- const {car,dispose}=createFleetVehicle(),wheels=car.children.filter(c=>c.name==='车轮');
- assert.equal(wheels.length,4);assert.equal(new Set(wheels.map(c=>c.geometry)).size,1);
- for(const name of ['车身','驾驶室','设备支架','红灯','蓝灯'])assert.ok(car.getObjectByName(name));
+test('简化警车共享单个几何体，退出时各释放一次',()=>{
+ const {car,dispose}=createFleetVehicle();
+ for(const name of ['车身','驾驶室','车顶灯座','红灯','蓝灯'])assert.ok(car.getObjectByName(name));
  const shapes=new Set(car.children.map(c=>c.geometry)),materials=new Set(car.children.map(c=>c.material));
- assert.equal(shapes.size,2);const calls=new Map();
+ assert.equal(shapes.size,1);const calls=new Map();
  for(const resource of [...shapes,...materials])resource.addEventListener('dispose',()=>calls.set(resource,(calls.get(resource)??0)+1));
  dispose();assert.equal(calls.size,shapes.size+materials.size);assert.ok([...calls.values()].every(n=>n===1));
 });

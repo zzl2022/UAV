@@ -271,19 +271,25 @@ def equipment(ctx, doc, index):
         _table(doc, "表4 日常部署逐车排班", rows, [3, 2, 2, 2, 5.7, 2.5])
 
 
+def device_text(device, index, devices, aliases=None):
+    name = (aliases or model_aliases(devices))[model_key(device)]
+    return f"{device_label(device, index)}（{name}）"
+
+
 def figure_caption(ctx, device, number):
     inventory = ctx["brief"]["devices"]
     index = next(i for i, item in enumerate(inventory) if item["id"] == device["id"])
-    return f"图{number} {device_label(device, index)}的{device['heightM']:g}米高度层覆盖示意图"
+    return f"图{number} {device_text(device, index, inventory)}的{device['heightM']:g}米高度层覆盖示意图"
 
 
 def figures(ctx, doc):
     doc.heading(SECTIONS[2])
     inventory = ctx["brief"]["devices"]
+    aliases = model_aliases(inventory)
     for number, device in enumerate(ctx["brief"]["pair"]["devices"], 1):
         index = next(i for i, item in enumerate(inventory) if item["id"] == device["id"])
         relation = "核心区内" if device["distance"] <= ctx["brief"]["coreRadiusM"] else "核心区外"
-        doc.para(f"图{number}展示{device_label(device, index)}的覆盖范围。该设备位于{relation}，距核心目标{_number(device['distance'])}米，"
+        doc.para(f"图{number}展示{device_text(device, index, inventory, aliases)}的覆盖范围。该设备位于{relation}，距核心目标{_number(device['distance'])}米，"
                  f"安装高程为{_number(device['up'])}米，承担{TYPE_TASKS.get(device['type'], '目标感知')}任务。"
                  f"各高度层合计有效覆盖{device['coveredCount']}/{device['sampleCount']}个采样点。图{number}的显示半径为{device['radiusM']/1000:g}公里。")
     doc.para(f"两台设备类型不同，核心水平夹角为{_number(ctx['brief']['pair']['angleDeg'])}度。"
@@ -353,7 +359,7 @@ def feasibility(ctx, doc):
 
 def appendix(ctx, doc, index):
     doc.heading(f"附录{index+1}: 装备部署位置清单").paragraph_format.page_break_before = True
-    rows = [["设备名称", "型号与功能名称", "距核心\n（米）", "东向坐标\n（米）", "北向坐标\n（米）", "高程\n（米）"]]
+    rows = [["设备编号", "型号与功能名称", "距核心\n（米）", "东向坐标\n（米）", "北向坐标\n（米）", "高程\n（米）"]]
     aliases = model_aliases(ctx['brief']['devices'])
     for number, device in enumerate(ctx["brief"]["devices"]):
         rows.append([device_label(device, number), aliases[model_key(device)] + ("（车载）" if device["mobile"] else ""),
@@ -445,7 +451,9 @@ def verify_brief_pdf(pdf, ctx):
         for page_index, page in enumerate(document):
             for drawing in page.get_drawings():
                 for color in (drawing.get('color'), drawing.get('fill')):
-                    if color is not None and len(color) >= 3 and max(color)-min(color)>1e-4:
+                    # Word 的 PDF 色彩管理会把灰色底纹轻微偏移（实测约 1.5e-4），
+                    # 用 1/255 容差排除这种舍入，仍能拦截真正有色的线条或底纹。
+                    if color is not None and len(color) >= 3 and max(color)-min(color)>1/255:
                         raise ConvertError("精简版线条或表格中仍有彩色内容")
             for block in page.get_text('dict')['blocks']:
                 if block['type'] == 0:

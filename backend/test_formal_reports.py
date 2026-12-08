@@ -365,7 +365,7 @@ def test_brief_conditions_blindness_and_attachment_expression_matrix():
     assert [row.cells[0].text for row in coverage.rows[1:]]==["理想基线情况","无人机无线电静默","环境电磁干扰","气象与噪声干扰"]
     assert coverage.rows[3].cells[1].text=="缺失" and coverage.rows[4].cells[1].text=="缺失"
     attachment=doc.tables[-1]
-    assert [cell.text.replace('\n','') for cell in attachment.rows[0].cells]==["设备名称","型号与功能名称","距核心（米）","东向坐标（米）","北向坐标（米）","高程（米）"]
+    assert [cell.text.replace('\n','') for cell in attachment.rows[0].cells]==["设备编号","型号与功能名称","距核心（米）","东向坐标（米）","北向坐标（米）","高程（米）"]
     assert "（车载）" in attachment.rows[1].cells[1].text
     assert not any(p.text.startswith("注：") for p in doc.paragraphs)
     text="\n".join(p.text for p in doc.paragraphs)

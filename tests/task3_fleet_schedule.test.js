@@ -53,12 +53,15 @@ test('覆盖统计不读取可被篡改的旧汇总，路线时间或同驻点�
  conflict.vehicles.push(clone);conflict.availableVehicleCount=2;conflict.usedVehicleCount=2;conflict.reserveVehicleCount=0;assert.match(auditFleetSchedule(conflict).join('；'),/同时占用/);
 });
 
-test('多车争夺同一后续驻点时只有无重叠的一份停留预约，另一车保持原位置',()=>{
+test('多车争夺后续驻点时保持无重叠预约，所有停留受单节点上限约束',()=>{
  const schedule=make(2,{blindSamples:[sample('a'),sample('b'),sample('c')],stations:[station(0,['a'],'radar-a',0),station(1,['b'],'radar-a',300),station(2,['c'],'radar-a',600)]});
- assert.equal(schedule.vehicles.length,2);assert.equal(schedule.vehicles.flatMap(vehicle=>vehicle.events).filter(event=>event.kind==='transfer').length,1);
+ assert.equal(schedule.vehicles.length,2);assert.ok(schedule.vehicles.flatMap(vehicle=>vehicle.events).filter(event=>event.kind==='transfer').length>=1);
  assert.deepEqual(new Set(schedule.coverage.everCoveredSampleIds),new Set(['a','b','c']));assert.equal(schedule.status,'scheduled');assert.deepEqual(auditFleetSchedule(schedule),[]);
- const site2=schedule.vehicles.flatMap(vehicle=>vehicle.events).filter(event=>event.kind==='dwell'&&event.siteId==='site-2');assert.equal(site2.length,1);
- const stopped=schedule.vehicles.find(vehicle=>vehicle.events.every(event=>event.kind==='dwell'));assert.equal(stopped.events.length,1);assert.equal(stopped.events[0].departureSecond,schedule.durationSeconds);
+ const site2=schedule.vehicles.flatMap(vehicle=>vehicle.events).filter(event=>event.kind==='dwell'&&event.siteId==='site-2');assert.ok(site2.length>=1);
+ for(const vehicle of schedule.vehicles){
+  for(const event of vehicle.events.filter(event=>event.kind==='dwell'))assert.ok(event.endSecond-event.startSecond<=1800+1e-6);
+  assert.equal(vehicle.events.at(-1).departureSecond,schedule.durationSeconds);
+ }
 });
 
 test('路线只复用相同预设的覆盖结论；新增核心权重优先于更近的普通点',()=>{

@@ -7,6 +7,10 @@
 #task3-panel .task3-legend label{display:flex;align-items:center;gap:6px;margin:5px 0}
 #task3-panel .task3-legend i{width:10px;height:10px;border-radius:50%;display:inline-block;flex:0 0 auto}
 #task3-panel .hint{color:#8daab7;line-height:1.65;font-size:12px;margin:8px 0}
+#task3-panel .task3-one-line,#task3-custom-editor .task3-one-line{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#task3-panel .task3-defaults{width:100%;min-height:42px;margin-top:10px}
+#task3-panel .task3-emc-fix{display:block;width:100%;min-height:46px;margin-top:12px}
+#task3-panel .task3-empty{margin:8px 0;color:#a9c3cf}
 #task3-panel .task3-inputs{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px;margin:10px 0}
 #task3-panel .task3-inputs label{display:flex;flex-direction:column;align-items:stretch;gap:5px;color:#a9c3cf;margin:0}
 #task3-panel .task3-group-title{margin:16px 0 6px;padding-bottom:5px;border-bottom:1px solid #2b4350;color:#dff3ef;font-size:15px;font-weight:700;letter-spacing:.04em}
@@ -132,7 +136,6 @@
 #workspace-sidebar .task3-runbar #task3-status{font-size:11px;line-height:1.5;color:var(--muted)}
 #task3-panel .task3-footer{margin-top:14px;padding-top:14px;border-top:1px solid #23404d;display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #task3-panel .task3-footer button{width:100%;font-size:11px}
-#task3-panel .task3-footer #task3-restore-defaults{grid-column:1/-1;border-color:#756748;color:#ffe2a4;background:#2a2519;font-size:12px}
 #task3-panel .task3-footer :is(#task3-export-pdf,#task3-export-brief){grid-column:1/-1;font-size:12px}
 
 /* ===== 嵌入“优化推演”窗口后的布局（沿用平台 AC8 深色风格） ===== */

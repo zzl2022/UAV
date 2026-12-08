@@ -7,9 +7,13 @@ import re
 from pathlib import Path
 
 import pytest
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml.ns import qn
 
 from backend.test_plan_export_api import request
 from backend.plan_export.brief_content import attachment_data, overview_text
+from backend.plan_export.brief_language import ORGANIZATION
+from backend.plan_export.brief_standard import overview as brief_overview
 from backend.plan_export.full_v3 import render_full_v3
 from backend.plan_export.platform_payload import payload_from_platform
 from backend.server import plan_export_health
@@ -107,12 +111,23 @@ def test_v3_docx_cover_toc_device_paragraphs():
     ctx = payload_from_platform(req)
     document, headings = render_full_v3(ctx, {})
     paragraphs = [paragraph.text for paragraph in document.paragraphs]
-    assert "区域反无装备优化部署方案" in paragraphs
-    assert any(cell.text == "详细版" for table in document.tables for row in table.rows for cell in row.cells)
+    assert document.core_properties.title == "无锡市市民中心区域反无装备优化部署方案"
+    assert document.core_properties.author == ORGANIZATION
+    assert any("区域反无装备优化部署方案" in text for text in paragraphs)
+    assert brief_overview(ctx["modules"][0])[0] in paragraphs
+    assert "详细版" in paragraphs
     assert re.match(r"^RPT-\d{8}-\d{6}$", ctx["meta"]["reportNumber"])
-    assert any(row.cells[0].text == "报告编号" and row.cells[1].text == ctx["meta"]["reportNumber"]
-               for table in document.tables for row in table.rows)
+    assert "报告编号" not in paragraphs
     assert "目录" in paragraphs
+    assert document.styles["Normal"].font.size.pt == 12
+    assert document.styles["Title"].font.size.pt == 15
+    assert document.styles["Footer"].font.size.pt == 9
+    assert document.styles["Heading 1"].font.size.pt == 14
+    assert document.styles["Heading 2"].font.size.pt == 12
+    assert document.styles["Heading 3"].font.size.pt == 12
+    badge = next(paragraph for paragraph in document.paragraphs if paragraph.text == "详细版")
+    assert badge.alignment == WD_ALIGN_PARAGRAPH.RIGHT
+    assert badge.runs[0].font.size.pt == 12
     assert [heading["text"] for heading in headings] == [
         "第一章　均衡型方案", "1.1　方案总览", "1.1.1　部署方案概述",
         "1.1.2　场景俯视图", "1.1.3　装备清单", "1.2　装备布设",
@@ -131,7 +146,9 @@ def test_v3_docx_cover_toc_device_paragraphs():
     assert len(attachment_tables) == 2
     first = attachment_tables[0]
     _intro, expected_rows, _widths, _size = attachment_data(ctx["modules"][0])
-    assert [[cell.text for cell in row.cells] for row in first.rows] == expected_rows
+    compact = lambda value: re.sub(r"\s+", "", str(value))
+    assert [[compact(cell.text) for cell in row.cells] for row in first.rows] == [
+        [compact(value) for value in row] for row in expected_rows]
 
     device_paragraphs = [text for text in paragraphs if re.match(r"^S\d+　", text)]
     assert len(device_paragraphs) == sum(len(module["devices"]) for module in ctx["modules"])
@@ -139,7 +156,44 @@ def test_v3_docx_cover_toc_device_paragraphs():
         assert "布设于" in text and "采用" in text
         assert "设备位于场景局部坐标" in text
         assert "传感器高程" in text
+
+    device = next(paragraph for paragraph in document.paragraphs
+                  if re.match(r"^S\d+　", paragraph.text))
+    assert device.alignment == WD_ALIGN_PARAGRAPH.JUSTIFY
+    assert device.paragraph_format.first_line_indent.pt == 24
+    assert device.paragraph_format.line_spacing == 1.5
+    for run in device.runs:
+        if not run.text:
+            continue
+        assert run.font.size.pt == 12
+        fonts = run._r.rPr.rFonts
+        assert fonts.get(qn("w:eastAsia")) == "宋体"
+        assert fonts.get(qn("w:ascii")) == "Times New Roman"
+        assert fonts.get(qn("w:hAnsi")) == "Times New Roman"
+
+    heading = next(paragraph for paragraph in document.paragraphs
+                   if paragraph.style.name == "Heading 1" and paragraph.text.startswith("第一章"))
+    assert heading.runs[0].font.size.pt == 14
+    fonts = heading.runs[0]._r.rPr.rFonts
+    assert fonts.get(qn("w:eastAsia")) == "宋体"
+    assert fonts.get(qn("w:ascii")) == "Times New Roman"
+
+    for table in document.tables:
+        for row in table.rows:
+            for cell in row.cells:
+                for paragraph in cell.paragraphs:
+                    assert paragraph.alignment == WD_ALIGN_PARAGRAPH.CENTER
+                    for run in paragraph.runs:
+                        if run.text:
+                            assert run.font.size.pt == 10.5
+
+    for paragraph in document.paragraphs:
+        if re.match(r"^[图表] \d+-\d+", paragraph.text):
+            assert paragraph.alignment == WD_ALIGN_PARAGRAPH.CENTER
+
     joined = "\n".join(paragraphs)
+    assert "类型构成为" not in joined
+    assert "当前方案「" not in joined
     assert "1.1.1　部署方案概述" in joined
     assert "1.1.2　场景俯视图" in joined
     assert "1.1.3　装备清单" in joined
@@ -167,7 +221,11 @@ def test_v3_fleet_vehicle_list_summary_and_time_table():
     assert balanced["fleet"]["mobileDeviceCount"] == 1
     assert balanced["fleet"]["taskSlots"] == 2
     assert balanced["fleet"]["vehicles"][0]["equipment"] == "02C 三坐标雷达"
-    assert balanced["fleet"]["vehicles"][0]["area"] == "开阔地表几何代理点"
+    assert balanced["fleet"]["vehicles"][0]["equipmentName"] == "三坐标雷达（甲型）"
+    assert balanced["fleet"]["vehicles"][0]["displayName"] == "第1辆补盲警车"
+    assert balanced["fleet"]["vehicles"][0]["area"] == "调度点位1"
+    assert balanced["fleet"]["events"][0]["vehicleName"] == "第1辆补盲警车"
+    assert balanced["fleet"]["events"][0]["target"] == "调度点位1"
     assert len(balanced["fleet"]["events"]) == 2
 
     document, headings = render_full_v3(ctx, {})
@@ -179,9 +237,9 @@ def test_v3_fleet_vehicle_list_summary_and_time_table():
     assert "1.3.3　时间安排" in joined
     vehicle_paragraph = next(
         paragraph.text for paragraph in document.paragraphs
-        if paragraph.text.startswith("fleet-vehicle-1：")
+        if paragraph.text.startswith("第1辆补盲警车：")
     )
-    assert "归属" in vehicle_paragraph and re.search(r"搭载设备编号S\d+（02C 三坐标雷达）", vehicle_paragraph)
+    assert "归属调度点位1" in vehicle_paragraph and re.search(r"搭载设备编号S\d+（三坐标雷达（甲型））", vehicle_paragraph)
     assert "该车按已保存的日常排程执行移动补盲" in vehicle_paragraph
     assert "警车移动部署" in vehicle_paragraph
     summary = next(
@@ -196,7 +254,9 @@ def test_v3_fleet_vehicle_list_summary_and_time_table():
             "车辆", "开始", "结束", "任务状态", "点位/去向", "服务盲点数"]
     )
     assert len(time_table.rows) == 3
+    assert time_table.rows[1].cells[0].text == "第1辆补盲警车"
     assert time_table.rows[1].cells[3].text == "停留"
+    assert time_table.rows[1].cells[4].text == "调度点位1"
 
 
 def test_v3_missing_schedule_keeps_vehicle_list():

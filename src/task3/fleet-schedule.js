@@ -1,7 +1,7 @@
 import {estimateFleetCoverage} from './fleet-capacity.js';
 
 export const FLEET_SCHEDULE_SCHEMA='fleet-schedule/1';
-export const FLEET_SCHEDULE_DEFAULTS={dwellSeconds:1800,speedMps:30/3.6};
+export const FLEET_SCHEDULE_DEFAULTS={dwellSeconds:7200,speedMps:30/3.6};
 export const FLEET_SOLVER_PROVENANCE={
  package:'highs',version:'1.16.0',license:'MIT',
  wrapperRepository:'https://github.com/lovasoa/highs-js',solverRepository:'https://github.com/ERGO-Code/HiGHS',
@@ -90,7 +90,7 @@ export function buildFleetSchedule(solver,input){
    roads:{status:'unavailable',used:false,routeKind:'straight-line-geometric-proxy',note:'当前输入没有道路网与可达性数据；路线仅是车辆地表位置的直线几何代理，不代表道路可通行。'},
    travelTime:{source:'generic-scheduling-assumption',speedMps,note:`按 ${speedMps.toFixed(3)} m/s（30 km/h 通用排班假设）由路线几何长度计算，不是实测路况。`},
    demand:{status:'unavailable',used:false,note:'未提供分时段人流或出行实测；目标仅使用原始盲点核心权重，不生成人流结论。'},
-   serviceWindows:{source:'deterministic-generic-slots',dwellSeconds,note:'停留时隙用于方案内比较，不是现实勤务时间窗或许可。'}
+   serviceWindows:{source:'deterministic-generic-slots',dwellSeconds,note:'停留时隙为单节点停留上限，用于方案内比较，不是现实勤务时间窗或许可。'}
   },
   optimization:{
    ...FLEET_SOLVER_PROVENANCE,stationSelectionOptimal:allocation.optimal,stationSelectionStatus:allocation.optimal?'optimal':'feasible-not-proven-optimal',
@@ -101,6 +101,7 @@ export function buildFleetSchedule(solver,input){
    '每辆车从排班开始即位于其首个复核驻点；未知的历史到场过程不伪造成已计算路线。',
    '车辆只转移到与自身雷达预设一致的复核驻点，不借用其他预设的覆盖结论。',
    '同一驻点同一时间最多停留一辆车；转移期间不提供驻点覆盖。',
+   '单节点停留不超过设定上限；无新增覆盖时在兼容驻点间轮换或分段重复驻守，不把一个驻点延长到排班结束。',
    '全部覆盖量均指当前方案的原始采样盲点，不代表连续空间无死角。'
   ],infeasibleReasons:[]
  };
@@ -116,7 +117,7 @@ export function buildFleetSchedule(solver,input){
    explanation:{source:'mobile-repair-final-coverage',coveredCount:station.coverSampleIds.length,coveredWeight:totalWeight(station.coverSampleIds),
     coreCoveredCount:coreCount,newlyCoveredCount:newly.length,newlyCoveredWeight:totalWeight(newly),candidateCount,
     serviceWindowSource:'deterministic-generic-slots',
-    text:initial?'排班开始即位于该真实复核驻点；覆盖清单来自该驻点最终 coverSampleIds。':`在 ${candidateCount} 个兼容且不冲突的候选中，按新增核心加权收益、转移耗时和站点 ID 确定性选择。`,
+    text:initial?'排班开始即位于该真实复核驻点；覆盖清单来自该驻点最终 coverSampleIds。':newly.length?`在 ${candidateCount} 个兼容且不冲突的候选中，按新增核心加权收益、转移耗时和站点 ID 确定性选择。`:'无新增覆盖候选时，按轮换规则继续驻守或转移至兼容驻点。',
     dataNote:'服务窗为通用排班时隙；没有人流实测或现实管制含义。'}};
   vehicle.events.push(stop);reservations.get(station.siteId).push(stop);for(const id of station.coverSampleIds)served.add(id);return stop;
  };
@@ -143,8 +144,13 @@ export function buildFleetSchedule(solver,input){
    candidates.push({target,route,distanceM,travelSeconds,arrival,end,newly,newWeight:totalWeight(newly),coreGain:newly.filter(id=>bySample.get(id)?.core).length,totalWeight:totalWeight(target.coverSampleIds)});
   }
   candidates.sort((a,b)=>b.newWeight-a.newWeight||b.coreGain-a.coreGain||b.newly.length-a.newly.length||b.totalWeight-a.totalWeight||a.travelSeconds-b.travelSeconds||a.target.siteId.localeCompare(b.target.siteId));
-  const feasible=candidates.filter(candidate=>candidate.newly.length),chosen=feasible[0];
-  if(!chosen){current.departureSecond=durationSeconds;current.endSecond=durationSeconds;continue;}
+  const feasible=candidates.filter(candidate=>candidate.newly.length),chosen=feasible[0]??candidates[0];
+  if(!chosen){
+   const start=current.departureSecond,end=Math.min(start+dwellSeconds,durationSeconds);
+   if(end>start+EPS)addStop(vehicle,from,start,end,false,0);
+   else{current.departureSecond=durationSeconds;current.endSecond=durationSeconds;}
+   continue;
+  }
   const transfer={id:`${vehicle.id}-transfer-${vehicle.events.filter(event=>event.kind==='transfer').length+1}`,kind:'transfer',vehicleId:vehicle.id,
    sequence:vehicle.events.length+1,fromSiteId:from.siteId,toSiteId:chosen.target.siteId,fromPosition:[...current.position],toPosition:[...chosen.target.vehiclePosition],
    departureSecond:depart,arrivalSecond:chosen.arrival,startSecond:depart,endSecond:chosen.arrival,

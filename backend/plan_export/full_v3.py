@@ -15,28 +15,19 @@ from docx.enum.section import WD_SECTION
 from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT, WD_TAB_LEADER
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
-from docx.shared import Cm, Pt, RGBColor
+from docx.shared import Cm, Pt
 
 from . import figures
-from .brief_content import attachment_data, overview_text
-from .builder import (
-    BriefDoc,
-    CENTER,
-    HEI,
-    LEFT,
-    SONG,
-    format_data_table,
-    page_field,
-    set_cell_margins,
-    set_font,
-)
+from .brief_content import attachment_data
+from .brief_language import ORGANIZATION, model_aliases, model_key, title
+from .brief_standard import COVER_LOGO, StandardDoc, font, overview as brief_overview
+from .builder import CENTER, page_field
 from .convert import ConvertError, controlled_tempdir, convert_docx_to_pdf
 
 TEMPLATE_VERSION = "integrated-v3.0"
-LOGO_PATH = Path(__file__).resolve().parents[2] / "src" / "assets" / "logo-full.png"
 TOC_TAB_CM = 16.8
-HEADING_SIZES = {1: 14.0, 2: 11.0, 3: 9.6}
-TABLE_FONT_PT = 8.5
+HEADING_SIZES = {1: 14.0, 2: 12.0, 3: 12.0}
+TABLE_FONT_PT = 10.5
 MOUNT_LABELS = {
     "roof": "屋顶固定",
     "facade": "立面固定",
@@ -45,11 +36,13 @@ MOUNT_LABELS = {
 }
 
 
-class FullV3Doc(BriefDoc):
-    """完整版 v3 排版：正文沿用精简版 0.8 缩放。"""
+class FullV3Doc(StandardDoc):
+    """完整版 v3 排版：与精简版共用字体、字号、段落和表格样式。"""
 
     def __init__(self):
-        super().__init__(scale=0.8)
+        super().__init__()
+        self.doc.styles["Heading 3"].font.size = Pt(HEADING_SIZES[3])
+        self.doc.styles["Heading 3"].font.bold = True
 
     def heading(self, text, level=1):
         paragraph = self.doc.add_paragraph(text, style=f"Heading {level}")
@@ -58,8 +51,12 @@ class FullV3Doc(BriefDoc):
         paragraph.paragraph_format.space_after = Pt(4)
         paragraph.paragraph_format.keep_with_next = True
         for run in paragraph.runs:
-            set_font(run, HEI, HEADING_SIZES[level], True)
-            run.font.color.rgb = RGBColor(0, 0, 0)
+            font(run, HEADING_SIZES[level], True)
+        return paragraph
+
+    def caption(self, text, before=2, keep=False):
+        paragraph = super().caption(text, before=before, keep=keep)
+        paragraph.alignment = CENTER
         return paragraph
 
 
@@ -69,7 +66,11 @@ def _num(value, digits=3):
     return f"{value:.{digits}f}"
 
 
-def _location_text(device):
+def _location_text(device, location_labels=None):
+    if device.get("mobile") and location_labels:
+        label = location_labels.get(str(device.get("siteId") or device.get("siteName") or ""))
+        if label:
+            return label
     name = device.get("siteName") or device.get("buildingId") or "未记录"
     building_id = device.get("buildingId")
     if building_id and str(building_id) not in str(name):
@@ -136,9 +137,10 @@ def _saved_notes(device):
     return "布设说明：" + "；".join(dict.fromkeys(parts)) + "。" if parts else ""
 
 
-def _device_paragraph(doc, device):
-    label = f"{device.get('code') or ''}　{device.get('name') or ''}："
-    text = f"布设于{_location_text(device)}，采用{_form(device)}方式"
+def _device_paragraph(doc, device, aliases=None, location_labels=None):
+    name = (aliases or {}).get(model_key(device)) or device.get('name') or ''
+    label = f"{device.get('code') or ''}　{name}："
+    text = f"布设于{_location_text(device, location_labels)}，采用{_form(device)}方式"
     install = _install_phrase(device)
     if install:
         text += f"，{install}"
@@ -147,18 +149,15 @@ def _device_paragraph(doc, device):
     text += _work_parameters(device)
     text += _saved_notes(device)
     paragraph = doc.doc.add_paragraph()
-    paragraph.paragraph_format.first_line_indent = Pt(0)
+    paragraph.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+    paragraph.paragraph_format.first_line_indent = Pt(doc.BODY_SIZE * 2)
     paragraph.paragraph_format.space_before = Pt(2)
     paragraph.paragraph_format.space_after = Pt(3)
-    paragraph.paragraph_format.line_spacing = 1.35
+    paragraph.paragraph_format.line_spacing = 1.5
     paragraph.paragraph_format.keep_together = True
-    set_font(paragraph.add_run(label), HEI, doc.BODY_SIZE, True)
-    set_font(paragraph.add_run(text), SONG, doc.BODY_SIZE, False)
+    font(paragraph.add_run(label), doc.BODY_SIZE, True)
+    font(paragraph.add_run(text), doc.BODY_SIZE, False)
     return paragraph
-
-
-def _subheading(doc, text):
-    return doc.para(text, indent=False, bold=True, name=HEI, size=10.5, before=6, after=3, keep=True)
 
 
 def _picture(doc, path, width_cm=15.0):
@@ -170,71 +169,33 @@ def _picture(doc, path, width_cm=15.0):
     return paragraph
 
 
-def _border_paragraph(paragraph):
-    pPr = paragraph._p.get_or_add_pPr()
-    borders = OxmlElement("w:pBdr")
-    for edge in ("top", "left", "bottom", "right"):
-        element = OxmlElement(f"w:{edge}")
-        element.set(qn("w:val"), "single")
-        element.set(qn("w:sz"), "8")
-        element.set(qn("w:space"), "4")
-        element.set(qn("w:color"), "000000")
-        borders.append(element)
-    pPr.append(borders)
-
-
 def _cover(doc, ctx):
-    meta, scene = ctx["meta"], ctx["scene"]
-    top = doc.doc.add_table(rows=1, cols=2)
-    top.autofit = False
-    top.columns[0].width = Cm(12.4)
-    top.columns[1].width = Cm(4.8)
-    left, right = top.cell(0, 0), top.cell(0, 1)
-    left.width = Cm(12.4)
-    right.width = Cm(4.8)
-    for cell in (left, right):
-        for paragraph in cell.paragraphs:
-            paragraph.clear()
+    meta = ctx["meta"]
+    modules = ctx.get("modules") or []
 
-    logo_paragraph = left.paragraphs[0]
-    logo_paragraph.alignment = LEFT
-    logo_paragraph.paragraph_format.first_line_indent = Pt(0)
-    if LOGO_PATH.exists():
-        logo_paragraph.add_run().add_picture(str(LOGO_PATH), width=Cm(9.2))
-    else:
-        set_font(logo_paragraph.add_run("反无装备优化部署与仿真推演平台"), HEI, 10, True)
-    name_paragraph = left.add_paragraph()
-    name_paragraph.paragraph_format.first_line_indent = Pt(0)
-    set_font(name_paragraph.add_run("反无装备优化部署与仿真推演平台"), HEI, 9.5, True)
+    def line(text, size=12, before=0, after=0, bold=False, align=CENTER):
+        return doc.para(text, indent=False, size=size, bold=bold, align=align,
+                        before=before, after=after, spacing=1.3)
 
-    badge = right.paragraphs[0]
-    badge.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-    badge.paragraph_format.first_line_indent = Pt(0)
-    _border_paragraph(badge)
-    set_font(badge.add_run("详细版"), HEI, 11, True)
-
-    doc.para(ctx["sceneName"], indent=False, align=CENTER, size=14, bold=True, name=HEI,
-             before=22, after=4)
-    doc.para("区域反无装备优化部署方案", indent=False, align=CENTER, size=26, bold=True,
-             name=HEI, before=0, after=8)
-    if ctx.get("coverFigure"):
-        _picture(doc, ctx["coverFigure"], width_cm=15.4)
-
-    doc.para("", indent=False, before=110, after=0)
-    rows = [
-        ["收录方案", "、".join(meta.get("planNames") or [])],
-        ["方案数量", f"{meta.get('planCount', 0)} 套"],
-        ["生成日期", meta.get("date") or ""],
-    ]
-    if meta.get("reportNumber"):
-        rows.append(["报告编号", meta["reportNumber"]])
-    if meta.get("reportVersion"):
-        rows.append(["版本号", meta["reportVersion"]])
-    doc.table(rows, [4.2, 12.4], header=False, size=TABLE_FONT_PT, aligns=[CENTER, CENTER])
+    line("详细版", 12, after=8, align=WD_ALIGN_PARAGRAPH.RIGHT)
+    logo = doc.doc.add_paragraph()
+    logo.alignment = CENTER
+    logo.paragraph_format.first_line_indent = Pt(0)
+    logo.paragraph_format.space_before = Pt(4)
+    logo.paragraph_format.space_after = Pt(20)
+    logo.add_run().add_picture(str(COVER_LOGO), width=Cm(4.2))
+    line(title(ctx), 15, before=12, after=8, bold=True)
+    line("部署设计与效果评估", 14, after=35)
+    line("技术方案报告", 28, before=34, after=65, bold=True)
+    line("反无装备优化部署与仿真推演", 14, before=25, after=12)
+    line("收录方案：" + "、".join(module["activePlan"]["name"] for module in modules)
+         + f"（共{len(modules)}套）", 12, after=55)
+    line(ORGANIZATION, 12, before=25, after=12)
+    line(meta.get("date") or "", 12)
 
 
 def _toc(doc, headings, toc):
-    doc.para("目录", indent=False, align=CENTER, size=16, bold=True, name=HEI, before=4, after=10)
+    doc.para("目录", indent=False, align=CENTER, size=15, bold=True, before=4, after=10, spacing=1.3)
     for heading in headings:
         level = heading["level"]
         paragraph = doc.doc.add_paragraph()
@@ -246,7 +207,7 @@ def _toc(doc, headings, toc):
         paragraph.paragraph_format.tab_stops.add_tab_stop(
             Cm(TOC_TAB_CM), WD_TAB_ALIGNMENT.RIGHT, WD_TAB_LEADER.DOTS)
         page = toc.get(heading["key"], "")
-        set_font(paragraph.add_run(f"{heading['text']}\t{page}"), SONG, 10.5, level == 1)
+        font(paragraph.add_run(f"{heading['text']}\t{page}"), 12, level == 1)
 
 
 def _empty_footer(section):
@@ -265,7 +226,7 @@ def _body_footer(section):
     page_field(paragraph, "PAGE")
     paragraph.add_run(" 页")
     for run in paragraph.runs:
-        set_font(run, SONG, 8)
+        font(run, 9)
     sectPr = section._sectPr
     for old in list(sectPr.findall(qn("w:pgNumType"))):
         sectPr.remove(old)
@@ -289,7 +250,7 @@ def _coordinate_note(doc, ctx):
     doc.para(
         "本章坐标均为场景局部 ENU 坐标，X 为东向、Y 为北向，单位 m"
         + origin_clause + "；经纬度为 WGS84。",
-        indent=False, size=doc.BODY_SIZE, before=2, after=2,
+        size=doc.BODY_SIZE, before=2, after=2,
     )
     core = scene.get("core") or {}
     if core.get("east") is not None and core.get("north") is not None:
@@ -299,7 +260,7 @@ def _coordinate_note(doc, ctx):
             core_text += (f"，对应 WGS84 经纬度东经 {float(core['longitude']):.6f}°、"
                           f"北纬 {float(core['latitude']):.6f}°")
         core_text += "；距核心均以该点为起点。"
-        doc.para(core_text, indent=False, size=doc.BODY_SIZE, before=0, after=4)
+        doc.para(core_text, size=doc.BODY_SIZE, before=0, after=4)
 
 
 def _vehicle_paragraphs(doc, fleet):
@@ -309,9 +270,9 @@ def _vehicle_paragraphs(doc, fleet):
         return
     has_schedule = bool(fleet.get("hasSchedule"))
     for vehicle in vehicles:
-        label = f"{vehicle.get('id') or '未记录车辆'}："
+        label = f"{vehicle.get('displayName') or vehicle.get('id') or '未记录车辆'}："
         area = vehicle.get("area")
-        equipment = vehicle.get("equipment") or "未记录装备"
+        equipment = vehicle.get("equipmentName") or vehicle.get("equipment") or "未记录装备"
         code = vehicle.get("deviceCode") or vehicle.get("sourceDeviceId")
         equipment_text = f"搭载设备编号{code}（{equipment}）" if code and code != "未记录" else f"搭载{equipment}"
         if area and area != "未记录":
@@ -329,13 +290,14 @@ def _vehicle_paragraphs(doc, fleet):
             text += "，部署说明未随排程保存"
         text += "。"
         paragraph = doc.doc.add_paragraph()
-        paragraph.paragraph_format.first_line_indent = Pt(0)
+        paragraph.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+        paragraph.paragraph_format.first_line_indent = Pt(doc.BODY_SIZE * 2)
         paragraph.paragraph_format.space_before = Pt(2)
         paragraph.paragraph_format.space_after = Pt(3)
-        paragraph.paragraph_format.line_spacing = 1.35
+        paragraph.paragraph_format.line_spacing = 1.5
         paragraph.paragraph_format.keep_together = True
-        set_font(paragraph.add_run(label), HEI, doc.BODY_SIZE, True)
-        set_font(paragraph.add_run(text), SONG, doc.BODY_SIZE, False)
+        font(paragraph.add_run(label), doc.BODY_SIZE, True)
+        font(paragraph.add_run(text), doc.BODY_SIZE, False)
 
 
 def _summary_table(doc, fleet):
@@ -356,7 +318,7 @@ def _time_table(doc, fleet):
     rows = [["车辆", "开始", "结束", "任务状态", "点位/去向", "服务盲点数"]]
     for event in fleet.get("events") or []:
         rows.append([
-            event.get("vehicleId") or "—",
+            event.get("vehicleName") or event.get("vehicleId") or "—",
             event.get("start") or "—",
             event.get("end") or "—",
             event.get("state") or "—",
@@ -389,15 +351,15 @@ def _fleet_section(doc, module, chapter):
             doc.para(
                 f"说明：车载设备 {fleet.get('mobileDeviceCount', 0)} 台，本次排程使用车辆 "
                 f"{fleet.get('vehicleCount', 0)} 辆；未进入排程的车载设备仍按配置清单保留。",
-                indent=False, size=8, before=2, after=2,
+                size=doc.BODY_SIZE, before=2, after=2,
             )
         doc.heading(f"{chapter}.3.3　时间安排", 3)
         if fleet.get("events"):
             _time_table(doc, fleet)
         else:
-            doc.para("已保存排程没有可展示的停留或转移事件。", indent=False, size=8)
+            doc.para("已保存排程没有可展示的停留或转移事件。", size=doc.BODY_SIZE)
     else:
-        doc.para("本方案已配置警车，尚未生成车辆排程。", indent=False, size=9, before=2, after=2)
+        doc.para("本方案已配置警车，尚未生成车辆排程。", size=doc.BODY_SIZE, before=2, after=2)
 
 
 def _heading_plan(ctx):
@@ -431,6 +393,8 @@ def render_full_v3(ctx, toc=None):
     """生成完整版 v3 文档；返回 (docx document, headings 列表)。"""
     toc = toc or {}
     doc = FullV3Doc()
+    doc.doc.core_properties.title = title(ctx)
+    doc.doc.core_properties.author = ORGANIZATION
     doc._v3_scene = ctx.get("scene") or {}
     headings = _heading_plan(ctx)
 
@@ -448,12 +412,13 @@ def _render_body(doc, ctx):
     scene_name = ctx["sceneName"]
     for index, module in enumerate(ctx.get("modules") or []):
         chapter = index + 1
+        aliases = model_aliases(module.get("devices") or [])
         paragraph = doc.heading(module["chapterTitle"], 1)
         if index > 0:
             paragraph.paragraph_format.page_break_before = True
         doc.heading(f"{chapter}.1　方案总览", 2)
         doc.heading(f"{chapter}.1.1　部署方案概述", 3)
-        overview = overview_text(module)
+        overview = brief_overview(module)
         if overview:
             doc.para(overview[0])
 
@@ -466,9 +431,9 @@ def _render_body(doc, ctx):
                 before=2,
             )
         else:
-            doc.para("当前记录未附场景俯视图，未以示意位置替代实际点位。", indent=False, size=8)
+            doc.para("当前记录未附场景俯视图，未以示意位置替代实际点位。", size=doc.BODY_SIZE)
         if module.get("coordinateWarning"):
-            doc.para(module["coordinateWarning"], indent=False, size=7.5)
+            doc.para(module["coordinateWarning"], size=doc.BODY_SIZE)
 
         doc.heading(f"{chapter}.1.3　装备清单", 3)
         intro, rows, widths, _attachment_size = attachment_data(
@@ -493,7 +458,9 @@ def _render_body(doc, ctx):
                 3,
             )
             devices = section.get("devices") or []
-            models = "、".join(section.get("models") or []) or "未记录"
+            models = "、".join(dict.fromkeys(
+                aliases.get(model_key(device)) for device in devices
+                if aliases.get(model_key(device)))) or "未记录"
             fixed = sum(1 for device in devices if not device.get("mobile"))
             mobile = len(devices) - fixed
             doc.para(
@@ -503,7 +470,7 @@ def _render_body(doc, ctx):
                 keep=True,
             )
             for device in devices:
-                _device_paragraph(doc, device)
+                _device_paragraph(doc, device, aliases, module.get("fleet", {}).get("locationLabels"))
 
         _fleet_section(doc, module, chapter)
 
@@ -588,18 +555,6 @@ def _figure_spec(ctx, module):
     }
 
 
-def _cover_spec(ctx):
-    geometry = ctx.get("geometry") or {}
-    return {
-        "buildings": geometry.get("buildings") or [],
-        "forbidden": geometry.get("forbidden") or {"ids": [], "rings": []},
-        "origin": geometry.get("origin") or [0.0, 0.0, 0.0],
-        "coreRadiusM": ctx["scope"]["coreRadiusM"],
-        "outerExtentM": ctx["scope"]["outerExtentM"],
-        "size": [2000, 1100],
-    }
-
-
 def export_formal(ctx, target, stem, convert=True):
     """生成完整版 v3 DOCX/PDF；目录页码最多迭代四次直至稳定。"""
     from .convert import _soffice_binary
@@ -609,7 +564,6 @@ def export_formal(ctx, target, stem, convert=True):
     target.mkdir(parents=True, exist_ok=True)
     with controlled_tempdir("plan-export-v3-") as scratch:
         work = Path(scratch)
-        ctx["coverFigure"] = figures.cover_scene_figure(_cover_spec(ctx), work / "cover.png")
         for index, module in enumerate(ctx.get("modules") or []):
             module["figure"] = figures.layout_figure(
                 _figure_spec(ctx, module), work / f"layout-{index + 1}.png")

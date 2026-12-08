@@ -1,5 +1,3 @@
-import {mountFleetReplay} from './fleet-replay.js';
-import {planCrewShifts} from './fleet-shifts.js';
 import {mountFleetPlaybackBar} from './fleet-playback-bar.js';
 import {buildFleetSchedule,fleetScheduleClock,FLEET_SCHEDULE_DEFAULTS} from './fleet-schedule.js';
 import {mountFleetScheduleLayer} from './fleet-schedule-layer.js';
@@ -13,26 +11,24 @@ const positionText=position=>position?`东 ${position[0].toFixed(1)} m，南 ${p
 export function mountFleetPanel(pane,getState,mobileInput,{app,pauseThreat,scene,siteId,visible,focus}){
  const section=document.createElement('section');pane.append(section);
  section.innerHTML=`<button type="button" aria-controls="task3-daily-body" aria-expanded="false" id="task3-daily-toggle">日常部署</button>
- <div id="task3-daily-body" hidden><label>可用警车数量 / 辆<input type="number" min="0" step="1" inputmode="numeric" aria-describedby="task3-fleet-hint" class="fleet-count"></label>
- <p class="hint" id="task3-fleet-hint">车数是硬约束。驻点与覆盖来自当前方案移动补盲最终复核；车辆按停留/转移时隙调度，不再把同时驻点或历史回放当作日常调度。</p>
- <p role="status" class="task3-fleet-status"></p><p class="hint fleet-reference" hidden></p>
+ <div id="task3-daily-body" hidden><div class="task3-inputs">
+ <label>可用警车数量 / 辆<input type="number" min="0" step="1" inputmode="numeric" class="fleet-count"></label>
+ <label>排班开始时间<input type="time" value="08:00" class="fleet-start"></label>
+ <label>排班总时长 / 小时<input type="number" min="1" max="24" step="1" value="8" class="fleet-duration"></label>
+ <label>单节点最长停留 / 小时<input type="number" min="0.5" max="8" step="0.5" value="2" class="fleet-dwell"></label>
+ </div>
+ <p role="status" class="task3-fleet-status"></p>
  <button type="button" class="fleet-retry" hidden>重新核算</button><p class="fleet-live-coverage" aria-live="polite"></p>
  <label class="task3-main-demo-toggle"><input type="checkbox" class="fleet-main-demo"> 主页面演示警车部署</label>
- <p class="hint fleet-main-demo-hint" role="status">生成车辆排程后可开启主页面演示。</p>
- <div class="fleet-roster" hidden><h4>当前方案完整车辆时刻表</h4><div class="fleet-schedule-list"></div>
- <h4>人员班次（独立辅助估算）</h4><details class="fleet-crew-settings"><summary>调整接班时间、服务时长与班长</summary>
- <label>首班接班时间<input type="time" value="08:00" class="fleet-start"></label>
- <label>连续服务时长 / 小时<input type="number" min="1" max="24" step="1" value="24" class="fleet-hours"></label>
- <label>每班最长 / 小时<input type="number" min="1" max="24" step="1" value="8" class="fleet-shift-hours"></label></details>
- <p class="fleet-staff" aria-live="polite"></p>
- <table class="task3-table fleet-crew-table" aria-label="驻点值守班次"><thead><tr><th>班次</th><th>接班</th><th>交班</th><th>时长</th></tr></thead><tbody></tbody></table>
- <p class="hint">人员班段只用于车组轮换估算，不生成额外覆盖。实际出勤需与值班表核对。</p></div></div>`;
+ <p class="hint task3-one-line fleet-main-demo-hint" role="status">生成车辆排程后可开启主页面演示。</p>
+ <div class="fleet-roster" hidden><h4>当前方案完整车辆时刻表</h4><div class="fleet-schedule-list"></div></div></div>`;
  const toggle=section.firstElementChild,body=toggle.nextElementSibling,input=body.querySelector('.fleet-count');
- const status=body.querySelector('.task3-fleet-status'),reference=body.querySelector('.fleet-reference'),retry=body.querySelector('.fleet-retry'),live=body.querySelector('.fleet-live-coverage');
+ const startInput=body.querySelector('.fleet-start'),durationInput=body.querySelector('.fleet-duration'),dwellInput=body.querySelector('.fleet-dwell');
+ const status=body.querySelector('.task3-fleet-status'),retry=body.querySelector('.fleet-retry'),live=body.querySelector('.fleet-live-coverage');
  const mainDemoInput=body.querySelector('.fleet-main-demo'),mainDemoHint=body.querySelector('.fleet-main-demo-hint');
- const roster=body.querySelector('.fleet-roster'),staff=roster.querySelector('.fleet-staff'),shiftTable=roster.querySelector('.fleet-crew-table'),scheduleList=roster.querySelector('.fleet-schedule-list');
- const replay=mountFleetReplay(body,scene,siteId),mapLayer=mountFleetScheduleLayer(scene);
- let schedule=null,context=null,basis=null,baselineWorker=null,solveWorker=null,timer=null,lastSignature=null,requestSerial=0,lastNotify=0,crewEditing=false,mainDemo=false;
+ const roster=body.querySelector('.fleet-roster'),scheduleList=roster.querySelector('.fleet-schedule-list');
+ const mapLayer=mountFleetScheduleLayer(scene);
+ let schedule=null,context=null,basis=null,baselineWorker=null,solveWorker=null,timer=null,lastSignature=null,requestSerial=0,lastNotify=0,mainDemo=false;
  const eventRows=new Map(),activeRows=new Set();
  const notify=()=>{const now=performance.now();if(now-lastNotify<180)return;lastNotify=now;app.dispatchEvent(new CustomEvent('task3-fleet-update'));};
  const timeline=mountFleetPlaybackBar(app,pauseThreat,state=>{
@@ -48,10 +44,10 @@ export function mountFleetPanel(pane,getState,mobileInput,{app,pauseThreat,scene
  const canMainDemo=()=>!!schedule&&schedule.schema==='fleet-schedule/1'&&schedule.usedVehicleCount>0&&!!getState().fresh&&sameContext(getState());
  function mainDemoReason(){
   if(!schedule)return '生成车辆排程后可开启主页面演示。';
-  if(!schedule.usedVehicleCount)return '当前排程没有使用车辆，无法开启主页面演示。';
-  if(!sameContext(getState()))return '当前方案、工况或地图已变化，请重新生成车辆排程。';
-  if(!getState().fresh)return '当前结果正在更新或已失效，请重新生成车辆排程。';
-  return '已开启：离开警车模块或收起任务三面板后，警车与时间轴仍在主地图播放。';
+  if(!schedule.usedVehicleCount)return '当前排程未使用车辆。';
+  if(!sameContext(getState()))return '方案或工况已变化，请重新排程。';
+  if(!getState().fresh)return '结果更新中，请重新排程。';
+  return '已开启主页面演示。';
  }
  function syncMainDemo(){
   if(!canMainDemo())mainDemo=false;
@@ -66,16 +62,18 @@ export function mountFleetPanel(pane,getState,mobileInput,{app,pauseThreat,scene
  function stopSolve(){clearTimeout(timer);timer=null;solveWorker?.terminate();solveWorker=null;}
  function stopBaseline(){baselineWorker?.terminate();baselineWorker=null;}
  function clearSchedule(){
-  stopSolve();timeline.clear();mapLayer.clear();schedule=null;lastSignature=null;eventRows.clear();activeRows.clear();scheduleList.replaceChildren();live.textContent='';delete live.dataset.coveredCount;delete live.dataset.timeSecond;roster.hidden=!crewEditing;mainDemo=false;syncMainDemo();
+  stopSolve();timeline.clear();mapLayer.clear();schedule=null;lastSignature=null;eventRows.clear();activeRows.clear();scheduleList.replaceChildren();live.textContent='';delete live.dataset.coveredCount;delete live.dataset.timeSecond;roster.hidden=true;mainDemo=false;syncMainDemo();
  }
  function sameContext(state){
   return context&&context.basePlan===state.basePlan&&context.runId===state.runId&&context.condition===state.condition&&context.summary===state.summary&&context.site===siteId();
  }
- function crewOptions(){
-  const startMinute=minuteOf(roster.querySelector('.fleet-start').value),serviceHours=roster.querySelector('.fleet-hours').valueAsNumber,maxShiftHours=roster.querySelector('.fleet-shift-hours').valueAsNumber;
-  if(!Number.isSafeInteger(startMinute))throw Error('请输入有效的接班时间。');
-  if(!Number.isSafeInteger(maxShiftHours)||maxShiftHours<1||maxShiftHours>24)throw Error('每班上限应为 1 至 24 的整小时数。');
-  return {startMinute,serviceHours,maxShiftHours};
+ function scheduleOptions(){
+  const startMinute=minuteOf(startInput.value),serviceHours=durationInput.valueAsNumber,maxDwellHours=dwellInput.valueAsNumber;
+  if(!Number.isSafeInteger(startMinute))throw Error('请输入有效的排班开始时间。');
+  if(!Number.isSafeInteger(serviceHours)||serviceHours<1||serviceHours>24)throw Error('排班总时长应为 1 至 24 的整小时数。');
+  if(!Number.isFinite(maxDwellHours)||maxDwellHours<0.5||maxDwellHours>8)throw Error('单节点最长停留应为 0.5 至 8 小时。');
+  if(maxDwellHours>serviceHours)throw Error('单节点最长停留不能超过排班总时长。');
+  return {startMinute,serviceHours,maxDwellHours};
  }
  function signature(state,available,options){return JSON.stringify([siteId(),state.runId,state.planId,state.condition,available,options]);}
  function getEstimate(){
@@ -84,16 +82,6 @@ export function mountFleetPanel(pane,getState,mobileInput,{app,pauseThreat,scene
    available:schedule.availableVehicleCount,used:schedule.usedVehicleCount,covered:schedule.coverage.everCoveredCount,total:schedule.blindSamples.length,
    reachable:schedule.stations.reduce((set,station)=>{for(const id of station.coverSampleIds)set.add(id);return set;},new Set()).size,
    ceilingCars:schedule.theoreticalVehicleCount,minimumProven:schedule.theoreticalMinimumProven,optimal:schedule.optimization.stationSelectionOptimal};
- }
- function renderCrew(){
-  roster.hidden=!schedule?.usedVehicleCount;if(roster.hidden)return;
-  const options=crewOptions(),result=planCrewShifts({start:roster.querySelector('.fleet-start').value,serviceHours:options.serviceHours,maxShiftHours:options.maxShiftHours,used:schedule.usedVehicleCount,available:schedule.availableVehicleCount});
-  staff.textContent=`每班在岗 ${schedule.usedVehicleCount} 辆，另有 ${result.reserve} 辆可备勤。共需 ${result.crewShifts} 个车组班次；行驶与停留以逐车时刻表为准。`;
-  const rows=shiftTable.tBodies[0];rows.replaceChildren();
-  result.shifts.forEach(({begin,end},index)=>{
-   const row=rows.insertRow(),length=end-begin,clock=minute=>{const day=minute>=1440?'次日 ':'',value=minute%1440;return day+String(Math.floor(value/60)).padStart(2,'0')+':'+String(value%60).padStart(2,'0');};
-   for(const value of [index+1,clock(begin),clock(end),Math.floor(length/60)+' 小时'+(length%60?' '+length%60+' 分':'')])row.insertCell().textContent=value;
-  });
  }
  function explanationFor(event){
   if(event.kind==='transfer')return event.explanation.text;
@@ -121,23 +109,18 @@ export function mountFleetPanel(pane,getState,mobileInput,{app,pauseThreat,scene
   }
  }
  function renderResult(state,result){
-  crewEditing=false;schedule=result;const {availableVehicleCount:available,usedVehicleCount:used,reserveVehicleCount:reserve,theoreticalVehicleCount:theory,coverage}=result;
+  schedule=result;const {availableVehicleCount:available,usedVehicleCount:used,reserveVehicleCount:reserve,theoreticalVehicleCount:theory,coverage}=result;
   const requirement=result.theoreticalMinimumProven?`理论最少需要 ${theory} 辆`:`已找到使用 ${theory} 辆的可行驻点组合，最少车数尚未证明`;
-  status.textContent=`${state.name} · 可用 ${available} 辆，使用 ${used} 辆，余量 ${reserve} 辆；${requirement}（仅可同时覆盖的原始盲点）。初始采样盲点 ${coverage.totalBlindCount} 个，本次排班至少服务 ${coverage.everCoveredCount} 个，从未服务 ${coverage.remainingSampleIds.length} 个。`;
-  const details=[`当前状态：${{scheduled:'全部可服务盲点已排入至少一次停留',partial:'部分盲点仍未服务',infeasible:'当前输入不可行','no-vehicles':'零车辆，仅保留原盲点','no-blindspots':'当前工况零盲点'}[result.status]??result.status}。`,
-   `峰值同时覆盖 ${coverage.peakCoveredCount} 个；逐时段覆盖、首次服务与剩余 ID 均由真实 schedule 重算。`,
-   '路线是无道路数据时的直线几何代理，30 km/h 是通用排班假设；未使用或虚构人流、道路可达和现实管制数据。',
-   `开源求解器 highs-js/HiGHS（MIT），highs@1.16.0，源码提交 ${result.optimization.sourceCommit}，包完整性 ${result.optimization.artifactIntegrity}；复现：${result.optimization.reproduce}。`,
-   'HiGHS 只负责驻点组合；后续逐车路线是确定性启发式，未证明全局最优。',...result.infeasibleReasons];
-  if(!result.optimization.stationSelectionOptimal)details.push('驻点求解达到时限，当前组合是已验证可行值，不称为最优。');
-  if(basis?.message&&coverage.totalBlindCount>0)details.push(basis.message);
-  reference.textContent=details.join(' ');reference.hidden=false;retry.hidden=true;
-  renderTimetable();renderCrew();mapLayer.install(result);
-  timeline.install(signature(state,available,crewOptions()),result);
+  status.textContent=`${state.name} · 可用 ${available} 辆，使用 ${used} 辆，余量 ${reserve} 辆；${requirement}。初始盲点 ${coverage.totalBlindCount} 个，本次至少服务 ${coverage.everCoveredCount} 个，未服务 ${coverage.remainingSampleIds.length} 个。`;
+  retry.hidden=true;
+  roster.hidden=!result.vehicles?.length;
+  renderTimetable();mapLayer.install(result);
+  const seconds=result.parameters?.dwellSeconds??FLEET_SCHEDULE_DEFAULTS.dwellSeconds;
+  timeline.install(signature(state,available,{startMinute:result.parameters?.startMinute??480,serviceHours:result.parameters?.serviceHours??result.durationSeconds/3600,maxDwellHours:seconds/3600}),result);
   syncMainDemo();applyAnimationVisibility(!body.hidden&&visible());notify();
  }
  function failed(message){
-  clearSchedule();stopBaseline();status.textContent=message;reference.hidden=true;retry.hidden=false;notify();
+  clearSchedule();stopBaseline();status.textContent=message;retry.hidden=false;notify();
  }
  function prepare(state){
   if(baselineWorker)return;
@@ -156,7 +139,7 @@ export function mountFleetPanel(pane,getState,mobileInput,{app,pauseThreat,scene
  }
  function solve(state,available,options){
   const request={identity:{siteId:siteId(),runId:state.runId,planId:state.planId,conditionId:state.condition},available,blindSamples:state.blindSamples,
-   beforeBlindCount:state.blindCount,startMinute:options.startMinute,serviceHours:options.serviceHours,dwellSeconds:FLEET_SCHEDULE_DEFAULTS.dwellSeconds,speedMps:FLEET_SCHEDULE_DEFAULTS.speedMps};
+   beforeBlindCount:state.blindCount,startMinute:options.startMinute,serviceHours:options.serviceHours,dwellSeconds:options.maxDwellHours*3600,speedMps:FLEET_SCHEDULE_DEFAULTS.speedMps};
   if(!state.blindCount){try{renderResult(state,buildFleetSchedule(null,{...request,stations:[]}));}catch(error){failed(error.message);}return;}
   if(!basis){prepare(state);return;}
   if(basis.beforeBlindCount!==state.blindCount){failed('当前工况与驻点复核的盲点总数不一致，请重新生成方案。');return;}
@@ -175,13 +158,12 @@ export function mountFleetPanel(pane,getState,mobileInput,{app,pauseThreat,scene
  }
  function refresh(force=false){
   const open=!body.hidden&&visible(),state=getState(),available=input.valueAsNumber;
-  replay.refresh(open);
   if(!sameContext(state)||!state.fresh){
-   crewEditing=false;mainDemo=false;clearSchedule();stopBaseline();basis=state.summary??null;context={...state,site:siteId()};
+   mainDemo=false;clearSchedule();stopBaseline();basis=state.summary??null;context={...state,site:siteId()};
   }
   syncMainDemo();
   if(!open){
-   crewEditing=false;stopSolve();stopBaseline();
+   stopSolve();stopBaseline();
    // 面板收起或离开警车模块只暂停面板内后台任务；同身份调度保留，
    // 主页面演示开启时地图与时间轴继续运行，关闭时仅隐藏动画层。
    applyAnimationVisibility(false);
@@ -192,17 +174,16 @@ export function mountFleetPanel(pane,getState,mobileInput,{app,pauseThreat,scene
   if(!state.fresh){status.textContent=state.pending?'正在复核不限量警车部署，完成后可重新调度。':'请先用当前参数生成方案。';return;}
   if(!Number.isSafeInteger(available)||available<0){clearSchedule();status.textContent=input.value?'请输入非负整数。':'请输入可用警车数量。';return;}
   let options,nextSignature;
-  try{options=crewOptions();nextSignature=signature(state,available,options);}catch(error){clearSchedule();status.textContent=error.message;return;}
+  try{options=scheduleOptions();nextSignature=signature(state,available,options);}catch(error){clearSchedule();status.textContent=error.message;return;}
   if(!force&&schedule&&lastSignature===nextSignature)return;
   if(lastSignature===nextSignature&&solveWorker)return;
-  clearSchedule();lastSignature=nextSignature;retry.hidden=true;reference.hidden=true;
+  clearSchedule();lastSignature=nextSignature;retry.hidden=true;
   status.textContent=state.blindCount?(basis?'正在生成限额车辆的停留、转移与覆盖时间表…':'正在准备当前方案的真实驻点与完整覆盖数据…'):'当前工况没有采样盲点，正在生成零需求调度。';
   timer=setTimeout(()=>{timer=null;try{solve(state,available,options);}catch(error){failed(error.message);}},180);
  }
  toggle.onclick=()=>{body.hidden=!body.hidden;toggle.setAttribute('aria-expanded',String(!body.hidden));refresh(false);if(!body.hidden)input.focus();};
  retry.onclick=()=>{basis=getState().summary??basis;refresh(true);};
- input.oninput=()=>{crewEditing=false;refresh(true);};
- roster.addEventListener('input',event=>{if(event.target.matches('.fleet-start,.fleet-hours,.fleet-shift-hours')){crewEditing=true;refresh(true);}});
+ for(const el of [input,startInput,durationInput,dwellInput])el.addEventListener('input',()=>refresh(true));
  mainDemoInput.onchange=()=>{
   if(mainDemoInput.checked&&!canMainDemo()){mainDemoInput.checked=false;syncMainDemo();return;}
   mainDemo=mainDemoInput.checked;
@@ -219,7 +200,7 @@ export function mountFleetPanel(pane,getState,mobileInput,{app,pauseThreat,scene
   }
   syncMainDemo();applyAnimationVisibility(!body.hidden&&visible());notify();
  };
- return {refresh,getEstimate,getSchedule:()=>schedule,isPlaying:()=>timeline.isPlaying(),update(stamp){timeline.update(stamp);replay.update(stamp);notify();},
+ return {refresh,getEstimate,getSchedule:()=>schedule,isPlaying:()=>timeline.isPlaying(),update(stamp){timeline.update(stamp);notify();},
   getDiagnostics:()=>({schema:schedule?.schema??null,status:schedule?.status??'empty',available:schedule?.availableVehicleCount??null,used:schedule?.usedVehicleCount??0,
    theoreticalVehicleCount:schedule?.theoreticalVehicleCount??null,reserve:schedule?.reserveVehicleCount??null,everCoveredCount:schedule?.coverage.everCoveredCount??0,
    remainingSampleIds:[...(schedule?.coverage.remainingSampleIds??[])],globalOptimalProven:schedule?.optimization.globalOptimalProven??false,
