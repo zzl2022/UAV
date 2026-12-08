@@ -139,13 +139,13 @@ export async function requestCustomSites(path='',options={}){
 
 export function mountCustomSites({menu,select,register,unregister,switchTo,currentSite,announce}){
   const trigger=document.createElement('button');
-  trigger.id='add-custom-site';trigger.type='button';trigger.textContent='增加新模型';
+  trigger.id='add-custom-site';trigger.type='button';trigger.textContent='增加新区域';
   trigger.setAttribute('aria-controls','custom-site-panel');trigger.setAttribute('aria-expanded','false');
   menu.querySelector('#city-scene-page .stats').after(trigger);
   const panel=document.createElement('section');
   panel.id='custom-site-panel';panel.hidden=true;panel.setAttribute('aria-labelledby','custom-site-title');
   panel.innerHTML=`
-    <h2 id="custom-site-title">增加新模型</h2>
+    <h2 id="custom-site-title">增加新区域</h2>
     <form novalidate>
       <label for="custom-site-name">模型名称</label>
       <input id="custom-site-name" type="text" required placeholder="输入 1–24 个字符">
