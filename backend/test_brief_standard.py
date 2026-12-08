@@ -46,7 +46,8 @@ def test_fixed_fonts_cover_alignment_and_independent_colored_figures():
         if table.rows[0]._tr.xpath('./w:trPr/w:tblHeader'):
             assert all(cell.vertical_alignment == WD_ALIGN_VERTICAL.CENTER for cell in table.rows[0].cells)
             assert all(p.alignment == WD_ALIGN_PARAGRAPH.CENTER for cell in table.rows[0].cells for p in cell.paragraphs)
-            assert all(p.alignment == WD_ALIGN_PARAGRAPH.JUSTIFY for row in table.rows[1:] for cell in row.cells for p in cell.paragraphs)
+            assert all(cell.vertical_alignment == WD_ALIGN_VERTICAL.CENTER for row in table.rows for cell in row.cells)
+            assert all(p.alignment == WD_ALIGN_PARAGRAPH.CENTER for row in table.rows for cell in row.cells for p in cell.paragraphs)
     for p in paragraphs:
         if p.style.name == 'Normal' and p.text and p.paragraph_format.first_line_indent and p.paragraph_format.first_line_indent.pt == 24:
             assert all(run.font.size.pt == 12 for run in p.runs if run.text)
@@ -137,7 +138,7 @@ def test_cover_and_reader_language_adapt_to_scene_parameters_and_date(scene,spac
     ctx['meta']['createdAt']='2027-03-04T10:00:00Z'
     doc=render_brief(ctx)
     text=''.join(p.text for p in doc.paragraphs)
-    assert '2027年3月' in text and '2026年11月' not in text
+    assert '2027年3月4日' in text and '2026年11月' not in text
     assert scene_name(scene)+'区域反无装备优化部署方案' in text
     assert '技术方案报告' in text and '收录方案：均衡型（共1套）' in text
     assert '智网杯' not in text and '挑战赛' not in text and 'CY-2' not in text

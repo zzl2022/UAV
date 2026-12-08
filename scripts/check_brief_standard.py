@@ -58,8 +58,8 @@ def check(request_path, pdf_path, docx_path=None, render_dir=None):
                 assert p.alignment==WD_ALIGN_PARAGRAPH.CENTER,'表题须居中'
         for table in doc.tables:
             if table.rows[0]._tr.xpath('./w:trPr/w:tblHeader'):
-                assert all(cell.vertical_alignment==WD_ALIGN_VERTICAL.CENTER for cell in table.rows[0].cells),'表头须垂直居中'
-                assert all(p.alignment==WD_ALIGN_PARAGRAPH.CENTER for cell in table.rows[0].cells for p in cell.paragraphs),'表头须水平居中'
+                assert all(cell.vertical_alignment==WD_ALIGN_VERTICAL.CENTER for row in table.rows for cell in row.cells),'数据表所有单元格须垂直居中'
+                assert all(p.alignment==WD_ALIGN_PARAGRAPH.CENTER for row in table.rows for cell in row.cells for p in cell.paragraphs),'数据表所有单元格须水平居中'
             for row in table.rows:
                 for cell in row.cells:
                     assert not re.search('[A-Za-z]',cell.text),'表格中存在未翻译的英文内容'

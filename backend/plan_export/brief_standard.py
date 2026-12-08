@@ -1,5 +1,6 @@
 """精简版固定规范：独立封面、固定字号、中文名称和并排彩色图件。"""
 from io import BytesIO
+from datetime import datetime
 from pathlib import Path
 import re
 
@@ -14,6 +15,7 @@ from docx.text.run import Run
 from .builder import BriefDoc, SONG, page_field
 from .brief_content import CONDITION_DEFINITIONS, TYPE_TASKS, _clock, _date, _emc_text, _number, _percent, _valid_daily, _value
 from .brief_language import ORGANIZATION, TYPE_NAMES, condition, device_label, model_aliases, model_key, scene_name, state, title
+from .brief_table_layout import prepare_table
 from .convert import ConvertError
 
 JUSTIFY = WD_ALIGN_PARAGRAPH.JUSTIFY
@@ -88,10 +90,10 @@ class StandardDoc(BriefDoc):
 
     def table(self, rows, widths, header=True, size=None, aligns=None):
         # Fit every table to the same text block; never shrink fonts to force pages.
-        total = sum(widths)
-        table = super().table(rows, [value * 17.2 / total for value in widths], header=header, size=size or 10.5)
-        if header:
-            for cell in table.rows[0].cells:
+        fitted, formatted = prepare_table(rows, widths, size or 10.5)
+        table = super().table(formatted, fitted, header=header, size=size or 10.5)
+        for row in table.rows:
+            for cell in row.cells:
                 cell.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
                 for paragraph in cell.paragraphs:
                     paragraph.alignment = CENTER
@@ -119,6 +121,14 @@ def _table(doc, caption, rows, widths):
     return table
 
 
+def _cover_date(created_at):
+    try:
+        value = datetime.fromisoformat(str(created_at).replace('Z', '+00:00'))
+        return f'{value.year}年{value.month}月{value.day}日'
+    except (TypeError, ValueError):
+        return _date(created_at)
+
+
 def _cover(doc, ctx, modules):
     # The reference was captured in dark mode. The exported cover is white.
     def line(text, size=12, before=0, after=0, bold=False, align=CENTER):
@@ -139,7 +149,7 @@ def _cover(doc, ctx, modules):
     line('收录方案：' + '、'.join(module['activePlan']['name'] for module in modules)
          + f'（共{len(modules)}套）', 12, after=55)
     line(ORGANIZATION, 12, before=25, after=12)
-    line(_date(ctx['meta'].get('createdAt')), 12)
+    line(_cover_date(ctx['meta'].get('createdAt')), 12)
     section = doc.doc.add_section(WD_SECTION_START.NEW_PAGE)
     section.footer.is_linked_to_previous = False
     foot = section.footer.paragraphs[0]

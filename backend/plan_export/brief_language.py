@@ -1,7 +1,7 @@
 """精简版的中文展示名称；内部标识与原始数据不作改写。"""
 import re
 
-ORGANIZATION = "中央公安大学信息网络安全学院"
+ORGANIZATION = "中国人民公安大学信息网络安全学院"
 TYPE_NAMES = {"radar": "雷达", "radio": "无线电侦测", "optical": "光电", "acoustic": "声学", "5g": "通信感知一体化", "electrostatic": "静电感知"}
 CONDITIONS = {"nominal": "理想基线情况", "silent": "无人机无线电静默", "interference": "环境电磁干扰", "weather": "气象与噪声干扰"}
 STATES = {"covered": "当前采样盲点已消除", "partial": "部分完成", "scheduled": "排班完成", "empty": "无待处理任务", "cancelled": "已取消", "infeasible": "无可行方案", "failed": "未完成", "not_run": "未运行", "not_evaluated": "未评估"}
