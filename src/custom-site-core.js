@@ -7,7 +7,7 @@ const DEFAULT_NAME='核心建筑';
 const SELECTION_LIMIT=50;
 const PICK_DISTANCE=5;
 
-export function mountCustomSiteCore({app,canvas,camera,getActiveSite,setPicking,renderDraft,onSaved,announce,toast}){
+export function mountCustomSiteCore({app,canvas,camera,getActiveSite,loadPicking,persistCore,setPicking,renderDraft,onSaved,announce,toast}){
   const button=app.querySelector('#select-core-buildings');
   const select=app.querySelector('#model-select');
   const panel=document.createElement('section');
@@ -39,8 +39,9 @@ export function mountCustomSiteCore({app,canvas,camera,getActiveSite,setPicking,
     const site=getActiveSite();
     const existing=siteCoreBuildings(site?.meta);
     button.disabled=!site||select.disabled||!!draft;
-    button.title=site?'':'内置模型的核心建筑由模型元数据固定';
+    button.title=site?(site.custom?'':'默认地图的核心建筑保存在本机浏览器'):'当前地图尚未加载';
     button.textContent=existing.length?'修改核心建筑':'选择核心建筑';
+    clear.textContent=site&&!site.custom?'恢复默认核心建筑':'清除核心建筑';
   }
 
   function message(text,error=false){
@@ -55,17 +56,31 @@ export function mountCustomSiteCore({app,canvas,camera,getActiveSite,setPicking,
     renderDraft([...draft.selection.values()]);
   }
 
-  function open(){
+  async function open(){
     const site=getActiveSite();
     if(!site||select.disabled||draft)return;
-    if(!site.parts.buildings.visible){announce('请先在场景图层中打开建筑。');return;}
+    if(!site.parts?.buildings?.visible){announce('请先在场景图层中打开建筑。');return;}
     if(!setPicking(true)){announce('请先完成当前地图选点。');return;}
+    panel.hidden=false;
+    let parts=site.parts;
+    if(!parts.ranges?.length){
+      message('正在加载建筑拾取数据…');
+      button.disabled=true;
+      try{parts=await loadPicking(site);}
+      catch(error){
+        message(`无法加载建筑拾取数据：${error.message}`,true);
+        panel.hidden=true;setPicking(false);refresh();return;
+      }
+      if(!parts?.ranges?.length){
+        message('当前地图缺少可用于拾取的建筑数据。',true);
+        panel.hidden=true;setPicking(false);refresh();return;
+      }
+    }
     const existing=siteCoreBuildings(site.meta);
-    draft={...site,hadSelection:existing.length>0,selection:new Map(existing.map(core=>[core.id,core])),
+    draft={...site,parts,hadSelection:existing.length>0,selection:new Map(existing.map(core=>[core.id,core])),
       cursor:canvas.style.cursor};
     canvas.style.cursor='crosshair';
     app.classList.add('custom-core-picking');
-    panel.hidden=false;
     name.value=site.meta.coreName??existing[0]?.name??DEFAULT_NAME;
     message('点击建筑加入核心区，再次点击取消。拖动地图可调整视角。');
     syncSelection();refresh();name.focus({preventScroll:true});
@@ -134,18 +149,22 @@ export function mountCustomSiteCore({app,canvas,camera,getActiveSite,setPicking,
     message('正在保存核心建筑…');
     let result;
     try{
-      result=await requestCustomSites(`/${slug}/core`,{
-        method:'PATCH',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({name:coreName,buildingIds}),
-      });
+      result=draft.custom
+        ?await requestCustomSites(`/${slug}/core`,{
+          method:'PATCH',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({name:coreName,buildingIds}),
+        })
+        :await persistCore({slug,coreName,cores:buildingIds.length?[...draft.selection.values()]:[]});
     }catch(error){message(error.message,true);}
     finally{
       submitting=false;name.disabled=false;cancel.disabled=false;syncSelection();
     }
     if(result){
+      const wasCustom=!!draft.custom;
       onSaved(slug,result.metadata);
       close();
-      toast(buildingIds.length?`核心建筑已保存（${buildingIds.length} 栋）：${result.metadata.coreName}`:'已清除核心建筑');
+      toast(buildingIds.length?`核心建筑已保存（${buildingIds.length} 栋）：${result.metadata.coreName}`
+        :(wasCustom?'已清除核心建筑':'已恢复默认核心建筑'));
     }
   }
   form.onsubmit=event=>{

@@ -1,0 +1,36 @@
+{
+  "name": "复杂城市——郑州二七区",
+  "source": "Esri World Imagery (ArcGIS Online World_Imagery MapServer)",
+  "license": "Esri, Maxar, Earthstar Geographics, and the GIS User Community; 仅用于演示/研究，保留署名",
+  "attribution": "Esri World Imagery",
+  "center": [
+    113.64162845354737,
+    34.7211736440271
+  ],
+  "bbox": [
+    113.60300464373292,
+    34.69533860679565,
+    113.68025226336182,
+    34.74700868125854
+  ],
+  "image": "zhengzhou-imagery.jpg",
+  "width": 4096,
+  "height": 2740,
+  "localBounds": [
+    -3526.25,
+    3529.568,
+    -2851.335,
+    2854.856
+  ],
+  "projection": "local_tmerc",
+  "validTexturePixels": 11223040,
+  "sourceBBox": [
+    113.602341,
+    34.688716,
+    113.680947,
+    34.753619
+  ],
+  "sourceZoom": 16,
+  "sourceTiles": 225,
+  "reprojected": "inverse TM pixel grid, bilinear Web Mercator sampling"
+}

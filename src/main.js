@@ -85,6 +85,7 @@ app.innerHTML=`<header id="platform-topbar">
     <option value="shenzhen">核心区域——深圳国际交流中心</option>
     <option value="wuxi">复杂城市——无锡市市民中心</option>
     <option value="hangzhou">机场区域——杭州萧山机场</option>
+    <option value="zhengzhou">复杂城市——郑州二七区</option>
   </select><button id="delete-custom-site" type="button" aria-label="删除当前自定义模型" hidden>×</button></div>
   <button id="select-core-buildings" type="button" disabled>选择核心建筑</button></section>
   <section id="layers-section"><h2>场景图层</h2>
@@ -163,8 +164,35 @@ const BUILTIN_SITES={
     base:'./data/sites/hangzhou/hangzhou-gba',
     imagery:'./data/sites/hangzhou/hangzhou-imagery.jpg',
   },
+  zhengzhou:{
+    label:'复杂城市——郑州二七区',short:'郑州二七区',
+    base:'./data/sites/zhengzhou/zhengzhou-gba',
+    imagery:'./data/sites/zhengzhou/zhengzhou-imagery.jpg',
+    json:true,
+  },
 };
 const SITES={...BUILTIN_SITES};
+const defaultSiteMeta={};
+const CORE_OVERRIDE_KEY='uav-site-core-overrides-v1';
+function readCoreOverrides(){
+ try{const value=JSON.parse(localStorage.getItem(CORE_OVERRIDE_KEY)||'{}');return value&&typeof value==='object'?value:{};}
+ catch{return {};}
+}
+function readCoreOverride(slug){return readCoreOverrides()[slug]??null;}
+function applyStoredCore(meta,slug){
+ const saved=readCoreOverride(slug);if(!saved||!meta)return meta;
+ const cores=Array.isArray(saved.coreBuildings)?saved.coreBuildings:[];
+ meta.coreName=saved.coreName??null;
+ meta.coreBuildings=cores;
+ meta.coreBuilding=cores.length===1?cores[0]:null;
+ meta.coreCleared=!!saved.coreCleared;
+ return meta;
+}
+function writeCoreOverride(slug,value){
+ const all=readCoreOverrides();
+ if(value)all[slug]=value;else delete all[slug];
+ try{localStorage.setItem(CORE_OVERRIDE_KEY,JSON.stringify(all));}catch{}
+}
 const viewport=el('viewport');
 const status=text=>{const node=el('status');node.textContent=text;node.hidden=!text;};
 const disableControls=value=>{for (const id of ['buildings','terrain','imagery','reset','top','core-focus','model-select']) el(id).disabled=value;};
@@ -190,7 +218,9 @@ try {
   };
   const playbackMap=createPlaybackMapCache({renderer,scene,camera,lights:[ambient,sun],renderSurfaces:renderPlaybackSurfaces});
   [city,terrain]=await Promise.all([fetchJSON('./data/city.json'),fetchJSON('./data/terrain.json')]);
-  const reconCityMetadata=city.metadata;
+  let reconCityMetadata=city.metadata;
+  defaultSiteMeta.recon=structuredClone(reconCityMetadata);
+  applyStoredCore(reconCityMetadata,'recon');
   status('正在生成建筑与地形网格…');
   await new Promise(resolve=>requestAnimationFrame(resolve));
   model=createModel(city,terrain);scene.add(model.group);
@@ -316,7 +346,7 @@ try {
   }
   async function ensureCustomSite(id,site){
     const {city:siteCity,terrain:terrainData,meta}=await loadSiteCity(site,document.baseURI);
-    if(!meta.custom||meta.meshType!=='json')throw Error('自定义模型的元数据无效');
+    if(meta.meshType!=='json')throw Error('模型的元数据无效');
     const {geometry,ranges}=buildCityGeometry(siteCity.buildings);
     const buildings=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color:0xc6ccd4,roughness:0.95,side:THREE.DoubleSide}));
     const group=new THREE.Group();
@@ -330,6 +360,8 @@ try {
       }catch(error){imageryError=error;}
     }
     const ground=addGround(group,meta,texture,meta.localBounds,terrainData);
+    if(!site.custom){defaultSiteMeta[id]=structuredClone(meta);applyStoredCore(meta,id);}
+    siteCity.metadata=siteAnalysisMetadata(meta,site);
     siteMeta[id]=meta;
     siteParts[id]={group,buildings,ground,ranges,buildingsData:siteCity,imageryError,
       reportScene:{buildingCount:meta.buildingCount,minHeight:meta.minHeight,maxHeight:meta.maxHeight,
@@ -342,7 +374,7 @@ try {
     if(!site)return;
     if(siteGroups[id]?.children.length)return;
     status(`正在加载${site.label}…`);
-    if(site.custom)return ensureCustomSite(id,site);
+    if(site.custom||site.json)return ensureCustomSite(id,site);
     const buildingData=site.buildings
       ?fetchJSON(site.buildings).catch(error=>{console.warn(`${site.short}建筑明细加载失败`,error);return null;})
       :Promise.resolve(null);
@@ -356,6 +388,7 @@ try {
       buildingData,
       fetchJSON(site.imagery.replace(/\.jpe?g$/i,'.json')).catch(()=>null),
     ]);
+    if(!site.custom){defaultSiteMeta[id]=structuredClone(meta);applyStoredCore(meta,id);}
     siteMeta[id]=meta;
     let buildingMesh=null;
     gltf.scene.traverse(child=>{if(child.isMesh&&child.material){child.material.side=THREE.DoubleSide;buildingMesh??=child;}});
@@ -388,12 +421,11 @@ try {
     const meta=siteMeta[id],parts=siteParts[id];
     if(!meta||!parts?.buildings||!parts.ground)return null;
     parts.ground.geometry.computeBoundingBox();
-    const core=meta.coreBuilding,[x,z]=core?.center??[0,0];
-    const baseY=core?.rings?.[0]?.[0]?.[1]??0;
+    const bounds=coreFootprintBounds(siteCoreBuildings(meta));
     return {
       model:{group:parts.group,buildings:parts.buildings,ground:parts.ground,ranges:parts.ranges??[]},
       origin:meta.origin??[meta.center?.[0]??0,meta.center?.[1]??0,0],
-      anchor:meta.analysisAnchor??[x,baseY+(Number(core?.height)||0)+2,z],
+      anchor:bounds?[bounds.x,bounds.top+2,bounds.z]:(meta.analysisAnchor??[0,0,0]),
       meta,
     };
   }
@@ -481,13 +513,13 @@ try {
     coreLabel.hidden=false;
   }
   function setCoreForMode(next){
-    const meta=siteMeta[next],custom=SITES[next]?.custom,cores=siteCoreBuildings(meta),first=cores[0];
+    const meta=next==='recon'?city.metadata:siteMeta[next],cores=siteCoreBuildings(meta),first=cores[0];
     const name=meta?.coreName??first?.name??'核心建筑';
-    setCoreHighlight(custom?cores:first,name);
+    setCoreHighlight(cores,name);
     // 内置站点沿用原有邻域层，自定义模型只渲染选中的建筑。
-    setNeighborHighlight([],custom?[]:cores);
+    setNeighborHighlight([],cores);
     const button=el('core-focus');
-    if(currentCoreBounds){button.hidden=false;button.disabled=false;button.textContent=`⌖ ${custom?name:first?.shortName||name}`;button.title=`定位${name}`;}
+    if(currentCoreBounds){button.hidden=false;button.disabled=false;button.textContent=`⌖ ${name}`;button.title=`定位${name}`;}
     else{button.hidden=true;button.disabled=true;}
   }
   function focusCore(){
@@ -541,7 +573,7 @@ try {
     }
     el('imagery').disabled=mode==='recon'?!imageryMaterial:!siteParts[mode]?.ground?.userData.textureMaterial;
   }
-  function applyModeUI(next){
+  function applyModeUI(next,{coreChanged=false}={}){
     playbackBuildings.clear();playbackMap.clear();
     // Restore the metadata before rendering the panel: switching back to recon
     // used to read the previous site metadata because this assignment came later.
@@ -554,7 +586,7 @@ try {
     setCoreForMode(next);
     coreEditor?.refresh();
     applyModeLayers();
-    task3?.setScene?.(activeSiteDescriptor());
+    task3?.setScene?.(activeSiteDescriptor(),{coreChanged});
   }
   function activeSiteDescriptor(){
     if(mode==='recon')return null;
@@ -577,6 +609,7 @@ try {
     if(sceneId!==mode)throw Error('地图已切换，请重新选点');
     if(!data?.buildings?.length)throw Error('当前地图没有可选建筑明细');
     if(data.buildings.length!==siteMeta[sceneId].buildingCount)throw Error('建筑明细数量与当前模型不一致');
+    data.metadata=siteAnalysisMetadata(siteMeta[sceneId],site);
     parts.buildingsData=data;
     return {sceneKey:site.base,city:data,model:parts};
   }
@@ -658,16 +691,10 @@ try {
     onPickView:()=>{cancelAnimationFrame(equipmentShiftFrame);equipmentShift=0;applyEquipmentShift(0);return frameObject(activeGroup(),true,1,{animate:false});}});
   function coreCoordinateText(){
     const transform=city?.metadata?.ecefTransform;
-    let position=null;
-    if(mode==='recon'){
-      position=landmarks?.landmark?.position??null;
-    }else if(SITES[mode]?.custom&&currentCoreBounds){
-      const {x,z,top}=currentCoreBounds;
-      position=[x,top,z];
-    }else{
-      const core=siteMeta[mode]?.coreBuilding;
-      if(core?.center)position=[core.center[0],Number(core.height)||0,core.center[1]];
-    }
+    const meta=mode==='recon'?city.metadata:siteMeta[mode];
+    const bounds=coreFootprintBounds(siteCoreBuildings(meta));
+    let position=bounds?[bounds.x,bounds.top,bounds.z]:null;
+    if(!position&&mode==='recon')position=landmarks?.landmark?.position??null;
     if(!position||!transform)return '—';
     try{
       const {longitude,latitude}=flightTelemetry(position,transform,()=>0);
@@ -982,9 +1009,54 @@ try {
     onClose:()=>app.dispatchEvent(new CustomEvent('view-change',{detail:'scene'})),
   });
   let corePickingMenus=[];
+  async function siteBuildingData(id){
+    const site=SITES[id],parts=siteParts[id];
+    if(parts?.buildingsData)return parts.buildingsData;
+    const response=await fetch(site.buildings??`${site.base}.json`,{cache:'no-store'});
+    if(!response.ok)throw Error(`建筑明细加载失败：HTTP ${response.status}`);
+    const data=await response.json();
+    if(Number.isInteger(siteMeta[id]?.buildingCount)&&data.buildings?.length!==siteMeta[id].buildingCount){
+      throw Error('建筑明细数量与当前模型不一致');
+    }
+    if(parts)parts.buildingsData=data;
+    return data;
+  }
+  async function corePickingFor(site){
+    if(site.slug==='recon')return {buildings:model.buildings,ranges:model.ranges};
+    const parts=site.parts;
+    if(parts?.ranges?.length)return {buildings:parts.buildings,ranges:parts.ranges};
+    if(parts?.corePicking)return parts.corePicking;
+    const data=await siteBuildingData(site.slug);
+    const {geometry,ranges}=buildCityGeometry(data.buildings);
+    const mesh=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({visible:false}));
+    mesh.name='Core_Picking_Buildings';mesh.updateMatrixWorld(true);
+    const picking={buildings:mesh,ranges};
+    if(parts)parts.corePicking=picking;
+    return picking;
+  }
+  async function persistCore({slug,coreName,cores}){
+    if(!cores.length){
+      writeCoreOverride(slug,null);
+      return {metadata:structuredClone(defaultSiteMeta[slug]??{})};
+    }
+    const base=slug==='recon'?city.metadata:siteMeta[slug];
+    const metadata={...(base??{}),coreName:coreName??null,coreBuildings:cores,
+      coreBuilding:cores.length===1?cores[0]:null,coreCleared:false,
+      coreRevision:(Number(base?.coreRevision)||0)+1};
+    writeCoreOverride(slug,{coreName:metadata.coreName,coreBuildings:cores,
+      coreCleared:false,updatedAt:Date.now()});
+    return {metadata};
+  }
   coreEditor=mountCustomSiteCore({
     app,canvas:renderer.domElement,camera,announce:status,toast,
-    getActiveSite:()=>SITES[mode]?.custom&&siteParts[mode]?{slug:mode,meta:siteMeta[mode],parts:siteParts[mode]}:null,
+    getActiveSite:()=>{
+      if(mode==='recon')return {slug:'recon',label:'河南博物院',custom:false,meta:city.metadata,
+        parts:{buildings:model.buildings,ranges:model.ranges}};
+      const site=SITES[mode],parts=siteParts[mode];
+      return site&&parts?{slug:mode,label:site.label,custom:!!site.custom,meta:siteMeta[mode],parts}:null;
+    },
+    loadPicking:site=>corePickingFor(site),
+    persistCore,
     setPicking(active){
       if(active&&mapPicking)return false;
       mapPicking=active;
@@ -1000,15 +1072,20 @@ try {
     },
     renderDraft:cores=>drawCoreHighlights(draftCoreHighlight,cores,0x69eaff),
     onSaved(slug,metadata){
-      siteMeta[slug]=metadata;
-      const analysis=siteAnalysisMetadata(metadata,SITES[slug]);
-      siteParts[slug].buildingsData.metadata=analysis;
-      Object.assign(siteParts[slug].group.userData,analysis);
+      if(slug==='recon'){
+        reconCityMetadata=metadata;
+        city.metadata=metadata;
+        Object.assign(model.group.userData,metadata);
+      }else{
+        siteMeta[slug]=metadata;
+        const analysis=siteAnalysisMetadata(metadata,SITES[slug]);
+        const parts=siteParts[slug];
+        if(parts?.buildingsData)parts.buildingsData.metadata=analysis;
+        if(parts?.group)Object.assign(parts.group.userData,analysis);
+      }
       if(slug===mode){
-        city.metadata=analysis;
-        setCoreForMode(slug);
-        applyModeLayers();
-        task3?.setScene(activeSiteDescriptor(),{coreChanged:true});
+        if(mode==='recon')landmarks?.refresh?.();
+        applyModeUI(mode,{coreChanged:true});
       }
       updateDiagnostics();
     },
