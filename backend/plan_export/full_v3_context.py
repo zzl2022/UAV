@@ -4,7 +4,7 @@
 与旧 ``document_context`` 的差异：
 - 一个请求可包含 1–N 个方案，每个方案独立成章，禁止跨方案复用设备、覆盖或调度；
 - 逐台设备补齐站点名称、安装形式、安装高度、高程、坐标与已保存布设说明；
-- 方案总览直接复用精简版 ``brief_content.overview_text`` 与 ``attachment_data``；
+- 方案总览直接复用精简版 ``brief_standard.overview`` 与 ``brief_content.attachment_data``；
 - 车辆排程优先读取 ``review.dailyByPlan``，没有匹配记录时明确返回未排程状态。
 """
 from __future__ import annotations
@@ -15,6 +15,7 @@ import re
 
 from . import scene as scene_mod
 from .brief_coverage import brief_plan_name, brief_title
+from .brief_language import model_aliases, model_key
 from .payload import PayloadError
 from .platform_payload import (
     _clean_text,
@@ -234,10 +235,34 @@ def _clock(start_minute, second):
     return ("次日" if day else "") + f"{minute // 60:02d}:{minute % 60:02d}"
 
 
-def _fleet(devices, daily, sites_by_id):
+def _fleet(devices, daily):
     mobile = [device for device in devices if device.get("mobile")]
     if not mobile and not daily:
         return {"configured": False}
+
+    aliases = model_aliases(devices)
+    locations = {}
+
+    def location(value):
+        if value is None or value == "":
+            return "未登记点位"
+        key = str(value)
+        locations.setdefault(key, f"调度点位{len(locations) + 1}")
+        return locations[key]
+
+    if daily:
+        # 与精简版一致：按逐车事件的首次出现顺序给点位编号。
+        for vehicle in daily.get("vehicles") or []:
+            if not isinstance(vehicle, dict):
+                continue
+            for event in vehicle.get("events") or []:
+                if not isinstance(event, dict):
+                    continue
+                if event.get("kind") == "dwell":
+                    location(event.get("siteId"))
+                else:
+                    location(event.get("fromSiteId"))
+                    location(event.get("toSiteId"))
 
     by_device = {device.get("id"): device for device in devices if device.get("id")}
     vehicles = []
@@ -254,13 +279,21 @@ def _fleet(devices, daily, sites_by_id):
                     value = device.get(key)
                     if value:
                         description_parts.append(str(value))
+            display_name = f"第{index + 1}辆补盲警车"
+            area_key = (device or {}).get("siteId") or (device or {}).get("siteName")
+            area = location(area_key) if area_key else "未记录"
+            description = "；".join(dict.fromkeys(description_parts)) or "已保存调度未附部署说明"
+            if device and device.get("siteName"):
+                description = description.replace(str(device["siteName"]), area)
             vehicles.append({
                 "id": vehicle.get("id") or f"车辆{index + 1}",
+                "displayName": display_name,
                 "sourceDeviceId": source_id,
                 "deviceCode": (device or {}).get("code") or source_id or vehicle.get("presetId") or "未记录",
-                "area": (device or {}).get("siteName") or "未记录",
+                "area": area,
                 "equipment": (device or {}).get("name") or vehicle.get("presetId") or "未记录",
-                "description": "；".join(dict.fromkeys(description_parts)) or "已保存调度未附部署说明",
+                "equipmentName": aliases.get(model_key(device)) if device else (vehicle.get("presetId") or "未记录"),
+                "description": description,
                 "provisional": False,
             })
             for event in vehicle.get("events") or []:
@@ -268,15 +301,15 @@ def _fleet(devices, daily, sites_by_id):
                     continue
                 kind = event.get("kind")
                 if kind == "dwell":
-                    site_name = sites_by_id.get(event.get("siteId")) or (device or {}).get("siteName") or event.get("siteId") or "未记录"
-                    target = site_name
+                    target = location(event.get("siteId"))
                     blind_count = len(event.get("blindSampleIds") or [])
                 else:
                     from_id, to_id = event.get("fromSiteId"), event.get("toSiteId")
-                    target = f"{sites_by_id.get(from_id) or from_id or '—'} → {sites_by_id.get(to_id) or to_id or '—'}"
+                    target = f"{location(from_id)} → {location(to_id)}"
                     blind_count = 0
                 events.append({
                     "vehicleId": vehicle.get("id") or f"车辆{index + 1}",
+                    "vehicleName": display_name,
                     "start": _clock((daily.get("parameters") or {}).get("startMinute"), event.get("startSecond")),
                     "end": _clock((daily.get("parameters") or {}).get("startMinute"), event.get("endSecond")),
                     "state": "停留" if kind == "dwell" else "转移",
@@ -284,18 +317,22 @@ def _fleet(devices, daily, sites_by_id):
                     "blindCount": blind_count,
                 })
     if not vehicles:
-        for device in mobile:
+        for index, device in enumerate(mobile):
             description_parts = []
             for key in ("installationText", "roleNote", "notes"):
                 value = device.get(key)
                 if value:
                     description_parts.append(str(value))
+            area_key = device.get("siteId") or device.get("siteName")
+            area = location(area_key) if area_key else "未记录"
             vehicles.append({
                 "id": f"待排程 {device.get('code') or device.get('id')}",
+                "displayName": f"第{index + 1}辆补盲警车",
                 "sourceDeviceId": device.get("id"),
                 "deviceCode": device.get("code") or device.get("id") or "未记录",
-                "area": device.get("siteName") or "未记录",
+                "area": area,
                 "equipment": device.get("name") or "未记录",
+                "equipmentName": aliases.get(model_key(device)) or device.get("name") or "未记录",
                 "description": "；".join(dict.fromkeys(description_parts)) or "未附部署说明",
                 "provisional": True,
             })
@@ -317,6 +354,7 @@ def _fleet(devices, daily, sites_by_id):
         "durationSeconds": duration_seconds,
         "durationHours": (duration_seconds / 3600.0) if isinstance(duration_seconds, (int, float)) else None,
         "taskSlots": task_slots,
+        "locationLabels": locations,
         "vehicles": vehicles,
         "events": events,
     }
@@ -445,11 +483,6 @@ def _build_module(report, plan, request, *, run_id, condition_id, scene_id, scen
     metric = dict(metric, condition=condition_id,
                   name=next((row.get("name") for row in coverage if row.get("condition") == condition_id), condition_id))
     daily = _daily_for_plan(request.get("review") or {}, run_id, plan["id"], condition_id, scene_id)
-    sites_by_id = {
-        site.get("id"): _clean_text(site.get("name"))
-        for site in (plan.get("sites") or [])
-        if isinstance(site, dict) and site.get("id")
-    }
     mobile_repair = _plan_mobile_repair(report, plan)
     blindspots = {"count": _blind_count(report, plan["id"], condition_id)}
     brief = {
@@ -464,7 +497,7 @@ def _build_module(report, plan, request, *, run_id, condition_id, scene_id, scen
         "chapterTitle": "",
         "activePlan": {
             "id": plan["id"],
-            "name": _clean_text(plan.get("name") or plan["id"]),
+            "name": brief_plan_name(plan),
             "deviceCount": len(devices),
             "cost": plan.get("cost"),
             "metric": metric,
@@ -486,7 +519,7 @@ def _build_module(report, plan, request, *, run_id, condition_id, scene_id, scen
         "devices": devices,
         "types": _type_sections(devices),
         "daily": daily,
-        "fleet": _fleet(devices, daily, sites_by_id),
+        "fleet": _fleet(devices, daily),
         "sceneName": scene_name,
         "sceneId": scene_id,
         "runId": run_id,

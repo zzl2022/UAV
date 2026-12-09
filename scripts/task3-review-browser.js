@@ -3,13 +3,14 @@ import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 import {createServer} from 'vite';
 import {chromium} from 'playwright-core';
-import {matchDeploymentRules} from '../src/task3/rule-matches.js';
+import {matchDisplayRules} from '../src/task3/display-rules.js';
 import {TASK3_VERSION} from '../src/task3/constants.js';
 import {openSceneMenu,closeSceneMenu} from './city_menu_helper.js';
 
 const root=fileURLToPath(new URL('..',import.meta.url));
 const book=JSON.parse(await readFile(new URL('../public/data/cross-map-deployment-rules.json',import.meta.url),'utf8'));
 assert.equal(book.acceptedRules.length,9);
+assert.equal(book.displayRules?.length,9);
 const scenes=(process.env.TASK3_MAP_IDS??'recon,wuxi').split(',').map(id=>id.trim()).filter(Boolean);
 assert.ok(scenes.length>=2&&scenes.every(id=>['recon','wuxi'].includes(id)),'规则验收至少明确指定 recon,wuxi 中的两个地图');
 let server,browser;
@@ -31,11 +32,11 @@ try{
   assert.equal(await page.locator('.task3-rule').count(),9,`${scene} 必须显示九条规则`);
   assert.equal(await page.locator('.task3-rule > details').count(),9,`${scene} 本轮适用设备详情应各出现一次`);
   assert.equal(await page.locator('.rule-evidence-columns > details').count(),18,`${scene} 每规则应保留本轮依据与历史记录`);
-  const snapshot=await page.evaluate(()=>{const {report,activePlanId}=window.__task3Export();return {report,run:window.__task3Run,activePlanId};});
+  const snapshot=await page.evaluate(()=>{const {report,activePlanId,buildings}=window.__task3Export();return {report,run:window.__task3Run,activePlanId,buildings};});
   const viewSelect=page.locator('#ac8-deployment-menu .task3-pane:visible label select');
   const viewedPlanId=await viewSelect.count()?await viewSelect.inputValue():snapshot.activePlanId;
   const plan=snapshot.report.plans.find(item=>item.id===viewedPlanId);assert.ok(plan);
-  const expected=matchDeploymentRules(book.acceptedRules,snapshot.report,plan,[],snapshot.run);
+  const expected=matchDisplayRules(book.displayRules,snapshot.report,plan,snapshot.run,snapshot.buildings);
   const realIds=new Set(plan.devices.map(device=>device.id).filter(Boolean));
   const rows=[];
   for(const [index,want] of expected.entries()){
@@ -63,7 +64,8 @@ try{
    const applicable=section.locator(':scope > details');assert.match(await applicable.locator('summary').innerText(),new RegExp(`按设备类型和配置适用（${want.applicableIds.length} 台）`));
    rows.push({id:want.rule.id,status:want.status,runId:want.runId,caseRunIds:want.caseRunIds,deviceIds:want.deviceIds,applicableCount:want.applicableIds.length});
   }
-  for(const id of ['R02','R03','R04','R09'])assert.equal(rows.find(row=>row.id===id).status,'缺少对照运行',`${scene} ${id} 单次生成不得伪造受控对照`);
+  for(const id of ['R5','R6'])assert.equal(rows.find(row=>row.id===id).status,'本轮未触发',`${scene} ${id} 默认工况不应触发`);
+  assert.equal(rows.find(row=>row.id==='R9').status,'缺少C01设置',`${scene} R9 缺少架设高度设置时应如实标记`);
   await page.locator('#ac8-deployment-menu').screenshot({path:`artifacts/task3/rule-review/${scene}-${label}.png`});
   return {scene,planId:plan.id,runId:snapshot.run.runId,rules:rows};
  };

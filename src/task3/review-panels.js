@@ -1,20 +1,24 @@
 import {matchDeploymentRules} from './rule-matches.js';
+import {matchDisplayRules} from './display-rules.js';
 import {createDeviceDisplayMap} from './device-display.js';
 
 function append(parent,tag,text){
  const node=document.createElement(tag);node.textContent=text;parent.append(node);return node;
 }
 
-export function renderRuleBook(pane,book,report,plan,previous,run=null){
+export function renderRuleBook(pane,book,report,plan,previous,run=null,buildings=null){
  pane.replaceChildren();
  append(pane,'h3','通用规则');
  append(pane,'p',`${book.independentMaps} 张地图 · ${book.optimizationRuns} 次推演 · 更新于 ${book.createdAt.slice(0,10)}`);
+ const rules=book.displayRules??book.acceptedRules;
  if(report?.plans.length>1){
   const label=append(pane,'label','查看本轮方案'),select=document.createElement('select');label.append(select);
   for(const p of report.plans)select.add(new Option(p.name,p.id,false,p.id===plan.id));
-  select.onchange=()=>renderRuleBook(pane,book,report,report.plans.find(p=>p.id===select.value),previous,run);
+  select.onchange=()=>renderRuleBook(pane,book,report,report.plans.find(p=>p.id===select.value),previous,run,buildings);
  }
- const rows=report&&plan?matchDeploymentRules(book.acceptedRules,report,plan,previous,run):book.acceptedRules.map(rule=>({rule,deviceIds:[]}));
+ const rows=report&&plan
+  ?(book.displayRules?matchDisplayRules(rules,report,plan,run,buildings):matchDeploymentRules(rules,report,plan,previous,run))
+  :rules.map(rule=>({rule,deviceIds:[]}));
  const uniqueDevices=new Map((plan?.devices??[]).filter(d=>d?.id).map(d=>[d.id,d]));
  const names=createDeviceDisplayMap([...uniqueDevices.values()]);
  append(pane,'p',plan?`当前方案：${plan.name} · ${uniqueDevices.size} 台有编号设备 · ${rows.filter(r=>r.applicableIds?.length).length} 条规则有适用设备 · ${rows.filter(r=>r.status==='已匹配').length} 条已匹配真实设备`:'完成当前参数的部署推演后，此处显示对应设备。');

@@ -20,6 +20,10 @@ def verify(path, expected):
         cover = compact(page_text[0]) if page_text else ""
         if re.search(r"第\d+页", cover):
             raise AssertionError("封面不应显示页码")
+        if "详细版" not in cover:
+            raise AssertionError("封面缺少详细版标识")
+        if "报告编号" in cover:
+            raise AssertionError("封面不应显示报告编号")
 
     if pages < 3:
         raise AssertionError("完整版至少应包含封面、目录和正文")

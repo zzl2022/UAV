@@ -713,7 +713,7 @@ def _condition_label(report, condition_id):
         for item in src:
             if isinstance(item, dict) and item.get("id") == condition_id:
                 return _clean_text(item.get("name") or item.get("label")) or condition_id
-    return _clean_text(condition_id) or "基线 · 发射"
+    return _clean_text(condition_id) or "理想状态"
 
 
 def _mobile_repair(report, plan):

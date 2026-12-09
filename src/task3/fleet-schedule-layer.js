@@ -34,8 +34,8 @@ export function mountFleetScheduleLayer(scene){
   const sampleById=new Map(schedule.blindSamples.map(sample=>[sample.id,sample]));
   schedule.vehicles.forEach((vehicle,index)=>{
    const color=COLORS[index%COLORS.length],carView=createFleetVehicle(`调度警车 ${vehicle.id}`),car=carView.car;car.name=`调度警车 ${vehicle.id}`;
-   // 主地图是公里级视距，按调度示意放大车辆，并置顶绘制保证建筑遮挡下仍可辨。
-   car.scale.setScalar(5);
+   // 主地图是公里级视距；使用简化警车图样并置顶绘制，保证建筑遮挡下仍可辨。
+   car.scale.setScalar(2.2);
    car.traverse(object=>{if(object.isMesh){object.renderOrder=65;object.material.depthTest=false;object.material.depthWrite=false;}});
    root.add(car);
    const future=[],completedPoints=[];
@@ -53,17 +53,12 @@ export function mountFleetScheduleLayer(scene){
    const canvas=document.createElement('canvas');canvas.width=512;canvas.height=128;pointText(canvas.getContext('2d'),`${vehicle.id} · 停留`);
    const texture=track(new THREE.CanvasTexture(canvas)),label=new THREE.Sprite(track(new THREE.SpriteMaterial({map:texture,depthTest:false,transparent:true,sizeAttenuation:false})));
    // 标签跟随车辆；sizeAttenuation:false 保持屏幕尺寸，除以车辆缩放得到约 200×50 px。
-   label.scale.set(.0267,.010,1);label.position.y=45+index*15;label.renderOrder=66;car.add(label);
-   const ring=new THREE.Mesh(track(new THREE.RingGeometry(150,230,40)),track(new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide,transparent:true,opacity:.85,depthTest:false})));
-   ring.rotation.x=-Math.PI/2;ring.renderOrder=62;root.add(ring);
-   // 独立的置顶信标与朝向箭头：即使车体被建筑或地形遮挡，主地图仍能看到车辆位置和朝向。
-   const beacon=new THREE.Mesh(track(new THREE.SphereGeometry(60,14,10)),
-    track(new THREE.MeshBasicMaterial({color,depthTest:false,depthWrite:false,transparent:true,opacity:.95})));
-   beacon.name=`${vehicle.id}_Beacon`;beacon.renderOrder=67;root.add(beacon);
-   const headingArrow=new THREE.Mesh(track(new THREE.ConeGeometry(34,360,4)),
+   label.scale.set(.0267,.010,1);label.position.y=35+index*12;label.renderOrder=66;car.add(label);
+   // 简化警车图样直接作为地图标识；不再叠加外圈或圆点信标。
+   const headingArrow=new THREE.Mesh(track(new THREE.ConeGeometry(20,180,4)),
     track(new THREE.MeshBasicMaterial({color:0xffffff,depthTest:false,depthWrite:false})));
    headingArrow.name=`${vehicle.id}_Heading`;headingArrow.rotation.x=Math.PI/2;headingArrow.renderOrder=68;root.add(headingArrow);
-   views.push({vehicle,carView,car,canvas,texture,label,labelText:vehicle.id,ring,beacon,headingArrow,futureLine,completedLine,completedArray,completedPoints,routeCount:completedPoints.length,serviceLineCount:0,sampleById});
+   views.push({vehicle,carView,car,canvas,texture,label,labelText:vehicle.id,headingArrow,futureLine,completedLine,completedArray,completedPoints,routeCount:completedPoints.length,serviceLineCount:0,sampleById});
   });
   update(fleetScheduleAt(schedule,0));return root;
  }
@@ -108,10 +103,8 @@ export function mountFleetScheduleLayer(scene){
   for(const view of views){
    const stateVehicle=state.vehicles.find(vehicle=>vehicle.vehicleId===view.vehicle.id);if(!stateVehicle)continue;
    view.car.position.fromArray(stateVehicle.position);view.car.rotation.y=stateVehicle.headingRad;
-   view.beacon.position.set(stateVehicle.position[0],stateVehicle.position[1]+40,stateVehicle.position[2]);
-   view.headingArrow.position.set(stateVehicle.position[0],stateVehicle.position[1]+40,stateVehicle.position[2]);
+   view.headingArrow.position.set(stateVehicle.position[0],stateVehicle.position[1]+20,stateVehicle.position[2]);
    view.headingArrow.rotation.y=stateVehicle.headingRad;
-   view.ring.visible=stateVehicle.kind==='dwell';if(view.ring.visible)view.ring.position.set(stateVehicle.position[0],stateVehicle.position[1]+.2,stateVehicle.position[2]);
    const text=`${stateVehicle.vehicleId} · ${stateVehicle.kind==='dwell'?'停留':'转移中'}`;
    if(text!==view.labelText){pointText(view.canvas.getContext('2d'),text);view.texture.needsUpdate=true;view.labelText=text;}
    updateCompleted(view,state,stateVehicle);

@@ -17,7 +17,7 @@ export function validateSettings(s){
  if(!Number.isFinite(s.coreRadius)||s.coreRadius<100||s.coreRadius>3000||!Number.isFinite(s.coreWeight)||s.coreWeight<1||s.coreWeight>10||!Number.isFinite(s.marginReserveDb)||s.marginReserveDb<0||s.marginReserveDb>20)throw Error('核心区权重或裕量无效');
 }
 export function scenarios(environment){return [
- {id:'nominal',name:'基线 · 发射',environment:{...environment},target:{emitting:true,count:1}},
+ {id:'nominal',name:'理想状态',environment:{...environment},target:{emitting:true,count:1}},
  {id:'silent',name:'无线电静默',environment:{...environment},target:{emitting:false,count:1}},
  {id:'weather',name:'雨雾及街道噪声',environment:{...environment,rainMmH:30,visibilityKm:0.3,rainNoiseDb:55,trafficDb:65},target:{emitting:true,count:1}},
  {id:'interference',name:'电磁干扰',environment:{...environment,emNoiseDb:10,cochannelDb:10,crosstalkDb:5},target:{emitting:true,count:1}},

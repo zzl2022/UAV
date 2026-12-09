@@ -9,6 +9,7 @@ from io import BytesIO
 
 from docx.shared import Cm, Pt
 
+from .brief_language import model_aliases, model_key
 from .builder import BriefDoc, CENTER, HEI, LEFT, SONG, set_font
 from .convert import ConvertError
 
@@ -204,7 +205,7 @@ def _overview(ctx):
 
 
 def overview_text(ctx):
-    """公共入口：完整版复用精简版“部署方案概述”的生成逻辑与文字口径。"""
+    """兼容入口：详细版已改用 brief_standard.overview，保留本函数供旧调用。"""
     return _overview(ctx)
 
 
@@ -379,8 +380,9 @@ def attachment_data(ctx, intro=None):
             "车载点位的高程同样是传感器安装位置，不另套固定样例安装高度；固定与车载的施工许可和现场支承条件仍需复核。"
         )
     rows = [["编号", "型号", "距核心（m）", "东向坐标（m）", "北向坐标（m）", "高程（m）"]]
+    aliases = model_aliases(brief["devices"])
     for device in brief["devices"]:
-        model = device["name"] + ("（车载）" if device["mobile"] else "")
+        model = aliases[model_key(device)] + ("（车载）" if device["mobile"] else "")
         rows.append([device["code"], model, _number(device["distance"]), _number(device["east"]),
                      _number(device["north"]), _number(device["up"])])
     attachment_size = min(8.0, max(6.0, 10.0 - max(0, len(rows) - 10) * 0.08))

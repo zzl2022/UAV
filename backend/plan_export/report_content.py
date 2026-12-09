@@ -120,7 +120,7 @@ def table_data(key, c):
     if key == "rules":
         book=c["rules"]
         rows=[("规则库版本",book.get("schema")),("项目级优化轮数",book.get("optimizationRuns"))]
-        rows.extend((r.get("id")," ／ ".join(value(r.get(k)) for k in ("status","evidenceClass"))) for r in (book.get("acceptedRules") or []))
+        rows.extend((r.get("id")," ／ ".join(value(r.get(k)) for k in ("status","evidenceClass"))) for r in (book.get("displayRules") or book.get("acceptedRules") or []))
         return "迁移规则及来源",fields,rows
     if key == "delivery":
         return "本次交付与输入变更",fields,[("场景",scene["name"]),("当前方案",p["name"]),("运行",c["meta"]["runId"]),("工况",p["metric"]["name"]),("历史输入快照数",len(c["previousInputs"]) if isinstance(c["previousInputs"],list) else None),("缺失项目",c["problems"])]

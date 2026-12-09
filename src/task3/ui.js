@@ -74,7 +74,6 @@ export function mountTask3UI({app,city,model,scene,camera,controls,renderer,sens
   <div class="task3-content"></div>
  </div>
  <div class="task3-footer">
-  <button id="task3-restore-defaults">恢复默认</button>
   <button id="task3-export-pdf" hidden disabled tabindex="-1">生成详细版方案PDF</button>
   <button id="task3-export-brief" hidden disabled tabindex="-1">生成精简版方案PDF</button>
  </div>`;
@@ -85,7 +84,7 @@ export function mountTask3UI({app,city,model,scene,camera,controls,renderer,sens
  const customEditLayer=new THREE.Group();customEditLayer.name='Task3_Custom_Route_Editor';customEditLayer.visible=false;scene.add(customEditLayer);
  const view=renderer.domElement.parentElement;
  const customEditPanel=document.createElement('aside');customEditPanel.id='task3-custom-editor';customEditPanel.hidden=true;customEditPanel.setAttribute('aria-label','自定义单机轨迹编辑');
- customEditPanel.innerHTML=`<h3>自定义单机轨迹</h3><p class="task3-custom-hint">左键选点，拖动调整视角。</p><p class="task3-custom-help">在当前地图左键单击建筑或地表，浅蓝线为地面投影与高度辅助线。每个用户节点的 AGL 均可编辑，范围为 0–100 米；绿色方块是自动避障插入点。</p><div class="task3-custom-count">已输入 <strong id="task3-custom-count">0</strong> 个路点</div><div id="task3-custom-agls" class="task3-custom-agls" aria-label="逐节点离地高度"></div><div id="task3-custom-auto" class="task3-custom-auto"></div><div class="task3-custom-actions"><button id="task3-custom-complete" class="primary" type="button">完成并计算</button><button id="task3-custom-clear" type="button">清除轨迹</button><button id="task3-custom-cancel" type="button">取消编辑</button><button id="task3-custom-restore" type="button">恢复默认单机航线</button></div><div id="task3-custom-status" role="status">请至少单击两个不同位置。</div>`;
+ customEditPanel.innerHTML=`<h3>自定义单机轨迹</h3><p class="task3-custom-hint task3-one-line">左键选点，拖动调整视角。</p><p class="task3-custom-help task3-one-line">单击地图加点，编辑AGL。</p><div class="task3-custom-count">已输入 <strong id="task3-custom-count">0</strong> 个路点</div><div id="task3-custom-agls" class="task3-custom-agls" aria-label="逐节点离地高度"></div><div class="task3-custom-actions"><button id="task3-custom-complete" class="primary" type="button">完成并计算</button><button id="task3-custom-clear" type="button">清除轨迹</button><button id="task3-custom-cancel" type="button">取消编辑</button></div><div id="task3-custom-status" role="status">请至少单击两个不同位置。</div>`;
  view.append(customEditPanel);
  const ce$=id=>customEditPanel.querySelector('#'+id);
  const threatHud=document.createElement('section');threatHud.id='threat-hud';threatHud.hidden=true;
@@ -99,28 +98,28 @@ export function mountTask3UI({app,city,model,scene,camera,controls,renderer,sens
   status:th$('threat-voice-status'),getTarget:()=>({detected:threatDetected,telemetry:lastThreatTelemetry})});
  const contentBox=panel.querySelector('.task3-content');
  const subnav=panel.querySelector('.task3-subnav');
- const equipPane=document.createElement('div');equipPane.className='task3-pane task3-pane-top';equipPane.innerHTML=`<section class="task3-selected-equipment"><h3>已选推演装备</h3><div id="task3-equipment"></div><p class="hint">装备清单更新后会同步到此处。生成方案时使用已保存的参数。</p></section>`;
+ const equipPane=document.createElement('div');equipPane.className='task3-pane task3-pane-top';equipPane.innerHTML=`<section class="task3-selected-equipment"><h3>已选推演装备</h3><div id="task3-equipment"></div></section>`;
  const scopePane=document.createElement('div');scopePane.className='task3-pane';scopePane.innerHTML=`<div class="task3-inputs">
   <label>东西宽度 / m<input id="task3-scope-width" type="number" min="1" step="100" value="2400"></label>
   <label>南北深度 / m<input id="task3-scope-depth" type="number" min="1" step="100" value="2400"></label>
-  <label>网格间距 / m<input id="task3-spacing" type="number" min="50" max="1000" step="1" value="500" aria-describedby="task3-spacing-hint"></label>
+  <label>网格间距 / m<input id="task3-spacing" type="number" min="50" max="1000" step="1" value="500" aria-describedby="task3-scope-status"></label>
   <label>预算 / 相对单位<input id="task3-budget" type="number" min="100" max="1000" step="50" value="600"></label>
   <label>设备上限<input id="task3-max-devices" type="number" min="4" max="64" step="1" value="64"></label>
  </div>
- <p class="hint" id="task3-spacing-hint">网格间距可输入 50–1000 米。小于150米时，采样更密，计算时间、内存占用和结果体积通常增加。相同矩形内，50 米约有 150 米的 9 倍水平网格点；覆盖率仍是采样估计。900 × 900 米实测中，150 米与 50 米的中位计算耗时分别约 1.1 秒和 2.2 秒，其他地图和设备数量会影响耗时。范围以当前地图核心区为中心，采样限于有数据的区域。</p><div id="task3-scope-status" class="hint" role="status">默认范围：东西 2400 m × 南北 2400 m。</div>`;
+ <div id="task3-scope-status" class="hint" role="status">默认范围：东西 2400 m × 南北 2400 m。</div><button id="task3-scope-defaults" class="task3-defaults" type="button">恢复默认</button>`;
  const weightsPane=document.createElement('div');weightsPane.className='task3-pane';weightsPane.innerHTML=`<div class="task3-inputs" id="task3-weights">
   <label>覆盖完整性<input type="number" data-weight="coverage" min="0" max="1" step="0.05" value="${METRIC_WEIGHTS.coverage}"></label>
   <label>盲区面积占比<input type="number" data-weight="blind" min="0" max="1" step="0.05" value="${METRIC_WEIGHTS.blind}"></label>
   <label>装备配置成本<input type="number" data-weight="cost" min="0" max="1" step="0.05" value="${METRIC_WEIGHTS.cost}"></label>
   <label>现场施工可行性<input type="number" data-weight="feasibility" min="0" max="1" step="0.05" value="${METRIC_WEIGHTS.feasibility}"></label>
- </div><p class="hint">成本为相对单位，<strong>非人民币报价</strong>。</p>
+ </div><p class="hint task3-one-line">成本为相对单位，非人民币报价。</p>
  <h3 class="task3-group-title">装备配置成本</h3>
  <div class="task3-inputs" id="task3-costs">
   <label>雷达<input type="number" data-cost="radar" min="0.1" max="100" step="0.1" value="12"></label>
   <label>无线电<input type="number" data-cost="radio" min="0.1" max="100" step="0.1" value="5"></label>
   <label>光电<input type="number" data-cost="optical" min="0.1" max="100" step="0.1" value="4"></label>
   <label>声学<input type="number" data-cost="acoustic" min="0.1" max="100" step="0.1" value="2"></label>
- </div><p class="hint">直接参与方案成本与择优计算，并随报告和过程数据导出。</p><section class="task3-building-settings"><h3>建筑权重</h3><p class="hint">选中的独立连通建筑为禁部署区域；更改后需重新生成方案。</p><button id="task3-building-select" type="button" aria-pressed="false">建筑权重 · 选择建筑</button><button id="task3-building-clear" type="button">清空选择</button><p id="task3-building-count" role="status">已选择 0 栋 · 粉红色高亮表示禁止部署</p></section>`;
+ </div><section class="task3-building-settings"><h3>建筑权重</h3><button id="task3-building-select" type="button" aria-pressed="false">建筑权重 · 选择建筑</button><button id="task3-building-clear" type="button">清空选择</button><p id="task3-building-count" role="status">已选择 0 栋 · 粉红色高亮表示禁止部署</p></section><button id="task3-weights-defaults" class="task3-defaults" type="button">恢复默认</button>`;
  const threatPane=document.createElement('div');threatPane.className='task3-pane';threatPane.innerHTML=`<label>威胁场景<select id="task3-threat"></select></label>
   <div class="task3-threat-config" id="task3-threat-config">
    <label>目标数量 / 架<input id="task3-threat-count" type="number" min="1" max="128" step="1"></label>
@@ -129,17 +128,16 @@ export function mountTask3UI({app,city,model,scene,camera,controls,renderer,sens
    <label>飞行速度 / (m/s)<input id="task3-threat-speed" type="number" min="0.1" max="100" step="0.1"></label>
    <button id="task3-custom-route" type="button">自定义轨迹</button>
    <button id="task3-threat-defaults" type="button">恢复当前场景默认配置</button>
-   <p class="hint" id="task3-threat-coordinate-hint">以核心目标正北为 0°，顺时针增加；多个角度、高度用逗号分隔。高度为离地高度，速度为轨迹标称速度。</p>
+   <p class="hint task3-one-line" id="task3-threat-coordinate-hint">正北0°，多值用逗号分隔。</p>
   </div>`;
  const mobilePane=document.createElement('div');mobilePane.className='task3-pane';mobilePane.innerHTML=`<label class="task3-mobile-toggle"><input id="task3-mobile-repair" type="checkbox" disabled>警车部署可移动雷达</label>
   <div id="task3-mobile-status" class="task3-mobile-status" role="status">完成推演后可启用移动补盲。</div>
-  <p class="hint">只复用本次已选雷达预设。挂载高度 2 m 为模型假设；候选仅为开阔地表几何代理，现有数据不能验证道路可达。</p>`;
+  <p class="hint task3-one-line">挂载2m与路线为假设，未验证道路。</p>`;
  const generatePane=document.createElement('div');generatePane.className='task3-pane';generatePane.innerHTML=`<div class="task3-plan-types" id="task3-plan-types">
   <label><input type="checkbox" data-plan-type="economy" checked>经济型</label>
   <label><input type="checkbox" data-plan-type="balanced" checked>均衡型</label>
   <label><input type="checkbox" data-plan-type="enhanced" checked>增强型</label>
  </div>
- <p class="hint">选择一套或多套方案后生成；未勾选的方案不会进入方案对比、威胁验证和 PDF 导出。</p>
  <div class="buttons"><button id="task3-run-side" class="primary" type="button">▶ 生成方案</button><button id="task3-cancel-side" type="button" disabled>取消</button></div>
  <progress id="task3-progress-side" max="1" value="0"></progress>
  <div id="task3-status-side" class="hint" role="status">待命</div>`;
@@ -151,12 +149,16 @@ export function mountTask3UI({app,city,model,scene,camera,controls,renderer,sens
  const emcPane=document.createElement('div');emcPane.className='task3-pane';emcPane.innerHTML='<div id="task3-emc"></div>';
  const rulesPane=document.createElement('div');rulesPane.className='task3-pane';
  let ruleBook=null,bookRequest=null,previousInputs=null,ruleView=null;
+ const activeBuildings=()=>((getSite?.()?getActiveModel?.()?.buildingsData?.buildings:city.buildings)??[]);
+ // 规则 R1 只需建筑 id/height；导出 review 里不携带完整轮廓，避免请求体无谓膨胀。
+ const activeBuildingHeights=()=>activeBuildings().map(item=>({id:item?.id,height:item?.height}));
  function loadRuleBook(){
   if(ruleBook)return Promise.resolve(ruleBook);
   return bookRequest??=fetch(new URL('data/cross-map-deployment-rules.json',document.baseURI),{cache:'no-cache'}).then(async response=>{
    if(!response.ok)throw Error('规则文件读取失败');
    const book=await response.json();
    if(book.schema!=='cross-map-deployment-rules/1'||!Array.isArray(book.acceptedRules))throw Error('规则文件格式不兼容');
+   if(book.displayRules!==undefined&&(!Array.isArray(book.displayRules)||!book.displayRules.length))throw Error('规则文件 displayRules 格式不兼容');
    ruleBook=book;return book;
   }).finally(()=>{bookRequest=null;});
  }
@@ -168,8 +170,9 @@ export function mountTask3UI({app,city,model,scene,camera,controls,renderer,sens
    return;
   }
   const current=busy||constraintsInvalid||scheduler.getState().staleResult?null:plan;
-  if(ruleView&&ruleView.plan===current&&ruleView.report===report)return;
-  ruleView={plan:current,report};renderRuleBook(rulesPane,ruleBook,current?report:null,current,previousInputs,run);
+  const buildings=activeBuildings();
+  if(ruleView&&ruleView.plan===current&&ruleView.report===report&&ruleView.buildings===buildings)return;
+  ruleView={plan:current,report,buildings};renderRuleBook(rulesPane,ruleBook,current?report:null,current,previousInputs,run,buildings);
  }
  function mobileInput(basePlan){
   return {site:getSite?.()??null,baseURL:new URL('./',location.href).href,
@@ -257,7 +260,7 @@ export function mountTask3UI({app,city,model,scene,camera,controls,renderer,sens
  const playbackAllocationStart={geometries:0,materials:0};
  controls.addEventListener('change',()=>{projectionDirty=true;});
  const routeChecks=new WeakMap();
- let customWorker=null,customPending=null,customRequestId=0,customDefaultSingles=new Map();
+ let customWorker=null,customPending=null,customRequestId=0,customDefaultSingles=new Map(),customDrafts=new Map();
  const customEdit={active:false,waypoints:[],waypointAgls:[],nodes:[],defaultAgl:30,applied:false,renderedCount:-1,pointer:null,scene:'recon',planId:null};
  const setMobileStatus=(text,tone='')=>{const status=$('task3-mobile-status');status.textContent=text;status.dataset.tone=tone;};
  const parseThreatList=value=>String(value).split(/[,，\s]+/).filter(Boolean).map(Number);
@@ -302,15 +305,13 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
    ce$('task3-custom-agls').replaceChildren(...rows);customEdit.renderedCount=customEdit.waypoints.length;
    for(const input of ce$('task3-custom-agls').querySelectorAll('input'))input.disabled=!!customPending;
   }
-  const automatic=customEdit.nodes.filter(node=>node.automatic).map(node=>{const row=document.createElement('p');row.className='hint';row.textContent=`第 ${node.segmentIndex} 段 · ${node.source==='auto-vertical'?'自动三维越障':'自动水平绕行'} · AGL ${node.aglM.toFixed(1)} m · 净空 ${node.clearanceM} m`;return row;});
-  ce$('task3-custom-auto').replaceChildren(...automatic);
  }
  function disposeCustomEditVisuals(){
   for(const child of [...customEditLayer.children]){child.traverse(object=>{object.geometry?.dispose();if(Array.isArray(object.material))object.material.forEach(material=>material.dispose());else object.material?.dispose();});customEditLayer.remove(child);}
   customEditLayer.visible=false;
  }
  function drawCustomEdit(){
-  disposeCustomEditVisuals();if(!customEdit.active)return;
+  disposeCustomEditVisuals();if(!customEdit.active&&!customEdit.applied)return;
   const records=customEdit.nodes.length?customEdit.nodes:customEdit.waypoints.map(([x,,z],index)=>{const groundM=threatGroundAt?.(x,z)??0,aglM=customEdit.waypointAgls[index];return {position:[x,groundM+(Number.isFinite(aglM)?aglM:0),z],groundM,aglM,source:'user',automatic:false,userIndex:index+1};});
   const points=records.map(record=>new THREE.Vector3(...record.position));
   const bases=records.map((record,index)=>new THREE.Vector3(record.position[0],record.groundM??threatGroundAt?.(record.position[0],record.position[2])??0,record.position[2]));
@@ -342,6 +343,12 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
   if(threatKey()!=='single')return;
   deviceHover.closePin();resetCustomEditing();window.__ac8DeploymentMenu?.close?.();
   const current=report?.threatsByPlan?.[plan?.id]?.single,configured=current?.custom?current.config?.waypointAglM??current.config?.aglM:threatConfigs.single.aglM,defaultAgl=Number(configured?.[0]);customEdit.defaultAgl=Number.isFinite(defaultAgl)?defaultAgl:30;
+  const draft=customDrafts.get(plan?.id);
+  if(draft){
+   customEdit.waypoints=draft.waypoints.map(point=>[...point]);
+   customEdit.waypointAgls=[...draft.aglM];
+   customEdit.defaultAgl=Number.isFinite(draft.aglM[0])?draft.aglM[0]:customEdit.defaultAgl;
+  }
   const mainToggle=$('ac8-main-menu-toggle');if(mainToggle?.getAttribute('aria-expanded')!=='false')mainToggle?.click();
   pauseThreatSimulation();customEdit.active=true;customEdit.scene=task3SceneKey;customEdit.planId=plan?.id??null;mapActive=true;updateLayerVisibility();
   renderer.domElement.style.cursor='crosshair';setCustomStatus(report&&plan?'请在当前地图单击至少两个不同位置，完成后后台计算自定义帧。':'可以编辑路点；完成计算前请先生成部署方案。');drawCustomEdit();
@@ -373,7 +380,6 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
  ce$('task3-custom-complete').onclick=()=>completeCustomRoute();
  ce$('task3-custom-clear').onclick=()=>{if(!customEdit.active)return;cancelCustomRequest();customEdit.waypoints=[];customEdit.waypointAgls=[];customEdit.nodes=[];customEdit.applied=false;drawCustomEdit();setCustomStatus('已清除未提交的路点，请重新单击至少两个位置。');};
  ce$('task3-custom-cancel').onclick=()=>{resetCustomEditing();setStatus('已取消自定义轨迹编辑，已生成方案保持不变。');updateDiagnostics();};
- ce$('task3-custom-restore').onclick=()=>{restoreDefaultSingle();};
  $('task3-custom-route').onclick=enterCustomEditor;
  function restoreDefaultSingle(){
   resetCustomEditing();if(!report||!plan)return false;
@@ -406,8 +412,12 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
     customPending=null;routeChecks.set(result.single,'');
     report.threatsByPlan??={};report.threatsByPlan[plan.id]??={};report.threatsByPlan[plan.id].single=result.single;
     if(report.recommendedId===plan.id)report.threats={...report.threats,single:result.single};
-    customEdit.nodes=structuredClone(result.single.routes[0].nodes??[]);customEdit.applied=true;drawCustomEdit();resetThreatVisuals();renderThreatConfig();
-    const automatic=customEdit.nodes.filter(node=>node.automatic).length;setCustomStatus(`已生成 ${result.single.frames.length} 帧自定义单机威胁数据，含 ${automatic} 个自动插入点；请通过主页面“仿真模拟”播放。`);setStatus('自定义单机轨迹计算完成，已绑定当前方案；未启动完整优化。');updateDiagnostics();
+    customEdit.nodes=structuredClone(result.single.routes[0].nodes??[]);customEdit.applied=true;customEdit.active=false;customEdit.pointer=null;
+    if(renderer.domElement.dataset.buildingSelecting!=='true')renderer.domElement.style.cursor='';
+    drawCustomEdit();resetThreatVisuals();renderThreatConfig();
+    const sim=$('ac8-sim-scenario');if(sim)sim.value='single';
+    publishSimulation();updateDiagnostics();
+    setStatus('自定义单机轨迹已保存并同步到主页面“仿真模拟 → 单机单点入侵”。');
    }else if(data.type==='error'&&data.operation==='custom-single-threat')failCustomRequest(data.requestId,data.message);
   };
   instance.onerror=event=>{if(instance!==customWorker)return;event.preventDefault?.();if(customPending)failCustomRequest(customPending.id,event.message||'后台自定义计算失败');};
@@ -422,11 +432,14 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
   try{aglM=customEdit.waypointAgls.map(Number);speedMps=Number($('task3-threat-speed').value);if(aglM.length!==customEdit.waypoints.length||aglM.some(value=>!Number.isFinite(value)||value<0||value>100))throw Error('每个自定义路点的离地高度范围均为 0 至 100 米');if(!Number.isFinite(speedMps)||speedMps<=0||speedMps>100)throw Error('自定义速度范围为大于 0 且不超过 100 米/秒');}catch(error){setCustomStatus(`无法计算：${friendlyError(error.message)}`,'error');return;}
   const baseline=report.threatsByPlan?.[plan.id]?.single??(report.recommendedId===plan.id?report.threats?.single:null);
   if(baseline&&!baseline.custom&&!customDefaultSingles.has(plan.id))customDefaultSingles.set(plan.id,structuredClone(baseline));
+  const draft={waypoints:customEdit.waypoints.map(point=>[...point]),aglM:[...aglM],speedMps};
+  customDrafts.set(plan.id,draft);
   const requestId=++customRequestId;
-  customPending={id:requestId,plan,report,planId:plan.id,scene:task3SceneKey,reportRequestId:report.requestId};customEdit.planId=plan.id;customEdit.nodes=[];customEdit.applied=false;
+  customPending={id:requestId,plan,report,planId:plan.id,scene:task3SceneKey,reportRequestId:report.requestId,...draft};
+  customEdit.planId=plan.id;customEdit.nodes=[];customEdit.applied=false;customEdit.active=false;customEdit.pointer=null;syncCustomEditor();
   const condition=report.conditions?.[0]??{};
-  const input={plan,waypoints:customEdit.waypoints.map(point=>[...point]),aglM:[...aglM],speedMps,target:{...report.target,...condition.target},environment:{...report.environment,...condition.environment},core:report.sampling.bounds.core,coreRadius:report.settings.coreRadius,interval:2};
-  drawCustomEdit();setCustomStatus('正在后台生成路线与单机威胁帧，请勿切换场景或方案；清除/取消可中止。');setStatus('自定义单机威胁后台计算中，不会启动完整优化。');updateDiagnostics();
+  const input={plan,waypoints:draft.waypoints,aglM:draft.aglM,speedMps,target:{...report.target,...condition.target},environment:{...report.environment,...condition.environment},core:report.sampling.bounds.core,coreRadius:report.settings.coreRadius,interval:2};
+  setStatus('自定义单机轨迹已保存，后台计算中；完成后自动同步到主页面。');updateDiagnostics();
   try{getCustomWorker().postMessage({type:'custom-single-threat',site:getSite?.()??null,requestId,reportRequestId:report.requestId,baseURL:new URL('./',location.href).href,input});}
   catch(error){failCustomRequest(requestId,error.message);}
  }
@@ -537,8 +550,7 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
  function renderBlindList(row){
   const counts=row?.stats.byCategory??{};for(const [key] of Object.entries(BLIND_CATEGORIES)){const el=app.querySelector(`b[data-count="${key}"]`);if(el)el.textContent=counts[key]?` ${counts[key]}`:' 0';}
   const list=$('task3-blind-list');list.replaceChildren();
-  list.insertAdjacentHTML('beforeend',`<p class="hint">当前方案：${plan?.name??'未选择'} · 工况：${report?.conditions[conditionIndex()]?.name??'未选择'}</p>`);
-  if(!row?.points?.length){list.insertAdjacentHTML('beforeend','<p class="hint">当前工况采样点全部覆盖，无盲区。</p>');return;}
+  if(!row?.points?.length){list.insertAdjacentHTML('beforeend','<p class="task3-empty">当前工况无盲区。</p>');return;}
   for(const p of row.points){const b=document.createElement('button');b.className='task3-blind-item';b.style.borderLeftColor=`#${BLIND_COLORS[p.category].toString(16).padStart(6,'0')}`;
    const cause=p.category==='gap'?`缝宽 ${p.cause.gapWidthM.toFixed(0)} m`:p.category==='shadow'?`遮挡距 ${p.cause.blockerDistanceM.toFixed(0)} m`:p.category==='lowFacade'?`贴楼 ${p.cause.distanceToFacadeM.toFixed(1)} m · 离地 ${p.agl} m`:p.category==='corner'?`距角部 ${p.cause.cornerDistanceM.toFixed(1)} m`:'不满足四类几何特征';
    b.textContent=`${BLIND_CATEGORIES[p.category]} · ${cause}`;b.onclick=()=>focus(p.position,500);list.append(b);}
@@ -552,10 +564,7 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
    return `<tr${p.id===plan.id?' class="selected-plan"':''}><td>${p.name}${p.id===report.recommendedId?' ★':''}${p.id===plan.id?' · 当前':''}</td><td>${stats?.total??'—'}</td>${Object.keys(BLIND_CATEGORIES).map(key=>`<td>${by[key]??0}</td>`).join('')}</tr>`;
   }).join('');
   table.innerHTML=`<thead><tr><th>方案</th><th>盲区</th>${Object.values(BLIND_CATEGORIES).map(name=>`<th>${name}</th>`).join('')}</tr></thead><tbody>${rows}</tbody>`;
-  const totals=report.plans.map(p=>report.blindspots?.[p.id]?.[ci]?.stats?.total);
-  const same=totals.every(value=>value===totals[0]);
   box.replaceChildren(table);
-  box.insertAdjacentHTML('beforeend',`<p class="hint">${same?'当前工况下各方案盲区数量相同；切换“覆盖工况”可查看差异。':'当前工况下各方案盲区数量不同，选中行已高亮。'}</p>`);
  }
  // 威胁场景播放：底部“单机单点入侵 / 多方向同步入侵 / 蜂群饱和攻击”共用。
  function threatKey(){return $('task3-threat').value;}
@@ -722,7 +731,7 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
    tr.innerHTML=`<td><input type="checkbox" data-brief-plan-id="${r.id}" aria-label="精简版导出：${r.name}"${briefPlanIds.has(r.id)?' checked':''}></td><td>${r.rank}</td><td>${r.name}${r.id===report.recommendedId?' ★':''}${r.id===plan.id?' · 当前':''}</td><td>${r.deviceCount}</td><td>${percent(r.coverage)}</td><td>${percent(r.blindRatio)}</td><td>${r.cost.toFixed(1)}</td><td>${r.feasibility.toFixed(2)}</td><td>${VERDICT[emc.verdict]}</td><td>${r.score.toFixed(3)}</td>`;
    tbody.append(tr);}
   table.append(tbody);$('task3-plans-table').replaceChildren(table);
-  $('task3-plans-table').insertAdjacentHTML('beforeend',`<p class="hint">* 相对成本单位，非人民币报价。上表始终是原方案比较结果。${plan.derivation?' 当前为后加移动补盲派生方案，新增设备与成本不参与原排名。':''}</p><p id="task3-brief-selection-status" class="hint" role="status"></p>`);
+  $('task3-plans-table').insertAdjacentHTML('beforeend','<p class="hint task3-one-line">* 相对成本单位，非人民币报价。</p><p id="task3-brief-selection-status" class="hint" role="status"></p>');
   updateBriefSelectionStatus();
   $('task3-plan').replaceChildren(...report.plans.map(p=>new Option(`${p.name}${p.derivation?' + 移动补盲':''} · ${p.devices.length} 台`,p.id,false,p.id===plan.id)));
   const s=report.scoring.plans.find(r=>r.id===plan.id),m=plan.metrics[conditionIndex()],derived=plan.derivation;
@@ -739,23 +748,22 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
   else{
    const table=document.createElement('table');table.className='task3-table';table.innerHTML='<thead><tr><th>场景</th><th>目标</th><th>平均检出</th><th>最差帧</th><th>首次发现/s</th><th>容量溢出</th></tr></thead>';
    const body=document.createElement('tbody');for(const [key,record] of threatRows){const s=record.summary,tr=document.createElement('tr');tr.innerHTML=`<td>${THREAT_SCENARIOS[key]?.name??key}</td><td>${s.targetCount??'—'}</td><td>${percent(s.meanDetectedFraction??0)}</td><td>${percent(s.minDetectedFraction??0)}</td><td>${s.meanFirstDetectionTime?.toFixed?.(2)??'—'}</td><td>${s.overflowEvents??0}</td>`;body.append(tr);}
-   table.append(body);threatBox.append(table);const note=document.createElement('p');note.className='hint';note.textContent='逐帧感知模型实判结果；容量溢出按最终组合记录。';threatBox.append(note);
+   table.append(body);threatBox.append(table);
   }
  }
  function renderEmc(){
   const e=report.emc[plan.id],box=$('task3-emc');box.replaceChildren();
   const banner=document.createElement('div');banner.className=`task3-emc-banner ${e.verdict}`;banner.textContent=e.text;box.append(banner);
-  box.insertAdjacentHTML('beforeend',`<p class="hint">当前方案：${plan.name} · ${plan.devices.length} 台设备</p>`);
   renderEmcReview(box,e,EMC_KIND,deviceDisplay);
-  const fix=document.createElement('button');fix.type='button';fix.id='task3-repair-warnings';fix.textContent='自动修复提示';box.append(fix);
-  fix.disabled=busy||constraintsInvalid||scheduler.getState().staleResult||!!plan.derivation||!e.counts.warning||!!e.remediation?.warningReview;
-  fix.onclick=()=>{if(!fix.disabled)scheduler.start('修复当前方案提示');};
-  const fixStatus=document.createElement('p');fixStatus.className='hint';fixStatus.id='task3-warning-fix-status';fixStatus.setAttribute('role','status');
-  fixStatus.textContent=plan.derivation?'当前显示警车补盲结果。取消警车部署后可调整固定设备并重新推演。':'';box.append(fixStatus);
   if(e.conflicts.length){const t=document.createElement('table');t.className='task3-table';t.innerHTML='<thead><tr><th>设备对</th><th>类型</th><th>严重度</th><th>距离/m</th><th>建议</th></tr></thead>';const tb=document.createElement('tbody');
    for(const c of e.conflicts){const tr=document.createElement('tr');tr.innerHTML=`<td>${deviceDisplay.nameOf(c.a)} ↔ ${deviceDisplay.nameOf(c.b)}</td><td>${EMC_KIND[c.kind]??c.kind}</td><td>${EMC_SEVERITY[c.severity]??c.severity}</td><td>${formatEmcDistance(c.distanceM)}</td><td>${c.recommendation}</td>`;tb.append(tr);}t.append(tb);box.append(t);
   }
-  box.insertAdjacentHTML('beforeend',`<p class="hint">${e.mobileRepair?`已按原方案 + ${plan.derivation?.addedDeviceCount??0} 台移动设备重算；新增 fail ${e.mobileRepair.newFailCount} 项。`:''} ${e.notes.join('；')||''} 工程代理规则，非频谱合规认证。</p>`);
+  box.insertAdjacentHTML('beforeend','<p class="hint task3-one-line">电磁兼容为工程代理规则，非频谱合规认证。</p>');
+  const fixStatus=document.createElement('p');fixStatus.className='hint';fixStatus.id='task3-warning-fix-status';fixStatus.setAttribute('role','status');
+  fixStatus.textContent=plan.derivation?'警车补盲结果，取消后可调整固定设备。':'';box.append(fixStatus);
+  const fix=document.createElement('button');fix.type='button';fix.id='task3-repair-warnings';fix.className='task3-emc-fix';fix.textContent='修复电磁兼容提示问题';box.append(fix);
+  fix.disabled=busy||constraintsInvalid||scheduler.getState().staleResult||!!plan.derivation||!e.counts.warning||!!e.remediation?.warningReview;
+  fix.onclick=()=>{if(!fix.disabled)scheduler.start('修复当前方案提示');};
  }
  function planChatStatus(requestState){
   if(mapSwitching)return 'switching';
@@ -873,7 +881,7 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
   publishPlaybackDiagnostics(diag,performance.now());
   window.task3Diagnostics=diag;
   // 供浏览器冒烟测试读取完整数据（替代已移除的 JSON 导出按钮）。
-  window.__task3Report=report;window.__task3Run=run;window.__task3FleetSchedule=fleet.getSchedule();window.__task3Export=()=>({report,activePlanId:plan?.id,selectedPlanIds:orderedBriefPlanIds(report,briefPlanIds),deviceDisplay:deviceDisplay.toJSON()});
+  window.__task3Report=report;window.__task3Run=run;window.__task3FleetSchedule=fleet.getSchedule();window.__task3Export=()=>({report,activePlanId:plan?.id,selectedPlanIds:orderedBriefPlanIds(report,briefPlanIds),deviceDisplay:deviceDisplay.toJSON(),buildings:(getSite?.()?getActiveModel?.()?.buildingsData?.buildings:city.buildings)??[]});
   const chatStatus=planChatStatus(requestState);
   if(chatStatus!==lastPlanChatStatus){
    lastPlanChatStatus=chatStatus;
@@ -990,7 +998,7 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
  function publishSimulation(){}
  function startPipeline({requestId,updateReason}){
   stopBuildingSelection();
-  resetCustomEditing();customDefaultSingles=new Map();
+  resetCustomEditing();customDefaultSingles=new Map();customDrafts=new Map();
   activePipelineRequest=null;worker?.terminate();worker=null;busy=false;clearMobileRepairState();
   if(report&&plan)renderAll();else destroyLayer();
   const weights={};
@@ -1113,12 +1121,14 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
   $(id).addEventListener('input',saveThreatConfigForm);$(id).addEventListener('change',saveThreatConfigForm);
  }
  $('task3-threat-defaults').onclick=()=>{const key=$('task3-threat').value,restored=key==='single'?restoreDefaultSingle():false;if(key!=='single')resetCustomEditing();threatConfigs[key]=structuredClone(DEFAULT_THREAT_CONFIGS[key]);renderThreatConfig();if(restored&&JSON.stringify(normalizeThreatConfig(key,report.settings.threatConfigs[key]))===JSON.stringify(normalizeThreatConfig(key,threatConfigs[key])))updateDiagnostics();else markInputsChanged();};
- $('task3-restore-defaults').onclick=()=>{
-  stopBuildingSelection();buildingSelector.clear();
+ $('task3-scope-defaults').onclick=()=>{
   $('task3-scope-width').value=2400;$('task3-scope-depth').value=2400;$('task3-spacing').value=500;$('task3-budget').value=600;$('task3-max-devices').value=64;
+  $('task3-scope-status').textContent='默认范围：东西 2400 m × 南北 2400 m。';markInputsChanged();
+ };
+ $('task3-weights-defaults').onclick=()=>{
+  stopBuildingSelection();buildingSelector.clear();
   for(const input of app.querySelectorAll('#task3-weights input'))input.value=METRIC_WEIGHTS[input.dataset.weight];
   const COST_DEFAULTS={radar:12,radio:5,optical:4,acoustic:2};for(const input of app.querySelectorAll('#task3-costs input'))input.value=COST_DEFAULTS[input.dataset.cost];
-  resetThreatVisuals();threatConfigs=structuredClone(DEFAULT_THREAT_CONFIGS);renderThreatConfig();
   markInputsChanged();
  };
  $('task3-plan').onchange=()=>{resetCustomEditing();selectedDevices.clear();restoreMobileRepair();$('task3-mobile-repair').checked=false;setMobileStatus('已切换方案并清理移动补盲，可按当前方案重新启用。');plan=report.plans.find(p=>p.id===$('task3-plan').value);renderAll();publishSimulation();setStatus(`已切换到「${plan.name}」：地图、盲区、EMC、方案详情已同步更新。`);};
@@ -1229,6 +1239,7 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
       origin:[...currentReport.sampling.bounds.core]};
     }
     const review={book,previousInputs,sceneName,daily:exportPlans.some(item=>item.id===currentPlan.id)?fleet.getEstimate():null,
+     buildings:activeBuildingHeights(),
      scene:{...(model.reportScene??{buildingCount:metadata.sourceFeatures,minHeight:metadata.minHeight,
       maxHeight:metadata.maxHeight,terrainModel:metadata.terrain?.rows?'地形网格':null,
       terrainResolution:metadata.terrain?.resolution,terrainCRS:metadata.terrain?.crs}),
@@ -1255,6 +1266,7 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
     dailyByPlan[currentPlan.id]=currentEstimate;
    setStatus(`正在整理 ${exportPlans.length} 套方案的设备、布设与车辆排程…`);
    const review={book,previousInputs,sceneName,daily:currentEstimate,dailyByPlan,
+    buildings:activeBuildingHeights(),
     scene:{...(model.reportScene??{buildingCount:metadata.sourceFeatures,minHeight:metadata.minHeight,
      maxHeight:metadata.maxHeight,terrainModel:metadata.terrain?.rows?'地形网格':null,
      terrainResolution:metadata.terrain?.resolution,terrainCRS:metadata.terrain?.crs}),
@@ -1275,8 +1287,7 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
   const key=site?.base??'recon';if(key===task3SceneKey&&!coreChanged)return;task3SceneKey=key;
   pdfController?.abort();
   deviceDemo.clearScene();
-  generatePane.querySelector('.hint').textContent='选择一套或多套方案后生成；未勾选的方案不会进入方案对比、威胁验证和 PDF 导出。';
-  resetCustomEditing();customDefaultSingles=new Map();
+  resetCustomEditing();customDefaultSingles=new Map();customDrafts=new Map();
   stopBuildingSelection();buildingError='';buildingSelector.refresh();constraintsInvalid=false;selectedDevices.clear();briefPlanIds.clear();fleetSchedules.clear();
   activePipelineRequest=null;lastRequestSnapshot=null;worker?.terminate();worker=null;
   mobileReportRequestId=null;mobileRequestId++;

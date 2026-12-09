@@ -232,7 +232,7 @@ SNR = ${f2(S.acoustic.snrDb)} dB → margin = <span class="badres">${f2(S.acoust
 <div class="model-card">
 <h4>覆盖判定规则 <span class="en">coverage rule</span></h4>
 <div class="formula">采样：500 m 网格 × 离地 30/60/100 m + 核心区建筑近立面点（共 ${R.sampling.samples.length} 个有效点）<br>候选 c 覆盖样本 j ⟺ 四种工况全部满足：status=within-model 且 margin ≥ 3 dB<span class="src">代码：task3/pipeline.js L56–80（evaluateCandidates）；门槛同 optimizer.js L108；工况定义 optimizer.js L13–18</span></div>
-<p>四种工况：基线·发射 / 无线电静默 / 雨雾及街道噪声（30 mm/h 雨 + 街噪）/ 电磁干扰（底噪+10 dB、同频+10 dB、串扰+5 dB）。<strong>核心区采样权重 ×3、基线工况权重 ×2</strong>——优化目标天然偏向防护重点。</p>
+<p>四种工况：理想状态 / 无线电静默 / 雨雾及街道噪声（30 mm/h 雨 + 街噪）/ 电磁干扰（底噪+10 dB、同频+10 dB、串扰+5 dB）。<strong>核心区采样权重 ×3、基线工况权重 ×2</strong>——优化目标天然偏向防护重点。</p>
 <div class="table-wrap"><table><thead><tr><th>推荐方案 · 工况</th><th>覆盖</th><th>盲区占比</th><th>核心区覆盖</th><th>核心二重覆盖</th></tr></thead><tbody>${condRows}</tbody></table></div>
 <h4>一次真实盲点的解剖</h4>
 <p>真实盲点 ${S.blindCase.point.sampleId}（类别：${{gap:'楼栋夹缝',lowFacade:'低空贴楼',corner:'围墙边角',shadow:'背面阴影',other:'其他'}[S.blindCase.point.category]}，成因 ${fmtCause(S.blindCase.point.cause)}），推荐方案 21 台设备在该点的判定汇总：</p>

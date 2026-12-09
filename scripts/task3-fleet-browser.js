@@ -81,8 +81,7 @@ try{
  assert.deepEqual(auditFleetSchedule(schedule),[]);assert.deepEqual(recalculateFleetSchedule(schedule),schedule.coverage);
  assert.equal(schedule.identity.planId,await page.evaluate(()=>window.task3Diagnostics.planId));assert.equal(schedule.identity.conditionId,await page.evaluate(()=>window.task3Diagnostics.condition));
  assert.equal(schedule.optimization.globalOptimalProven,false);assert.equal(schedule.dataSources.roads.used,false);assert.equal(schedule.dataSources.demand.used,false);
- assert.match(await referenceText(),/直线几何代理/);assert.match(await referenceText(),/未证明全局最优/);
- async function referenceText(){return body.locator('.fleet-reference').innerText();}
+ assert.equal(schedule.dataSources.roads.routeKind,'straight-line-geometric-proxy');assert.equal(schedule.dataSources.travelTime.source,'generic-scheduling-assumption');assert.match(schedule.optimization.note,/全局最优/);
  await page.waitForFunction(()=>window.task3Diagnostics.fleetSchedule?.map.vehicleCount===window.__task3FleetSchedule?.usedVehicleCount&&window.task3Diagnostics.fleetSchedule.timeline.key,null,{timeout});
  let diag=await diagnostics();assert.equal(diag.map.layerName,'Task3_Current_Fleet_Schedule');assert.equal(diag.map.visible,true);assert.equal(diag.map.vehicleCount,schedule.usedVehicleCount);
  assert.equal(diag.map.routeCount,schedule.vehicles.flatMap(vehicle=>vehicle.events).filter(event=>event.kind==='transfer').length);
@@ -105,11 +104,10 @@ try{
  }
  await range.fill('10');await page.waitForFunction(()=>Math.abs(window.task3Diagnostics.fleetSchedule.timeline.elapsed-10)<.2,null,{timeout:10000});
  assert.deepEqual(new Set((await diagnostics()).timeline.activeEventIds),new Set(fleetScheduleAt(await current(),10).activeEventIds),'倒退拖动须恢复同一逐车事件与盲点状态');
- assert.equal(await roster.locator('.fleet-crew-table tbody tr').count(),3);
- await roster.locator('.fleet-crew-settings > summary').click();
- await roster.locator('.fleet-start').fill('23:30');await roster.locator('.fleet-hours').fill('9');await waitCount(1);
- schedule=await current();assert.equal(schedule.parameters.startMinute,1410);assert.equal(schedule.durationSeconds,32400);
- assert.equal(await roster.locator('.fleet-crew-table tbody tr').count(),2);assert.match(await roster.locator('.fleet-crew-table').innerText(),/次日 04:00/);
+ await body.locator('.fleet-start').fill('23:30');await body.locator('.fleet-duration').fill('9');await body.locator('.fleet-dwell').fill('2');
+ await page.waitForFunction(()=>window.__task3FleetSchedule?.parameters?.startMinute===1410&&window.__task3FleetSchedule?.durationSeconds===32400,null,{timeout:180000});
+ schedule=await current();assert.equal(schedule.parameters.startMinute,1410);assert.equal(schedule.durationSeconds,32400);assert.equal(schedule.parameters.dwellSeconds,7200);
+ const dwells=schedule.vehicles.flatMap(vehicle=>vehicle.events).filter(event=>event.kind==='dwell');assert.ok(dwells.every(event=>event.endSecond-event.startSecond<=7200+1e-6));
  await range.fill(String(schedule.durationSeconds));await page.waitForFunction(()=>window.task3Diagnostics.fleetSchedule.timeline.elapsed===32400,null,{timeout:10000});
  assert.match(await bar.innerText(),/本次调度结束/);
  const dir=`artifacts/task3/fleet-timeline-review/${sceneId}`;await mkdir(dir,{recursive:true});
@@ -192,8 +190,8 @@ try{
  if(!(await body.isVisible()))await page.locator('#task3-daily-toggle').click();
  await count.fill('1');await waitCount(1);
  await count.fill('0');await waitCount(0);schedule=await current();assert.equal(schedule.usedVehicleCount,0);assert.equal(schedule.coverage.everCoveredCount,0);assert.equal(schedule.coverage.remainingSampleIds.length,original.blind);
- assert.equal(await roster.isVisible(),false);assert.match(await status.innerText(),new RegExp('从未服务 '+original.blind+' 个'));assert.equal(await bar.isVisible(),false);
- assert.equal(await mainDemo.isDisabled(),true);assert.match(await mainHint.innerText(),/没有使用车辆/);
+ assert.equal(await roster.isVisible(),false);assert.match(await status.innerText(),new RegExp('未服务 '+original.blind+' 个'));assert.equal(await bar.isVisible(),false);
+ assert.equal(await mainDemo.isDisabled(),true);assert.match(await mainHint.innerText(),/未使用车辆/);
  await toggle.check();await page.waitForFunction(()=>window.task3Diagnostics.mobileRepair&&!window.task3Diagnostics.busy,null,{timeout});
  const deployed=await read(),summary=deployed.mobile;assert.equal(summary.beforeBlindCount,original.blind);assert.equal(summary.afterBlindCount,deployed.blind);
  assert.ok(summary.selected.every(row=>Array.isArray(row.coverSampleIds)));assert.deepEqual(new Set(summary.selected.flatMap(row=>row.coverSampleIds)),new Set(summary.coveredSampleIds));

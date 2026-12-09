@@ -5,7 +5,7 @@ import math
 
 PLAN_NAMES = {'economy': '经济型', 'balanced': '均衡型', 'enhanced': '增强型'}
 CONDITION_NAMES = {
-    'nominal': '基线 · 发射', 'silent': '无线电静默',
+    'nominal': '理想状态', 'silent': '无线电静默',
     'weather': '雨雾及街道噪声', 'interference': '电磁干扰',
 }
 STATUS_LABELS = {

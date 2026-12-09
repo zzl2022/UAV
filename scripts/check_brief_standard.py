@@ -62,7 +62,9 @@ def check(request_path, pdf_path, docx_path=None, render_dir=None):
                 assert all(p.alignment==WD_ALIGN_PARAGRAPH.CENTER for row in table.rows for cell in row.cells for p in cell.paragraphs),'数据表所有单元格须水平居中'
             for row in table.rows:
                 for cell in row.cells:
-                    assert not re.search('[A-Za-z]',cell.text),'表格中存在未翻译的英文内容'
+                    # 设备编号 S01–S99 是有意的详细版编号，其余英文仍视为未翻译。
+                    text=re.sub(r'\bS\d{2}\b','',cell.text)
+                    assert not re.search('[A-Za-z]',text),'表格中存在未翻译的英文内容'
                     paragraphs.extend(cell.paragraphs)
         for p in paragraphs:
             for run in p.runs:

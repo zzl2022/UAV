@@ -6,6 +6,7 @@
 import json
 import re
 import statistics
+import sys
 
 from docx import Document
 from docx.enum.table import WD_ALIGN_VERTICAL, WD_TABLE_ALIGNMENT
@@ -806,6 +807,11 @@ def render_docx():
 
 
 def main():
+    if OUT_MD.exists() and "displayRules" in OUT_MD.read_text(encoding="utf-8") and "--force" not in sys.argv:
+        raise SystemExit(
+            "目标文档已包含 displayRules 版说明；本脚本仍是 R01–R09 旧口径，"
+            "继续运行会覆盖新版。确认覆盖请加 --force。"
+        )
     table_count = render_docx()
     OUT_MD.write_text(render_md(), encoding="utf-8")
     print(f"tables={table_count} blocks={len(B)} md={OUT_MD.stat().st_size} docx={OUT_DOCX.stat().st_size}")

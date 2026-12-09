@@ -78,7 +78,9 @@ def test_human_names_no_technical_identifiers_and_no_appendix_introduction():
     assert '无锡市市民中心区域反无装备优化部署方案（均衡型）' in text
     assert '第1辆补盲警车' in text and '调度点位1' in text
     for table in doc.tables:
-        assert not re.search(r'[A-Za-z]', '\n'.join(cell.text for row in table.rows for cell in row.cells))
+        # 设备编号统一使用详细版的 S01–S99；其余英文技术标识仍不得进入表格。
+        cells='\n'.join(cell.text for row in table.rows for cell in row.cells)
+        assert not re.search(r'[A-Za-z]', re.sub(r'\bS\d{2}\b','',cells))
     heading=next(p for p in doc.paragraphs if p.text.startswith('附录1:'))
     assert heading._p.getnext().tag == qn('w:tbl')
 

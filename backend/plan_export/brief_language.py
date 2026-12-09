@@ -38,7 +38,8 @@ def state(value):
 
 
 def device_label(device, index):
-    return f"第{index + 1}号{TYPE_NAMES.get(device.get('type'), '感知')}设备"
+    code = str(device.get("code") or "").strip()
+    return code or f"第{index + 1}号{TYPE_NAMES.get(device.get('type'), '感知')}设备"
 
 
 def model_label(device):

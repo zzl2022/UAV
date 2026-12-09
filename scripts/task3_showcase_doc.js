@@ -171,7 +171,7 @@ npm run dev                   # 启动网页</code></pre>
 <div class="table-wrap"><table>
 <thead><tr><th>工况</th><th>楼栋夹缝</th><th>围墙边角</th><th>低空贴楼</th><th>背面阴影</th><th>其他</th><th>合计</th></tr></thead>
 <tbody>
-<tr><td>基线 · 发射</td><td>1</td><td>0</td><td>3</td><td>0</td><td>0</td><td>4</td></tr>
+<tr><td>理想状态</td><td>1</td><td>0</td><td>3</td><td>0</td><td>0</td><td>4</td></tr>
 <tr><td>无线电静默</td><td>3</td><td>0</td><td>7</td><td>0</td><td>0</td><td>10</td></tr>
 <tr><td>雨雾及街道噪声</td><td>1</td><td>0</td><td>3</td><td>0</td><td>0</td><td>4</td></tr>
 <tr><td>电磁干扰</td><td>1</td><td>0</td><td>7</td><td>0</td><td>0</td><td>8</td></tr>

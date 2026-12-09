@@ -9,7 +9,7 @@ import {createDeploymentDocumentAll} from '../src/task3/deployment-doc.js';
 const executablePath=process.env.CHROMIUM_PATH||(process.platform==='win32'?'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe':'/usr/bin/chromium');
 const out=process.env.TASK3_QA_DIR||'artifacts/task3';await mkdir(out,{recursive:true});
 
-const conditions=[{id:'nominal',name:'基线 · 发射'},{id:'silent',name:'无线电静默'},{id:'weather',name:'雨雾及街道噪声'},{id:'interference',name:'电磁干扰'}];
+const conditions=[{id:'nominal',name:'理想状态'},{id:'silent',name:'无线电静默'},{id:'weather',name:'雨雾及街道噪声'},{id:'interference',name:'电磁干扰'}];
 const deviceSets={
  economy:[
   {id:'task3-economy-1',presetId:'radar-03d',type:'radar',name:'雷达1',position:[0,120,0]},
