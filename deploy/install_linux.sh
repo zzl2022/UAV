@@ -38,8 +38,23 @@ if command -v dnf >/dev/null 2>&1; then
   for pkg in google-noto-sans-cjk-ttc-fonts google-noto-sans-cjk-fonts wqy-zenhei-fonts; do
     if dnf install -y "$pkg"; then break; fi
   done
+  # 报告 DOCX 使用宋体/黑体；LibreOffice 7.1 回退到 Noto CJK CFF 集合时，
+  # PDF 导出会错误使用竖排标点字形。WenQuanYi Micro Hei 是 TrueType，
+  # 标点位置与汉字基线一致，作为服务器上的宋体/黑体替代。
+  if ! dnf install -y wqy-microhei-fonts; then
+    echo "警告：未能安装 wqy-microhei-fonts，报表 PDF 标点可能异常。" >&2
+  fi
 elif command -v apt-get >/dev/null 2>&1; then
-  apt-get install -y libreoffice-writer fonts-noto-cjk fonts-wqy-zenhei || true
+  apt-get install -y libreoffice-writer fonts-noto-cjk fonts-wqy-zenhei fonts-wqy-microhei || true
+fi
+if [ -f "$SRC_DIR/deploy/fonts-uav-cjk.conf" ]; then
+  install -m 0644 "$SRC_DIR/deploy/fonts-uav-cjk.conf" /etc/fonts/conf.d/99-uav-cjk.conf
+  if command -v fc-cache >/dev/null 2>&1; then
+    fc-cache -f >/dev/null 2>&1 || true
+  fi
+fi
+if ! fc-match SimSun 2>/dev/null | grep -q "WenQuanYi Micro Hei"; then
+  echo "警告：SimSun/宋体未映射到 WenQuanYi Micro Hei，报表 PDF 标点可能异常。" >&2
 fi
 if command -v soffice >/dev/null 2>&1; then
   echo "LibreOffice 已就绪：$(command -v soffice)"
