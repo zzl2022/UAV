@@ -12,7 +12,7 @@ import pytest
 from backend.test_formal_reports import fixture
 from backend.plan_export.platform_payload import payload_from_platform
 from backend.plan_export.brief_standard import render_brief, overview
-from backend.plan_export.brief_language import ORGANIZATION, scene_name
+from backend.plan_export.brief_language import MODELS, ORGANIZATION, scene_name
 from backend.plan_export.brief_metrics import threat_metrics
 from backend.plan_export.payload import PayloadError
 
@@ -78,8 +78,10 @@ def test_human_names_no_technical_identifiers_and_no_appendix_introduction():
     assert '无锡市市民中心区域反无装备优化部署方案（均衡型）' in text
     assert '第1辆补盲警车' in text and '调度点位1' in text
     for table in doc.tables:
-        # 设备编号统一使用详细版的 S01–S99；其余英文技术标识仍不得进入表格。
+        # 设备编号统一使用详细版的 S01–S99；资料中的正式型号除外，其余英文技术标识不得进入表格。
         cells='\n'.join(cell.text for row in table.rows for cell in row.cells)
+        for name in MODELS.values():
+            cells = cells.replace(name, '')
         assert not re.search(r'[A-Za-z]', re.sub(r'\bS\d{2}\b','',cells))
     heading=next(p for p in doc.paragraphs if p.text.startswith('附录1:'))
     assert heading._p.getnext().tag == qn('w:tbl')
@@ -142,7 +144,7 @@ def test_cover_and_reader_language_adapt_to_scene_parameters_and_date(scene,spac
     text=''.join(p.text for p in doc.paragraphs)
     assert '2027年3月4日' in text and '2026年11月' not in text
     assert scene_name(scene)+'区域反无装备优化部署方案' in text
-    assert '技术方案报告' in text and '收录方案：均衡型（共1套）' in text
+    assert '部署方案报告' in text and '收录方案：均衡型（共1套）' in text
     assert '智网杯' not in text and '挑战赛' not in text and 'CY-2' not in text
     assert '平均有效' not in text and '快照' not in text and '；' not in text
     assert str(spacing)+'米' in text

@@ -129,28 +129,66 @@ def _cover_date(created_at):
         return _date(created_at)
 
 
-def _cover(doc, ctx, modules):
-    # The reference was captured in dark mode. The exported cover is white.
+def _cover_ornament(doc, before=0, after=0):
+    """封面装饰线：两侧短横线夹一个菱形。"""
+    return doc.para('————————  ◆  ————————', indent=False, size=10.5, align=CENTER,
+                    before=before, after=after, spacing=1.2)
+
+
+def cover_page_border(section):
+    """给封面所在节加双线灰框；正文新节需要调用 clear_page_border 清除。"""
+    sectPr = section._sectPr
+    for old in sectPr.findall(qn('w:pgBorders')):
+        sectPr.remove(old)
+    borders = OxmlElement('w:pgBorders')
+    borders.set(qn('w:offsetFrom'), 'page')
+    for edge in ('top', 'left', 'bottom', 'right'):
+        node = OxmlElement(f'w:{edge}')
+        node.set(qn('w:val'), 'double')
+        node.set(qn('w:sz'), '6')
+        node.set(qn('w:space'), '24')
+        node.set(qn('w:color'), '808080')
+        borders.append(node)
+    sectPr.insert_element_before(
+        borders, 'w:lnNumType', 'w:pgNumType', 'w:cols', 'w:formProt', 'w:vAlign',
+        'w:docGrid', 'w:printerSettings', 'w:sectPrChange')
+
+
+def clear_page_border(section):
+    for old in section._sectPr.findall(qn('w:pgBorders')):
+        section._sectPr.remove(old)
+
+
+def compose_cover(doc, ctx, modules, version, date_text):
+    """沿用原居中版式，增加封面双线边框与标题装饰线。"""
     def line(text, size=12, before=0, after=0, bold=False, align=CENTER):
-        p = doc.para(text, indent=False, size=size, bold=bold, align=align,
-                     before=before, after=after, spacing=1.3)
-        return p
-    line('精简版', 12, after=8, align=WD_ALIGN_PARAGRAPH.RIGHT)
+        return doc.para(text, indent=False, size=size, bold=bold, align=align,
+                        before=before, after=after, spacing=1.3)
+
+    line(version, 12, after=8, align=WD_ALIGN_PARAGRAPH.RIGHT)
     logo = doc.doc.add_paragraph()
     logo.alignment = CENTER
     logo.paragraph_format.first_line_indent = Pt(0)
     logo.paragraph_format.space_before = Pt(4)
-    logo.paragraph_format.space_after = Pt(20)
+    logo.paragraph_format.space_after = Pt(18)
     logo.add_run().add_picture(str(COVER_LOGO), width=Cm(4.2))
-    line(title(ctx), 15, before=12, after=8, bold=True)
-    line('部署设计与效果评估', 14, after=35)
-    line('技术方案报告', 28, before=34, after=65, bold=True)
-    line('反无装备优化部署与仿真推演', 14, before=25, after=12)
+    _cover_ornament(doc, before=0, after=24)
+    line(title(ctx), 15, before=0, after=10, bold=True)
+    line('部署设计与效果评估', 14, after=52)
+    line('部署方案报告', 28, before=0, after=10, bold=True)
+    _cover_ornament(doc, before=0, after=36)
+    line('反无装备优化部署与仿真推演', 14, before=0, after=16)
     line('收录方案：' + '、'.join(module['activePlan']['name'] for module in modules)
-         + f'（共{len(modules)}套）', 12, after=55)
-    line(ORGANIZATION, 12, before=25, after=12)
-    line(_cover_date(ctx['meta'].get('createdAt')), 12)
+         + f'（共{len(modules)}套）', 12)
+    line(ORGANIZATION, 12, before=160, after=14)
+    line(date_text, 12)
+    cover_page_border(doc.doc.sections[0])
+
+
+def _cover(doc, ctx, modules):
+    compose_cover(doc, ctx, modules, '精简版', _cover_date(ctx['meta'].get('createdAt')))
     section = doc.doc.add_section(WD_SECTION_START.NEW_PAGE)
+    clear_page_border(section)
     section.footer.is_linked_to_previous = False
     foot = section.footer.paragraphs[0]
     foot.alignment = CENTER

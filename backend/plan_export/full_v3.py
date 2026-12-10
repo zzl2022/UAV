@@ -20,7 +20,7 @@ from docx.shared import Cm, Pt
 from . import figures
 from .brief_content import attachment_data
 from .brief_language import ORGANIZATION, model_aliases, model_key, title
-from .brief_standard import COVER_LOGO, StandardDoc, font, overview as brief_overview
+from .brief_standard import StandardDoc, clear_page_border, compose_cover, font, overview as brief_overview
 from .builder import CENTER, page_field
 from .convert import ConvertError, controlled_tempdir, convert_docx_to_pdf
 
@@ -172,29 +172,7 @@ def _picture(doc, path, width_cm=15.0):
 def _cover(doc, ctx):
     meta = ctx["meta"]
     modules = ctx.get("modules") or []
-
-    def line(text, size=12, before=0, after=0, bold=False, align=CENTER):
-        return doc.para(text, indent=False, size=size, bold=bold, align=align,
-                        before=before, after=after, spacing=1.3)
-
-    line("详细版", 12, after=8, align=WD_ALIGN_PARAGRAPH.RIGHT)
-    logo = doc.doc.add_paragraph()
-    logo.alignment = CENTER
-    logo.paragraph_format.first_line_indent = Pt(0)
-    logo.paragraph_format.space_before = Pt(4)
-    logo.paragraph_format.space_after = Pt(20)
-    if COVER_LOGO.exists():
-        logo.add_run().add_picture(str(COVER_LOGO), width=Cm(4.2))
-    else:
-        font(logo.add_run("反无装备优化部署与仿真推演平台"), 12, True)
-    line(title(ctx), 15, before=12, after=8, bold=True)
-    line("部署设计与效果评估", 14, after=35)
-    line("技术方案报告", 28, before=34, after=65, bold=True)
-    line("反无装备优化部署与仿真推演", 14, before=25, after=12)
-    line("收录方案：" + "、".join(module["activePlan"]["name"] for module in modules)
-         + f"（共{len(modules)}套）", 12, after=55)
-    line(ORGANIZATION, 12, before=25, after=12)
-    line(meta.get("date") or "", 12)
+    compose_cover(doc, ctx, modules, "详细版", meta.get("date") or "")
 
 
 def _toc(doc, headings, toc):
@@ -403,9 +381,11 @@ def render_full_v3(ctx, toc=None):
 
     _cover(doc, ctx)
     toc_section = doc.doc.add_section(WD_SECTION.NEW_PAGE)
+    clear_page_border(toc_section)
     _empty_footer(toc_section)
     _toc(doc, headings, toc)
     body_section = doc.doc.add_section(WD_SECTION.NEW_PAGE)
+    clear_page_border(body_section)
     _body_footer(body_section)
     _render_body(doc, ctx)
     return doc.doc, headings
