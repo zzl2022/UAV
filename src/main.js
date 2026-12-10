@@ -85,7 +85,7 @@ app.innerHTML=`<header id="platform-topbar">
     <option value="shenzhen">核心区域——深圳国际交流中心</option>
     <option value="wuxi">复杂城市——无锡市市民中心</option>
     <option value="hangzhou">机场区域——杭州萧山机场</option>
-    <option value="zhengzhou">复杂城市——郑州二七区</option>
+    <option value="zhengzhou">铁路沿线——郑州二七区</option>
   </select><button id="delete-custom-site" type="button" aria-label="删除当前自定义模型" hidden>×</button></div>
   <button id="select-core-buildings" type="button" disabled>选择核心建筑</button></section>
   <section id="layers-section"><h2>场景图层</h2>
@@ -165,7 +165,7 @@ const BUILTIN_SITES={
     imagery:'./data/sites/hangzhou/hangzhou-imagery.jpg',
   },
   zhengzhou:{
-    label:'复杂城市——郑州二七区',short:'郑州二七区',
+    label:'铁路沿线——郑州二七区',short:'郑州二七区',
     base:'./data/sites/zhengzhou/zhengzhou-gba',
     imagery:'./data/sites/zhengzhou/zhengzhou-imagery.jpg',
     json:true,

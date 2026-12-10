@@ -15,7 +15,7 @@ const paths = {
   imageryMeta: `${dir}zhengzhou-imagery.json`,
 };
 
-test('郑州二七区 JSON 模型包含建筑、地形、影像和默认核心组', () => {
+test('铁路沿线——郑州二七区 JSON 模型包含建筑、地形、影像和默认核心组', () => {
   for (const path of Object.values(paths)) assert.ok(existsSync(path), `missing ${path}`);
   const data = JSON.parse(readFileSync(paths.data, 'utf8'));
   const meta = JSON.parse(readFileSync(paths.meta, 'utf8'));
@@ -31,9 +31,11 @@ test('郑州二七区 JSON 模型包含建筑、地形、影像和默认核心�
   assert.equal(imagery.sha256, meta.imagerySha256);
   assert.deepEqual(siteAnalysisMetadata(meta, {json: true}).terrain, meta.terrain);
   assert.equal(meta.buildingCount, data.buildings.length);
-  assert.ok(data.buildings.length > 10000);
-  assert.equal(meta.name, '复杂城市——郑州二七区');
-  assert.equal(meta.coreName, '郑州二七万达广场');
+  assert.ok(data.buildings.length > 20000);
+  assert.equal(meta.name, '铁路沿线——郑州二七区');
+  assert.equal(meta.coreName, '郑州站');
+  assert.equal(meta.extension?.northMeters, 1000);
+  assert.equal(meta.extension?.eastMeters, 1000);
   assert.ok(Array.isArray(meta.coreBuildings) && meta.coreBuildings.length >= 1);
   const ids = new Set(data.buildings.map(building => building.id));
   for (const core of meta.coreBuildings) {
@@ -51,13 +53,13 @@ test('郑州二七区 JSON 模型包含建筑、地形、影像和默认核心�
   assert.ok(imagery.width >= 2048 && imagery.height >= 2048);
 });
 
-test('郑州二七区默认核心组可用于任务三核心定位', () => {
+test('铁路沿线——郑州二七区默认核心组可用于任务三核心定位', () => {
   const data = JSON.parse(readFileSync(paths.data, 'utf8'));
   const meta = JSON.parse(readFileSync(paths.meta, 'utf8'));
-  const site = {base: './data/sites/zhengzhou/zhengzhou-gba', label: '复杂城市——郑州二七区', short: '郑州二七区', json: true};
+  const site = {base: './data/sites/zhengzhou/zhengzhou-gba', label: '铁路沿线——郑州二七区', short: '郑州二七区', json: true};
   const city = {metadata: siteAnalysisMetadata(meta, site), buildings: data.buildings};
   const landmark = museumLandmark(city);
-  assert.equal(landmark.name, '郑州二七万达广场');
+  assert.equal(landmark.name, '郑州站');
   assert.deepEqual(new Set(landmark.buildingIds), new Set(meta.coreBuildings.map(core => core.id)));
   assert.ok(landmark.position.every(Number.isFinite));
 });

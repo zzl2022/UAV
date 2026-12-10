@@ -16,7 +16,7 @@ try{
   ['shenzhen','深圳国际交流中心'],
   ['wuxi','无锡市市民中心'],
   ['hangzhou','杭州萧山机场航站楼'],
-  ['zhengzhou','郑州二七万达广场'],
+  ['zhengzhou','郑州站'],
  ];
  for(const [site,coreName] of sites){
   await page.selectOption('#model-select',site);

@@ -42,9 +42,30 @@ class FootprintTest(unittest.TestCase):
             # Ring Y is the level base of the extrusion, while X/Z follow the ground.
             np.testing.assert_allclose(np.column_stack([lon, lat]), [*outline, outline[0]], rtol=0, atol=2e-7)
         self.assertTrue(all(p.is_valid for p in polygons))
+
+        def lonlat_ring(building):
+            for ring in building['rings']:
+                east, up, south = np.array(ring).T
+                xyz = matrix[:3, :3] @ np.stack([east, -south, up]) + matrix[:3, 3, None]
+                lon, lat, _ = to_geo.transform(*xyz)
+                yield from zip(lon, lat)
+
+        # The calibrated source-adjacency control only covers the original
+        # Zhengzhou AOI.  GBA footprints added by the 1 km railway extension
+        # may touch or slightly overlap; they are not part of this control.
+        old = meta['extension']['originalBbox']
+        original = set()
+        for building in buildings:
+            if building['id'].startswith('gba-'):
+                continue
+            if all(old[0] - 1e-9 <= lon <= old[2] + 1e-9
+                   and old[1] - 1e-9 <= lat <= old[3] + 1e-9
+                   for lon, lat in lonlat_ring(building)):
+                original.add(building['id'])
+        self.assertEqual(len(original), meta['extension']['originalBuildingCount'])
         touching = []
         for i, j in zip(*neighbours.query(polygons, predicate='intersects')):
-            if i < j:
+            if i < j and buildings[i]['id'] in original and buildings[j]['id'] in original:
                 self.assertEqual(polygons[i].intersection(polygons[j]).area, 0)
                 touching.append(' '.join(sorted((buildings[i]['id'], buildings[j]['id']))))
         # Reference pairs were computed in the source SHP, inside the same AOI.

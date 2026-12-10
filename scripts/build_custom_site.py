@@ -438,12 +438,34 @@ def copy_zhengzhou_imagery(output, meta):
     if not (sidecar.is_file() and texture.is_file()):
         return None
     image = json.loads(sidecar.read_text(encoding='utf-8'))
-    if (image.get('projection') != 'EPSG:4326'
-            or not np.allclose(image['bbox'], meta['bbox'], rtol=0, atol=1e-10)):
+    source_bbox, target_bbox = image.get('bbox'), meta['bbox']
+    if image.get('projection') != 'EPSG:4326' or not isinstance(source_bbox, list):
         return None
-    shutil.copyfile(texture, output)
-    return {**image, 'image': output.name, 'name': meta['name'], 'bbox': meta['bbox'],
-            'center': meta['center'], 'localBounds': meta['localBounds']}
+    if not (source_bbox[0] <= target_bbox[0] + 1e-6 and source_bbox[1] <= target_bbox[1] + 1e-6
+            and source_bbox[2] >= target_bbox[2] - 1e-6 and source_bbox[3] >= target_bbox[3] - 1e-6):
+        return None
+    if np.allclose(source_bbox, target_bbox, rtol=0, atol=1e-6):
+        shutil.copyfile(texture, output)
+        return {**image, 'image': output.name, 'name': meta['name'], 'bbox': target_bbox,
+                'center': meta['center'], 'localBounds': meta['localBounds']}
+    # The built-in railway-corridor imagery is larger than the original
+    # Zhengzhou bbox; crop it when a legacy custom import asks for a sub-range.
+    from PIL import Image
+    with Image.open(texture) as source:
+        width, height = source.size
+        sx = width / (source_bbox[2] - source_bbox[0])
+        sy = height / (source_bbox[3] - source_bbox[1])
+        left = max(0, min(width - 1, round((target_bbox[0] - source_bbox[0]) * sx)))
+        right = max(left + 1, min(width, round((target_bbox[2] - source_bbox[0]) * sx)))
+        top = max(0, min(height - 1, round((source_bbox[3] - target_bbox[3]) * sy)))
+        bottom = max(top + 1, min(height, round((source_bbox[3] - target_bbox[1]) * sy)))
+        crop = source.crop((left, top, right, bottom)).convert('RGB')
+        crop.save(output, quality=89, optimize=True, progressive=True)
+        crop_width, crop_height = crop.size
+    return {**image, 'image': output.name, 'name': meta['name'], 'bbox': target_bbox,
+            'center': meta['center'], 'localBounds': meta['localBounds'],
+            'width': crop_width, 'height': crop_height, 'sha256': file_digest(output),
+            'croppedFrom': source_bbox}
 
 
 def analysis_anchor(terrain, local_center):
