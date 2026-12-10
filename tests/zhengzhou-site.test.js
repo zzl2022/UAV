@@ -37,6 +37,7 @@ test('铁路沿线——郑州二七区 JSON 模型包含建筑、地形、影�
   assert.equal(meta.extension?.northMeters, 1000);
   assert.equal(meta.extension?.eastMeters, 1000);
   assert.ok(Array.isArray(meta.coreBuildings) && meta.coreBuildings.length >= 1);
+  assert.ok(meta.coreBuildings.some(core => core.id === 'gba-41046994'), 'default core must be the Zhengzhou Station building');
   const ids = new Set(data.buildings.map(building => building.id));
   for (const core of meta.coreBuildings) {
     assert.ok(ids.has(core.id), `core building ${core.id} must exist`);
