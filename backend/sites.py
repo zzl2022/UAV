@@ -20,11 +20,15 @@ from uuid import uuid4
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DIR = ROOT / 'public/data/custom-sites'
 MAX_FILE = 64 * 1024 ** 2
-MAX_TOTAL = 200 * 1024 ** 2
+MAX_RASTER_FILE = 768 * 1024 ** 2
+MAX_CHUNK = 16 * 1024 ** 2
+MAX_TOTAL = 1024 ** 3
 MAX_FILES = 200
 MAX_AGE = 24 * 60 * 60
 BUILD_TIMEOUT = 900
 EXTENSIONS = {'.shp', '.dbf', '.prj', '.cpg', '.tif', '.tiff', '.json', '.glb', '.jpg', '.jpeg', '.png'}
+TIFF_EXTENSIONS = {'.tif', '.tiff'}
+CONTENT_RANGE = re.compile(r'bytes ([0-9]{1,12})-([0-9]{1,12})/([0-9]{1,12})')
 ID = re.compile(r'[0-9a-f]{32}')
 SLUG = re.compile(r'custom-[0-9a-f]{32}')
 DELETED_PREFIX = '.deleted-'
@@ -79,11 +83,19 @@ def move_model_directory(source, target):
 
 
 @dataclass
+class UploadFile:
+    destination: Path
+    temporary: Path
+    total: int
+    received: int = 0
+
+
+@dataclass
 class Upload:
     folder: Path
     lock: Lock = field(default_factory=Lock)
     cancelled: Event = field(default_factory=Event)
-    files: set = field(default_factory=set)
+    files: dict = field(default_factory=dict)
     size: int = 0
     updated: float = field(default_factory=time.time)
     job: str | None = None
@@ -162,7 +174,7 @@ class SiteService:
             raise SiteError('上传会话不存在或已取消，请重新选择文件夹', 404)
         return upload
 
-    def put_file(self, upload_id, encoded_path, content_length, stream):
+    def put_file(self, upload_id, encoded_path, content_length, stream, content_range=None):
         path = relative_path(encoded_path)
         try:
             length = int(content_length)
@@ -170,45 +182,97 @@ class SiteService:
             raise SiteError('上传文件需要有效的 Content-Length', 411) from exc
         if length <= 0:
             raise SiteError(f'文件为空：{path.name}')
-        if length > MAX_FILE:
-            raise SiteError(f'单个文件不能超过 64 MB：{path.name}', 413)
+        offset, total = 0, length
+        if content_range is not None:
+            match = CONTENT_RANGE.fullmatch(content_range)
+            if not match:
+                raise SiteError('无效的分块上传范围')
+            offset, last, total = map(int, match.groups())
+            if not 0 <= offset <= last < total or last - offset + 1 != length:
+                raise SiteError('分块范围与上传字节数不一致')
+            if length > MAX_CHUNK:
+                raise SiteError('单个上传分块不能超过 16 MiB', 413)
+        limit = MAX_RASTER_FILE if content_range is not None and path.suffix.lower() in TIFF_EXTENSIONS else MAX_FILE
+        if total > limit:
+            raise SiteError(f'文件不能超过 {limit // 1024 ** 2} MiB：{path.name}', 413)
         upload = self._upload(upload_id)
         with upload.lock:
             if upload.cancelled.is_set() or upload.job:
                 raise SiteError('上传会话已关闭，请重新选择文件夹', 409)
-            if len(upload.files) >= MAX_FILES or upload.size + length > MAX_TOTAL:
-                raise SiteError('每个模型最多上传 200 个文件，总大小不能超过 200 MB', 413)
             casefolded = path.as_posix().casefold()
-            if casefolded in upload.files:
-                raise SiteError(f'文件路径重复：{path.as_posix()}', 409)
             destination = upload.folder / path
-            for parent in (upload.folder.parent, upload.folder, *reversed(path.parents)):
-                directory = upload.folder / parent
-                if linked(directory) or (directory.exists() and not directory.is_dir()):
-                    raise SiteError('文件路径包含链接或与已有文件冲突')
-            if destination.exists() or linked(destination):
-                raise SiteError('文件路径与已有文件或目录冲突')
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            temporary = destination.with_name(f'.{uuid4().hex}.part')
+            entry = upload.files.get(casefolded)
+            if entry is not None:
+                if (content_range is None or entry.total != total
+                        or entry.destination.as_posix() != destination.as_posix()):
+                    raise SiteError(f'文件路径重复或大小已变化：{path.as_posix()}', 409)
+            else:
+                if offset:
+                    raise SiteError('文件需要从首个分块开始上传', 409)
+                if len(upload.files) >= MAX_FILES or upload.size + total > MAX_TOTAL:
+                    raise SiteError('每个模型最多上传 200 个文件，总大小不能超过 1 GiB', 413)
+                if any(parent.as_posix().casefold() in upload.files for parent in path.parents):
+                    raise SiteError('文件路径与正在上传的文件冲突', 409)
+                for parent in (upload.folder.parent, upload.folder, *reversed(path.parents)):
+                    directory = upload.folder / parent
+                    if linked(directory) or (directory.exists() and not directory.is_dir()):
+                        raise SiteError('文件路径包含链接或与已有文件冲突')
+                if destination.exists() or linked(destination):
+                    raise SiteError('文件路径与已有文件或目录冲突')
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                entry = UploadFile(destination, upload.folder.parent / f'.{uuid4().hex}.part', total)
+                if content_range is not None:
+                    upload.files[casefolded] = entry
+                    upload.size += total
             upload.updated = time.time()
             try:
-                with temporary.open('xb') as output:
-                    remaining = length
-                    while remaining:
-                        if upload.cancelled.is_set():
-                            raise SiteError('上传已取消', 409)
-                        chunk = stream.read(min(remaining, 1024 * 1024))
-                        if not chunk:
-                            raise SiteError(f'文件上传中断：{path.name}')
-                        output.write(chunk)
-                        remaining -= len(chunk)
-                temporary.rename(destination)
+                self._write_chunk(entry, offset, length, stream, upload.cancelled)
             finally:
-                temporary.unlink(missing_ok=True)
+                if content_range is None:
+                    entry.temporary.unlink(missing_ok=True)
                 upload.updated = time.time()
-            upload.files.add(casefolded)
-            upload.size += length
-        return {'size': length}
+            if content_range is None:
+                upload.files[casefolded] = entry
+                upload.size += total
+                return {'size': length}
+            return {'size': length, 'received': entry.received}
+
+    @staticmethod
+    def _upload_blocks(stream, length, cancelled, name):
+        while length:
+            if cancelled.is_set():
+                raise SiteError('上传已取消', 409)
+            chunk = stream.read(min(length, 1024 * 1024))
+            if not chunk:
+                raise SiteError(f'文件上传中断：{name}', 408)
+            length -= len(chunk)
+            yield chunk
+
+    def _write_chunk(self, entry, offset, length, stream, cancelled):
+        end = offset + length
+        blocks = self._upload_blocks(stream, length, cancelled, entry.destination.name)
+        if end <= entry.received:
+            path = entry.destination if entry.received == entry.total else entry.temporary
+            with path.open('rb') as previous:
+                previous.seek(offset)
+                for chunk in blocks:
+                    if previous.read(len(chunk)) != chunk:
+                        raise SiteError('重试的分块内容和已上传数据不一致', 409)
+            return
+        if offset != entry.received:
+            raise SiteError('上传分块的起点与当前文件进度不一致', 409)
+        mode = 'r+b' if offset or entry.temporary.exists() else 'xb'
+        with entry.temporary.open(mode) as output:
+            output.seek(offset)
+            try:
+                for chunk in blocks:
+                    output.write(chunk)
+            except (OSError, SiteError):
+                output.truncate(offset)
+                raise
+        if end == entry.total:
+            move_model_directory(entry.temporary, entry.destination)
+        entry.received = end
 
     def start(self, upload_id, name):
         if (not isinstance(name, str) or not 1 <= len(name.strip()) <= 24
@@ -220,6 +284,8 @@ class SiteService:
                 raise SiteError('上传会话已关闭，请重新选择文件夹', 409)
             if not upload.files:
                 raise SiteError('请先上传区域数据文件')
+            if any(entry.received != entry.total for entry in upload.files.values()):
+                raise SiteError('有文件尚未上传完成', 409)
             job_id = uuid4().hex
             upload.job = job_id
             job = Build(upload.folder.parent, upload, f'custom-{uuid4().hex}', name.strip())

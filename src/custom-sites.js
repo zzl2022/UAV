@@ -2,11 +2,13 @@ import './custom-sites.css';
 
 const API='./api/sites';
 const MB=1024*1024;
+const UPLOAD_CHUNK=16*MB;
 const APPROVED=/\.(shp|dbf|prj|cpg|tif|tiff|json|glb|jpg|jpeg|png)$/i;
 const TIFF=/\.tiff?$/i;
 const IMAGE=/\.(tif|tiff|jpg|jpeg|png)$/i;
 const SLUG=/^custom-[a-f0-9]{32}$/;
-const ROLES=['建筑矢量（必需）','地形 DEM（必需）','影像底图（可选）','白模 tileset（可选）'];
+const ROLES=['建筑矢量（必需）','地形 DEM（必需）','影像底图（可选）','白模 tileset（可选）','区域范围（可选）'];
+const BOUNDARY_HINT=/范围|边界|(?:^|[/_.\s-])(?:aoi|boundary|extent)(?=$|[/_.\s-])/i;
 const extension=path=>path.slice(path.lastIndexOf('.')).toLowerCase();
 const basename=path=>path.split('/').at(-1);
 const directory=path=>path.slice(0,path.lastIndexOf('/')+1);
@@ -43,59 +45,77 @@ function tiffInfo(file){
   return tiffCache.get(file);
 }
 
-async function buildingFiles(files,paths,shp){
-  const errors=[];
-  const header=new DataView(await files.get(shp).slice(0,100).arrayBuffer());
-  if(header.byteLength<100||header.getUint32(0)!==9994)errors.push(`建筑轮廓不是有效的 Shapefile：${shp}`);
-  for(const ext of ['.dbf','.prj']){
-    const path=paths.find(path=>paired(path,shp,ext));
-    if(!path){errors.push(`缺少与 ${shp} 同目录同名的 ${ext}。`);continue;}
-    if(ext==='.prj'){
-      const definition=(await files.get(path).slice(0,128).text()).trim();
-      if(!/^[A-Z0-9_]+\s*\[/i.test(definition))errors.push(`建筑 .prj 坐标系格式无效：${path}`);
-      continue;
-    }
-    const file=files.get(path);
+const dbfCache=new WeakMap();
+
+function dbfInfo(file){
+  if(!dbfCache.has(file))dbfCache.set(file,(async()=>{
     const descriptor=new DataView(await file.slice(0,32).arrayBuffer());
     const size=descriptor.byteLength===32?descriptor.getUint16(8,true):0;
-    if(size<33||size>file.size){errors.push(`建筑 DBF 文件头无效：${path}`);continue;}
+    if(size<33||size>file.size)return null;
     const fields=new Uint8Array(await file.slice(32,size).arrayBuffer());
     const decoder=new TextDecoder();
-    let hasHeight=false;
-    for(let offset=0;offset+11<=fields.length&&fields[offset]!==13;offset+=32){
+    for(let offset=0;offset+32<=fields.length&&fields[offset]!==13;offset+=32){
       const name=decoder.decode(fields.subarray(offset,offset+11)).split('\0')[0].trim();
-      if(/^(high|height)$/i.test(name)){hasHeight=true;break;}
+      if(/^(high|height)$/i.test(name))return {hasHeight:true};
     }
-    if(!hasHeight)errors.push(`建筑 DBF 缺少 high 或 height 高度字段：${path}`);
+    return {hasHeight:false};
+  })().catch(()=>null));
+  return dbfCache.get(file);
+}
+
+async function inspectShape(files,paths,source,{boundary=false}={}){
+  const label=boundary?'区域范围':'建筑轮廓';
+  const selected=[source],errors=[];
+  const header=new DataView(await files.get(source).slice(0,100).arrayBuffer());
+  if(header.byteLength<100||header.getUint32(0)!==9994||![5,15,25].includes(header.getInt32(32,true))){
+    errors.push(`${label}需要有效的多边形 Shapefile：${source}`);
   }
-  return errors;
+  for(const ext of boundary?['.prj']:['.dbf','.prj','.cpg']){
+    const companions=paths.filter(path=>paired(path,source,ext));
+    if(companions.length>1){errors.push(`找到多个与 ${source} 同名的 ${ext}。`);continue;}
+    const path=companions[0];
+    if(!path){
+      if(ext!=='.cpg')errors.push(`缺少与 ${source} 同目录同名的 ${ext}。`);
+      continue;
+    }
+    selected.push(path);
+    if(ext==='.prj'){
+      const definition=(await files.get(path).slice(0,128).text()).trim();
+      if(!/^[A-Z0-9_]+\s*\[/i.test(definition))errors.push(`${label} .prj 坐标系格式无效：${path}`);
+    }else if(ext==='.dbf'){
+      const info=await dbfInfo(files.get(path));
+      if(!info)errors.push(`建筑 DBF 文件头无效：${path}`);
+      else if(!info.hasHeight)errors.push(`建筑 DBF 缺少 high 或 height 高度字段：${path}`);
+    }
+  }
+  return {selected,errors};
 }
 
 async function inspect(files){
-  const errors=[],roles=['待选择','待选择','未提供','未提供'];
-  const paths=[...files.keys()];
+  const errors=[],roles=['待选择','待选择','未提供','未提供','未提供'];
+  const paths=[...files.keys()],selected=new Set();
   const list=items=>items.join('、');
-  if(paths.length>200)errors.push('每个模型最多上传 200 个文件。');
-  if([...files.values()].reduce((sum,file)=>sum+file.size,0)>200*MB)errors.push('总大小不能超过 200 MB。');
-  for(const [path,file] of files){
-    if(path.split('/').some(part=>!part||part==='.'||part==='..'||/[<>:"\\|?*\p{Cc}\p{Cf}\p{Cs}]/u.test(part)||/[. ]$/.test(part)
-      ||/^(con|prn|aux|nul|(?:com|lpt)[1-9¹²³])\s*(\.|$)/i.test(part)||new TextEncoder().encode(part).length>255)){
-      errors.push(`文件路径包含非法字符：${path}`);
-    }
-    if(file.size===0||file.size>64*MB)errors.push(`文件必须大于 0 字节且不超过 64 MB：${path}`);
+  const shapes=paths.filter(path=>extension(path)==='.shp'),boundaries=[];
+  for(const shape of shapes){
+    if(!BOUNDARY_HINT.test(shape))continue;
+    const dbf=paths.find(path=>paired(path,shape,'.dbf'));
+    if(!dbf||!(await dbfInfo(files.get(dbf)))?.hasHeight)boundaries.push(shape);
   }
-  const shapes=paths.filter(path=>extension(path)==='.shp');
-  if(shapes.length===1){
-    const shp=shapes[0];
-    errors.push(...await buildingFiles(files,paths,shp));
-    roles[0]=shp;
-  }else if(shapes.length)errors.push(`找到 ${shapes.length} 个 .shp，请只保留一个区域：${list(shapes)}`);
-  else errors.push('缺少 .shp 建筑文件。');
+  const buildings=shapes.filter(path=>!boundaries.includes(path));
+  for(const [candidates,index,label,boundary] of [[buildings,0,'建筑轮廓',false],[boundaries,4,'区域范围',true]]){
+    if(candidates.length>1){
+      errors.push(`找到多个 ${label} .shp，请只保留一个区域：${list(candidates)}`);
+    }else if(candidates.length===1){
+      roles[index]=candidates[0];
+      const shape=await inspectShape(files,paths,candidates[0],{boundary});
+      for(const path of shape.selected)selected.add(path);
+      errors.push(...shape.errors);
+    }else if(!boundary)errors.push('缺少 .shp 建筑文件。');
+  }
   const tiles=paths.filter(path=>basename(path).toLowerCase()==='tileset.json');
   if(tiles.length>1)errors.push(`找到多个白模 tileset.json：${list(tiles)}`);
-  if(tiles.length===1)roles[3]=tiles[0];
+  if(tiles.length===1){roles[3]=tiles[0];selected.add(tiles[0]);}
 
-  if(paths.length>200)return {roles,errors};
   const allTiffs=paths.filter(path=>TIFF.test(path));
   const tagged=allTiffs.filter(path=>/dem/i.test(path)&&!imageryHint(path));
   const info=new Map(await Promise.all(allTiffs.map(async path=>[path,await tiffInfo(files.get(path))])));
@@ -105,7 +125,7 @@ async function inspect(files){
   })];
   const dem=candidates.length===1?candidates[0]:null;
   if(dem){
-    roles[1]=dem;
+    roles[1]=dem;selected.add(dem);
     const tiff=info.get(dem);
     if(!tiff||tiff.bands!==1||tiff.palette||!tiff.geo)errors.push(`DEM 必须是带坐标系的单波段 GeoTIFF：${dem}`);
   }else if(candidates.length)errors.push(`找到多个 DEM GeoTIFF：${list(candidates)}`);
@@ -116,24 +136,59 @@ async function inspect(files){
     if(imagery.length>1)errors.push(`找到多个影像底图：${list(imagery)}`);
     if(imagery.length===1){
       const image=imagery[0];
-      roles[2]=image;
-      if(!info.get(image)?.geo&&!paths.some(path=>paired(path,image,'.json')&&path!==tiles[0])){
-        errors.push(`影像 ${image} 缺少定位，请同时选择同名 JSON（crs 和 bbox）。`);
-      }
+      roles[2]=image;selected.add(image);
+      const references=paths.filter(path=>paired(path,image,'.json')&&path!==tiles[0]);
+      if(references.length>1)errors.push(`找到多个与 ${image} 同名的影像定位 JSON。`);
+      else if(references.length===1)selected.add(references[0]);
+      else if(!info.get(image)?.geo)errors.push(`影像 ${image} 缺少定位，请同时选择同名 JSON（crs 和 bbox）。`);
     }
   }
-  return {roles,errors};
+
+  const upload=new Map(),foldedPaths=new Set();
+  let total=0;
+  for(const path of selected){
+    const file=files.get(path),limit=TIFF.test(path)?768:64;
+    upload.set(path,file);total+=file.size;
+    if(path.split('/').some(part=>!part||part==='.'||part==='..'||/[<>:"\\|?*\p{Cc}\p{Cf}\p{Cs}]/u.test(part)||/[. ]$/.test(part)
+      ||/^(con|prn|aux|nul|(?:com|lpt)[1-9¹²³])\s*(\.|$)/i.test(part)||new TextEncoder().encode(part).length>255)){
+      errors.push(`文件路径包含非法字符：${path}`);
+    }
+    const folded=path.toLowerCase();
+    if(foldedPaths.has(folded))errors.push(`检测到大小写不同的同名文件：${path}`);
+    foldedPaths.add(folded);
+    if(file.size===0||file.size>limit*MB)errors.push(`文件必须大于 0 字节且不超过 ${limit} MiB：${path}`);
+  }
+  if(upload.size>200)errors.push('每个模型最多上传 200 个文件。');
+  if(total>1024*MB)errors.push('待上传文件总大小不能超过 1 GiB。');
+  return {roles,errors,upload,total};
 }
 
 export async function requestCustomSites(path='',options={}){
   try{
     const response=await fetch(API+path,options);
     const data=await response.json().catch(()=>null);
-    if(!response.ok||!data)throw Error(data?.error??`自定义模型服务请求失败（HTTP ${response.status}），请检查后端是否运行。`);
+    if(!response.ok||!data){
+      const error=Error(data?.error??`自定义模型服务请求失败（HTTP ${response.status}），请检查后端是否运行。`);
+      error.status=response.status;
+      throw error;
+    }
     return data;
   }catch(error){
-    if(error instanceof TypeError)throw Error('无法连接自定义模型服务，请检查后端是否运行。');
+    if(error instanceof TypeError&&!options.signal?.aborted)throw Error('无法连接自定义模型服务，请检查后端是否运行。',{cause:error});
     throw error;
+  }
+}
+
+async function putChunk(path,file,offset,end,signal){
+  const body=file.slice(offset,end),headers={'Content-Range':`bytes ${offset}-${end-1}/${file.size}`};
+  for(let attempt=1;;attempt++){
+    signal.throwIfAborted();
+    try{return await requestCustomSites(path,{method:'PUT',body,headers,signal});}
+    catch(error){
+      const transient=error.cause instanceof TypeError||[408,429,502,503,504].includes(error.status);
+      if(!transient||attempt>=3||signal.aborted)throw error;
+      await new Promise(resolve=>setTimeout(resolve,400*attempt));
+    }
   }
 }
 
@@ -248,26 +303,35 @@ export function mountCustomSites({menu,select,register,unregister,switchTo,curre
       (removeButton.hidden?select:removeButton).focus({preventScroll:true});
     }
   };
-  function refreshSummary(){
-    const total=[...files.values()].reduce((sum,file)=>sum+file.size,0);
-    summary.textContent=`已选 ${files.size} 个文件 · ${(total/MB).toFixed(2)} MB${omitted?` · 已忽略 ${omitted} 个其他文件`:''}`;
+  function refreshSummary(selection){
+    if(!selection){summary.textContent=`已选 ${files.size} 个候选文件`;return;}
+    const skipped=omitted+files.size-selection.upload.size;
+    summary.textContent=`已选 ${files.size} 个文件 · 将上传 ${selection.upload.size} 个（${(selection.total/MB).toFixed(2)} MiB）${skipped?` · 略过 ${skipped} 个文件`:''}`;
   }
   async function validate(){
     const id=++inspection;
     submit.disabled=true;refreshSummary();
     showMessage(files.size?'正在检查文件…':'请选择区域数据文件夹。');
-    const {roles,errors}=await inspect(new Map(files));
-    if(id!==inspection||operation)return false;
+    const selection=await inspect(new Map(files));
+    if(id!==inspection||operation)return null;
+    const {roles,errors}=selection;
+    refreshSummary(selection);
     roles.forEach((value,index)=>{roleValues[index].textContent=value;roleValues[index].title=value;});
     if(!name.value.trim())errors.unshift('请输入模型名称。');
     else if([...name.value.trim()].length>24||/[\p{Cc}\p{Cs}]/u.test(name.value))errors.unshift('模型名称需为 1–24 个字符，且不能包含控制字符。');
     if(!available&&listError)errors.unshift(listError);
     showMessage(errors.join('\n')||'文件检查通过，可以开始生成。',errors.length>0);
     submit.disabled=errors.length>0||!available;
-    return !submit.disabled;
+    return submit.disabled?null:selection;
   }
   function append(input){
-    for(const file of input.files??[]){
+    const incoming=[...(input.files??[])];
+    if(input===folder&&incoming.length){
+      files.clear();omitted=0;
+      const folderName=incoming[0].webkitRelativePath.split('/')[0].trim();
+      if(!name.value.trim()&&[...folderName].length<=24&&!/[\p{Cc}\p{Cs}]/u.test(folderName))name.value=folderName;
+    }
+    for(const file of incoming){
       const path=(file.webkitRelativePath?.split('/').slice(1).join('/')||file.name).normalize('NFC');
       if(!APPROVED.test(path)){omitted++;continue;}
       files.set(path,file);
@@ -295,7 +359,9 @@ export function mountCustomSites({menu,select,register,unregister,switchTo,curre
   }
   form.onsubmit=async event=>{
     event.preventDefault();
-    if(operation||deleting||!await validate()||deleting)return;
+    if(operation||deleting)return;
+    const selection=await validate();
+    if(!selection||operation||deleting)return;
     const active={controller:new AbortController(),upload:null,applying:false};
     const {signal}=active.controller;
     operation=active;
@@ -305,12 +371,18 @@ export function mountCustomSites({menu,select,register,unregister,switchTo,curre
     showMessage('正在创建上传会话…');
     try{
       const {uploadId}=await requestCustomSites('/uploads',{method:'POST',signal});active.upload=uploadId;
-      const entries=[...files];let uploaded=0;
-      for(const [path,file] of entries){
-        showMessage(`正在上传 ${uploaded+1}/${entries.length}：${path}`);
+      let uploaded=0;
+      for(const [path,file] of selection.upload){
         const encoded=path.split('/').map(encodeURIComponent).join('/');
-        await requestCustomSites(`/uploads/${uploadId}/${encoded}`,{method:'PUT',signal,body:file});
-        progress.value=25*++uploaded/entries.length;
+        for(let offset=0;offset<file.size;){
+          const end=Math.min(file.size,offset+UPLOAD_CHUNK);
+          showMessage(`正在上传 ${path}（${(uploaded/MB).toFixed(1)} / ${(selection.total/MB).toFixed(1)} MiB）`);
+          const result=await putChunk(`/uploads/${uploadId}/${encoded}`,file,offset,end,signal);
+          if(result.received!==end)throw Error(`服务返回的上传进度有误，请重试：${path}`);
+          uploaded+=end-offset;
+          progress.value=25*uploaded/selection.total;
+          offset=end;
+        }
       }
       const {jobId}=await requestCustomSites(`/uploads/${uploadId}/build`,{method:'POST',signal,
         headers:{'Content-Type':'application/json'},body:JSON.stringify({name:name.value})});

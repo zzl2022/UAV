@@ -24,6 +24,12 @@ test('郑州二七区 JSON 模型包含建筑、地形、影像和默认核心�
 
   assert.equal(meta.custom, false);
   assert.equal(meta.meshType, 'json');
+  assert.deepEqual(data.metadata, meta);
+  assert.equal(meta.imageryStatus, 'ready');
+  assert.equal(imagery.projection, 'EPSG:4326');
+  assert.deepEqual(imagery.bbox, meta.bbox);
+  assert.equal(imagery.sha256, meta.imagerySha256);
+  assert.deepEqual(siteAnalysisMetadata(meta, {json: true}).terrain, meta.terrain);
   assert.equal(meta.buildingCount, data.buildings.length);
   assert.ok(data.buildings.length > 10000);
   assert.equal(meta.name, '复杂城市——郑州二七区');

@@ -179,9 +179,11 @@ function readCoreOverrides(){
  catch{return {};}
 }
 function readCoreOverride(slug){return readCoreOverrides()[slug]??null;}
-function applyStoredCore(meta,slug){
+function applyStoredCore(meta,slug,buildings){
  const saved=readCoreOverride(slug);if(!saved||!meta)return meta;
- const cores=Array.isArray(saved.coreBuildings)?saved.coreBuildings:[];
+ const selected=Array.isArray(saved.coreBuildings)?saved.coreBuildings:[];
+ const byId=buildings&&selected.length?new Map(buildings.map(building=>[building.id,building])):null;
+ const cores=byId?selected.map(core=>byId.get(core.id)??core):selected;
  meta.coreName=saved.coreName??null;
  meta.coreBuildings=cores;
  meta.coreBuilding=cores.length===1?cores[0]:null;
@@ -323,8 +325,10 @@ try {
   el('count').textContent=city.metadata.sourceFeatures.toLocaleString('zh-CN');el('height').textContent=city.metadata.maxHeight;
   function updateStatus(){
     const imageError=mode==='recon'?imageryError:siteParts[mode]?.imageryError;
+    const blankImagery=SITES[mode]?.custom&&siteMeta[mode]?.imageryStatus==='blank';
     const missingImagery=SITES[mode]?.custom&&!SITES[mode].imagery;
-    status(missingImagery?'该模型未提供影像底图。':imageError?'影像底图未能加载，当前显示素色地面。':'');
+    status(blankImagery?'导入范围内的影像全白或全黑，当前显示素色地形。':
+      missingImagery?'该模型未提供影像底图。':imageError?'影像底图未能加载，当前显示素色地面。':'');
   }
   function updateDiagnostics(){
     if(!city||!terrain||!model)return;
@@ -354,13 +358,15 @@ try {
     let texture=null,imageryError=null;
     if(site.imagery){
       try{
-        texture=await new THREE.TextureLoader().loadAsync(site.imagery);
+        const url=new URL(site.imagery,document.baseURI);
+        if(meta.imagerySha256)url.searchParams.set('v',meta.imagerySha256);
+        texture=await new THREE.TextureLoader().loadAsync(url.href);
         texture.colorSpace=THREE.SRGBColorSpace;
         texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
       }catch(error){imageryError=error;}
     }
     const ground=addGround(group,meta,texture,meta.localBounds,terrainData);
-    if(!site.custom){defaultSiteMeta[id]=structuredClone(meta);applyStoredCore(meta,id);}
+    if(!site.custom){defaultSiteMeta[id]=structuredClone(meta);applyStoredCore(meta,id,siteCity.buildings);}
     siteCity.metadata=siteAnalysisMetadata(meta,site);
     siteMeta[id]=meta;
     siteParts[id]={group,buildings,ground,ranges,buildingsData:siteCity,imageryError,

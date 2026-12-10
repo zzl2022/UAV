@@ -30,10 +30,11 @@ FOOTPRINT_CORRECTIONS = {
 def dump(path, data):
     path.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':'), allow_nan=False), encoding='utf-8')
 
-def local_enu_point(lon, lat, height, to_ecef, rotation, translation):
+def local_enu_point(lon, lat, height, to_ecef, rotation, translation, *, horizontal_decimals=3):
     ecef = np.array(to_ecef.transform(lon, lat, height))
     enu = rotation.T @ (ecef - translation)
-    return [round(float(enu[0]), 3), round(float(enu[2]), 3), round(float(-enu[1]), 3)]
+    return [round(float(enu[0]), horizontal_decimals), round(float(enu[2]), 3),
+            round(float(-enu[1]), horizontal_decimals)]
 
 def dem_cell(raster, to_dem, lon, lat):
     return raster.index(*to_dem.transform(lon, lat))

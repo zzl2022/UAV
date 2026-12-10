@@ -37,7 +37,7 @@ export function coreFootprintBounds(cores){
 
 export function siteAnalysisMetadata(meta,site){
  const coreBuildings=siteCoreBuildings(meta),coreName=meta?.coreName??coreBuildings[0]?.name??null;
- if(meta?.custom){
+ if(meta?.custom||meta?.meshType==='json'){
   return {...meta,name:site?.label??meta.name,sourceFeatures:meta.buildingCount,coreBuildings,coreName};
  }
  const center=meta?.center??[0,0];

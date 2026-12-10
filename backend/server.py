@@ -320,7 +320,8 @@ def make_handler(service, sites=None):
                         self.connection.settimeout(60)
                         self._remaining_request_body()
                         stream = _RequestBodyReader(self)
-                        self.reply(201, sites.put_file(uid, parts[5], self.headers.get('Content-Length'), stream))
+                        self.reply(201, sites.put_file(uid, parts[5], self.headers.get('Content-Length'), stream,
+                                                       self.headers.get('Content-Range')))
                     elif method == 'POST' and resource == 'uploads' and parts[5:] == ['build']:
                         data = self.read_json()
                         if not isinstance(data, dict):
