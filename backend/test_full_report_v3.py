@@ -116,6 +116,7 @@ def test_v3_docx_cover_toc_device_paragraphs():
     assert any("区域反无装备优化部署方案" in text for text in paragraphs)
     assert brief_overview(ctx["modules"][0])[0] in paragraphs
     assert "详细版" in paragraphs
+    assert "部署方案报告" in paragraphs
     assert re.match(r"^RPT-\d{8}-\d{6}$", ctx["meta"]["reportNumber"])
     assert "报告编号" not in paragraphs
     assert "目录" in paragraphs
@@ -221,7 +222,7 @@ def test_v3_fleet_vehicle_list_summary_and_time_table():
     assert balanced["fleet"]["mobileDeviceCount"] == 1
     assert balanced["fleet"]["taskSlots"] == 2
     assert balanced["fleet"]["vehicles"][0]["equipment"] == "02C 三坐标雷达"
-    assert balanced["fleet"]["vehicles"][0]["equipmentName"] == "三坐标雷达（甲型）"
+    assert balanced["fleet"]["vehicles"][0]["equipmentName"] == "02C 三坐标雷达"
     assert balanced["fleet"]["vehicles"][0]["displayName"] == "第1辆补盲警车"
     assert balanced["fleet"]["vehicles"][0]["area"] == "调度点位1"
     assert balanced["fleet"]["events"][0]["vehicleName"] == "第1辆补盲警车"
@@ -239,7 +240,7 @@ def test_v3_fleet_vehicle_list_summary_and_time_table():
         paragraph.text for paragraph in document.paragraphs
         if paragraph.text.startswith("第1辆补盲警车：")
     )
-    assert "归属调度点位1" in vehicle_paragraph and re.search(r"搭载设备编号S\d+（三坐标雷达（甲型））", vehicle_paragraph)
+    assert "归属调度点位1" in vehicle_paragraph and re.search(r"搭载设备编号S\d+（02C 三坐标雷达）", vehicle_paragraph)
     assert "该车按已保存的日常排程执行移动补盲" in vehicle_paragraph
     assert "警车移动部署" in vehicle_paragraph
     summary = next(

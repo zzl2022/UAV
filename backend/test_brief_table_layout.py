@@ -11,8 +11,8 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 def test_equipment_names_receive_room_without_breaking_numeric_parameters(number, coordinate):
     rows = [
         ['设备名称', '型号与功能名称', '距核心\n（米）', '东向坐标\n（米）', '北向坐标\n（米）', '高程\n（米）'],
-        [f'第{number}号无线电侦测设备', '时差定位无线电侦测设备', '1379.3', coordinate, '607.4', '62.0'],
-        ['第1号雷达设备', '三坐标雷达（甲型）', '713.7', '174.4', '-809.7', '100.0'],
+        [f'第{number}号无线电侦测设备', 'TDOA-X1B', '1379.3', coordinate, '607.4', '62.0'],
+        ['第1号雷达设备', '02C 三坐标雷达', '713.7', '174.4', '-809.7', '100.0'],
     ]
     widths, formatted = prepare_table(rows, [3.6, 4.6, 2.2, 2.3, 2.3, 2.2])
     assert sum(widths) == pytest.approx(17.2)
@@ -59,7 +59,7 @@ def test_native_pdf_keeps_long_ordinal_name_with_three_large_coordinates(tmp_pat
     doc = StandardDoc()
     table = doc.table([
         ['设备名称', '型号与功能名称', '距核心\n（米）', '东向坐标\n（米）', '北向坐标\n（米）', '高程\n（米）'],
-        ['第1000号无线电侦测设备', '时差定位无线电侦测设备', '12345678.9', '-12345678.9', '-12345678.9', '1600.5'],
+        ['第1000号无线电侦测设备', 'TDOA-X1B', '12345678.9', '-12345678.9', '-12345678.9', '1600.5'],
     ], [3.6, 4.6, 2.2, 2.3, 2.3, 2.3])
     path = tmp_path / 'long-name.docx'
     doc.doc.save(path)
