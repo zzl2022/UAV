@@ -449,8 +449,16 @@ def verify_brief_pdf(pdf, ctx):
                 raise ConvertError("精简版正文页码不连续")
             if index:
                 footer = page.get_text('dict', clip=(0, page.rect.height-55, page.rect.width, page.rect.height))
-                if any(abs(span['size']-9)>0.05 for block in footer['blocks'] if block['type']==0
-                       for line in block['lines'] for span in line['spans'] if span['text'].strip()):
+                label = f"第{index}页"
+                # 正文末行可以落在底边距内并进入 55pt 检查区；只核对页码所在行，
+                # 避免把 12 磅正文误判成页码字号错误。
+                footer_lines = [line for block in footer['blocks'] if block['type'] == 0
+                                for line in block['lines']
+                                if label in compact(''.join(span['text'] for span in line['spans']))]
+                if not footer_lines:
+                    raise ConvertError("精简版正文页码不连续")
+                if any(abs(span['size']-9)>0.05 for line in footer_lines
+                       for span in line['spans'] if span['text'].strip()):
                     raise ConvertError('精简版页码文字和数字必须统一为9磅')
         joined = "".join(texts)
         for word in ("方案模块", "赛题", "圈内", "圈外", "中国人民公安大学科研团队", "设备ID", "task3-", "fleet-vehicle-", "EMC",

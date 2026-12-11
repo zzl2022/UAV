@@ -11,7 +11,7 @@ import pytest
 
 from backend.test_formal_reports import fixture
 from backend.plan_export.platform_payload import payload_from_platform
-from backend.plan_export.brief_standard import render_brief, overview
+from backend.plan_export.brief_standard import render_brief, overview, verify_brief_pdf
 from backend.plan_export.brief_language import MODELS, ORGANIZATION, scene_name
 from backend.plan_export.brief_metrics import threat_metrics
 from backend.plan_export.payload import PayloadError
@@ -150,3 +150,17 @@ def test_cover_and_reader_language_adapt_to_scene_parameters_and_date(scene,spac
     assert str(spacing)+'米' in text
     assert not doc._element.xpath('.//w:background'), '封面使用白底'
     assert all(p.alignment==WD_ALIGN_PARAGRAPH.CENTER for p in doc.paragraphs if re.match(r'^表\d+ ',p.text))
+
+
+def test_brief_pdf_allows_body_last_line_at_footer_margin(tmp_path):
+    """正文末行可落在底边距内；页码字号校验只应检查页码所在行。"""
+    from backend.plan_export.convert import _soffice_binary, convert_docx_to_pdf
+
+    if not _soffice_binary():
+        pytest.skip('本机未安装 LibreOffice，实际 PDF 验收不可用')
+    ctx = payload_from_platform(fixture(scene='复杂城市——无锡市市民中心'))
+    docx = tmp_path / 'brief.docx'
+    pdf = tmp_path / 'brief.pdf'
+    render_brief(ctx).save(docx)
+    convert_docx_to_pdf(docx, pdf_path=pdf, prefer='soffice', strict=True)
+    verify_brief_pdf(pdf, ctx)
