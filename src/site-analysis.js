@@ -58,7 +58,7 @@ export function siteAnalysisMetadata(meta,site){
 
 export async function loadSiteCity(site,baseURL){
  const base=new URL(`${site.base}.json`,baseURL);
- const metaURL=new URL(`${site.base}-meta.json`,baseURL);
+ const metaURL=new URL(site.meta??`${site.base}-meta.json`,baseURL);
  const options=site.custom?{cache:'no-store'}:undefined;
  const [meta,data]=await Promise.all([
   fetch(metaURL,options).then(response=>{if(!response.ok)throw Error(`站点元数据加载失败：HTTP ${response.status}`);return response.json();}),

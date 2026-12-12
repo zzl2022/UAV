@@ -555,7 +555,7 @@ def build_site(root, slug, name, out, progress):
                     if image_meta:
                         meta['imagerySource'] = image_meta['source']
                         reason = '输入影像在区域内为空白' if image else '未提供影像'
-                        limitations.append(f'{reason}，采用郑州二七区同范围的 Esri World Imagery 底图。')
+                        limitations.append(f'{reason}，采用铁路沿线——郑州站同范围的 Esri World Imagery 底图。')
             if image_meta:
                 meta['imageryStatus'] = 'ready'
                 if image_meta.get('sha256'):

@@ -134,9 +134,10 @@ def test_plan_summary_is_grounded_and_filtered(question):
 
 
 def test_zhengzhou_railway_scene_is_supported():
+    assert project_chat.SCENES['zhengzhou-school'] == '核心区域——郑州城铁交通学校'
     question = {'scene': 'zhengzhou', 'messages': [{'role': 'user', 'content': '这张地图的核心建筑是什么？'}]}
     system = project_chat.upstream_payload(question)['messages'][0]['content']
-    assert '当前地图：铁路沿线——郑州二七区' in system
+    assert '当前地图：铁路沿线——郑州站' in system
     assert '核心建筑为郑州站' in system
 
 

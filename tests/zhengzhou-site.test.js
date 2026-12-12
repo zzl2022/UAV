@@ -15,7 +15,7 @@ const paths = {
   imageryMeta: `${dir}zhengzhou-imagery.json`,
 };
 
-test('铁路沿线——郑州二七区 JSON 模型包含建筑、地形、影像和默认核心组', () => {
+test('铁路沿线——郑州站 JSON 模型包含建筑、地形、影像和默认核心组', () => {
   for (const path of Object.values(paths)) assert.ok(existsSync(path), `missing ${path}`);
   const data = JSON.parse(readFileSync(paths.data, 'utf8'));
   const meta = JSON.parse(readFileSync(paths.meta, 'utf8'));
@@ -32,7 +32,7 @@ test('铁路沿线——郑州二七区 JSON 模型包含建筑、地形、影�
   assert.deepEqual(siteAnalysisMetadata(meta, {json: true}).terrain, meta.terrain);
   assert.equal(meta.buildingCount, data.buildings.length);
   assert.ok(data.buildings.length > 20000);
-  assert.equal(meta.name, '铁路沿线——郑州二七区');
+  assert.equal(meta.name, '铁路沿线——郑州站');
   assert.equal(meta.coreName, '郑州站');
   assert.equal(meta.extension?.northMeters, 1000);
   assert.equal(meta.extension?.eastMeters, 1000);
@@ -54,13 +54,48 @@ test('铁路沿线——郑州二七区 JSON 模型包含建筑、地形、影�
   assert.ok(imagery.width >= 2048 && imagery.height >= 2048);
 });
 
-test('铁路沿线——郑州二七区默认核心组可用于任务三核心定位', () => {
+test('铁路沿线——郑州站默认核心组可用于任务三核心定位', () => {
   const data = JSON.parse(readFileSync(paths.data, 'utf8'));
   const meta = JSON.parse(readFileSync(paths.meta, 'utf8'));
-  const site = {base: './data/sites/zhengzhou/zhengzhou-gba', label: '铁路沿线——郑州二七区', short: '郑州二七区', json: true};
+  const site = {base: './data/sites/zhengzhou/zhengzhou-gba', label: '铁路沿线——郑州站', short: '郑州站', json: true};
   const city = {metadata: siteAnalysisMetadata(meta, site), buildings: data.buildings};
   const landmark = museumLandmark(city);
   assert.equal(landmark.name, '郑州站');
+  assert.deepEqual(new Set(landmark.buildingIds), new Set(meta.coreBuildings.map(core => core.id)));
+  assert.ok(landmark.position.every(Number.isFinite));
+});
+
+
+test('核心区域——郑州城铁交通学校共用郑州模型并以校园内多栋实际建筑为默认核心', () => {
+  const schoolMetaPath = `${dir}zhengzhou-school-gba-meta.json`;
+  assert.ok(existsSync(schoolMetaPath), `missing ${schoolMetaPath}`);
+  const data = JSON.parse(readFileSync(paths.data, 'utf8'));
+  const meta = JSON.parse(readFileSync(schoolMetaPath, 'utf8'));
+  assert.equal(meta.name, '核心区域——郑州城铁交通学校');
+  assert.equal(meta.coreName, '郑州城铁交通学校');
+  assert.equal(meta.buildingCount, data.buildings.length);
+  assert.deepEqual(meta.bbox, data.metadata.bbox);
+  assert.equal(meta.imagerySha256, data.metadata.imagerySha256);
+  assert.deepEqual(meta.terrain, data.metadata.terrain);
+  assert.ok(meta.coreBuildings.length > 1, 'school core must select multiple buildings');
+  assert.equal(meta.coreBuilding, null);
+  const ids = new Set(data.buildings.map(building => building.id));
+  for (const core of meta.coreBuildings) {
+    assert.ok(ids.has(core.id), `core building ${core.id} must exist in the model`);
+    assert.ok(core.rings?.[0]?.length >= 4);
+    assert.ok(core.height > 0);
+    assert.ok(core.rings[0].every(point => point.every(Number.isFinite)));
+  }
+  const site = {
+    base: './data/sites/zhengzhou/zhengzhou-gba',
+    meta: './data/sites/zhengzhou/zhengzhou-school-gba-meta.json',
+    label: '核心区域——郑州城铁交通学校',
+    short: '郑州城铁交通学校',
+    json: true,
+  };
+  const city = {metadata: siteAnalysisMetadata(meta, site), buildings: data.buildings};
+  const landmark = museumLandmark(city);
+  assert.equal(landmark.name, '郑州城铁交通学校');
   assert.deepEqual(new Set(landmark.buildingIds), new Set(meta.coreBuildings.map(core => core.id)));
   assert.ok(landmark.position.every(Number.isFinite));
 });

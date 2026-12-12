@@ -83,9 +83,10 @@ app.innerHTML=`<header id="platform-topbar">
   <label for="model-select">模型</label><div class="model-select-row"><select id="model-select" aria-label="选择地图模型">
     <option value="recon" selected>核心区域——河南博物院</option>
     <option value="shenzhen">核心区域——深圳国际交流中心</option>
+    <option value="zhengzhou-school">核心区域——郑州城铁交通学校</option>
     <option value="wuxi">复杂城市——无锡市市民中心</option>
     <option value="hangzhou">机场区域——杭州萧山机场</option>
-    <option value="zhengzhou">铁路沿线——郑州二七区</option>
+    <option value="zhengzhou">铁路沿线——郑州站</option>
   </select><button id="delete-custom-site" type="button" aria-label="删除当前自定义模型" hidden>×</button></div>
   <button id="select-core-buildings" type="button" disabled>选择核心建筑</button></section>
   <section id="layers-section"><h2>场景图层</h2>
@@ -152,6 +153,13 @@ const BUILTIN_SITES={
     base:'./data/sites/shenzhen/shenzhen-gba',
     imagery:'./data/sites/shenzhen/shenzhen-imagery.jpg',
   },
+  'zhengzhou-school':{
+    label:'核心区域——郑州城铁交通学校',short:'郑州城铁交通学校',
+    base:'./data/sites/zhengzhou/zhengzhou-gba',
+    meta:'./data/sites/zhengzhou/zhengzhou-school-gba-meta.json',
+    imagery:'./data/sites/zhengzhou/zhengzhou-imagery.jpg',
+    json:true,
+  },
   wuxi:{
     label:'复杂城市——无锡市市民中心',short:'无锡市市民中心',
     base:'./data/sites/wuxi/wuxi-gba',
@@ -165,7 +173,7 @@ const BUILTIN_SITES={
     imagery:'./data/sites/hangzhou/hangzhou-imagery.jpg',
   },
   zhengzhou:{
-    label:'铁路沿线——郑州二七区',short:'郑州二七区',
+    label:'铁路沿线——郑州站',short:'郑州站',
     base:'./data/sites/zhengzhou/zhengzhou-gba',
     imagery:'./data/sites/zhengzhou/zhengzhou-imagery.jpg',
     json:true,
