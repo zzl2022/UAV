@@ -36,8 +36,9 @@ test('铁路沿线——郑州站 JSON 模型包含建筑、地形、影像和�
   assert.equal(meta.coreName, '郑州站');
   assert.equal(meta.extension?.northMeters, 1000);
   assert.equal(meta.extension?.eastMeters, 1000);
-  assert.ok(Array.isArray(meta.coreBuildings) && meta.coreBuildings.length >= 1);
-  assert.ok(meta.coreBuildings.some(core => core.id === 'gba-41046994'), 'default core must be the Zhengzhou Station building');
+  assert.ok(Array.isArray(meta.coreBuildings) && meta.coreBuildings.length > 1, 'railway core must select multiple actual buildings');
+  assert.equal(meta.coreBuilding, null);
+  assert.ok(meta.coreBuildings.some(core => core.id === 'gba-41046994'), 'core group must include the Zhengzhou Station building');
   const ids = new Set(data.buildings.map(building => building.id));
   for (const core of meta.coreBuildings) {
     assert.ok(ids.has(core.id), `core building ${core.id} must exist`);
