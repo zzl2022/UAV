@@ -26,7 +26,7 @@ test('study design covers every platform map and distinct, valid, explicitly res
  const fingerprints=new Set();
  for(const d of CONFIGURATIONS){const c=resolveConfiguration(d);resolveTask3Settings(c.settings);for(const key of ['single','multi','swarm'])normalizeThreatConfig(key,c.settings.threatConfigs[key]);fingerprints.add(JSON.stringify([c.settings,c.environment,c.target,c.presetIds]));}
  assert.equal(fingerprints.size,CONFIGURATIONS.length);
- const dictionary=parameterDictionary();assert.equal(dictionary.module2.filter(p=>p.eligibleForDeployment).length,7);assert.equal(dictionary.module3.threatLimits.maxSpeedMps,100);
+ const dictionary=parameterDictionary();assert.equal(dictionary.module2.filter(p=>p.eligibleForDeployment).length,8);assert.equal(dictionary.module3.threatLimits.maxSpeedMps,100);
 });
 test('type quantity limits constrain greedy selection, deletion and refill without imposing minimum quotas',()=>{
  const pool=[{device:{type:'radio'},cover:[0,1],cost:1},{device:{type:'radio'},cover:[2],cost:1},{device:{type:'radar'},cover:[0,1,2],cost:4},{device:{type:'acoustic'},cover:[3],cost:1}];

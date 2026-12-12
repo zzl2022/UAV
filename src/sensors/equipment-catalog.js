@@ -7,6 +7,7 @@ export const CATALOG_STORAGE_KEY='uav.equipment-catalog.v1';
 const field=(label,unit,min,max,value,options={})=>({label,unit,min,max,value,step:'any',...options});
 const params=(...keys)=>keys.map(key=>`parameters.${key}`);
 const physics=(...keys)=>keys.map(key=>`physics.${key}`);
+const working=(...keys)=>keys.map(key=>`working.${key}`);
 const modelGroups={
  radar:[
   ['探测范围',params('maxRange','minRange','azimuthFov','elevationMin','elevationMax')],
@@ -23,9 +24,10 @@ const modelGroups={
   ['云台范围',['working.yawMin','working.yawMax','working.pitchMin','working.pitchMax']],
  ],
  radio:[
-  ['探测范围',params('maxRange','minRange','azimuthFov','elevationMin','elevationMax')],
-  ['接收频段',[...params('bandMinGHz','bandMaxGHz','bandToleranceMHz'),...physics('bandwidthMHz')]],
-  ['定位精度',params('networkAccuracy','bearingAccuracy')],
+  ['探测范围',params('maxRange','minRange','azimuthFov','elevationMin','elevationMax','detectionHeightMinM','detectionHeightMaxM')],
+  ['接收频段',[...params('bandMinGHz','bandMaxGHz','bandToleranceMHz','sensitivityDbm'),...physics('bandwidthMHz')]],
+  ['定位精度',params('networkAccuracy','bearingAccuracy','droneAltitudeAccuracyM','pilotLocationAccuracyM')],
+  ['工作条件',[...params('inputVoltageMinV','inputVoltageMaxV','detectionPowerW','temperatureMin','temperatureMax','continuousHours','logRetentionDays'),...working('powerSupply','protectionRating','positioningMode')]],
   ['接收特性',physics('rxGainDb','noiseFigureDb','receiverLossDb')],
   ['链路传播',[...params('referenceSnrDb','referenceEirpDbm','pathExponent','wallLossDb','reflection'),...physics('referenceFrequencyGHz','referenceEirpDbm')]],
   ['检出观测',[...params('thresholdDb'),...physics('pfa','pdRequired','observationSeconds','hopSeconds')]],
@@ -37,6 +39,11 @@ const modelGroups={
  ],
 };
 const workingFields={
+ radio:{
+  powerSupply:field('供电方式','',0,0,null,{nullable:true,options:[['市电','市电'],['移动电源','移动电源'],['市电 / 移动电源','市电 / 移动电源']],source:'资料'}),
+  protectionRating:field('防护等级','',0,0,null,{nullable:true,options:[['IP66','IP66'],['IP65','IP65'],['IP64','IP64'],['IP67','IP67']],source:'资料'}),
+  positioningMode:field('定位体制','',0,0,null,{nullable:true,options:[['AOA','AOA'],['TDOA','TDOA'],['AOA / TDOA','AOA / TDOA']],source:'资料'}),
+ },
  optical:{channel:field('成像通道','',0,0,'visible',{options:[['visible','可见光'],['thermal','热成像']],source:'资料'}),focalMm:field('工作焦距','mm',6.5,312,6.5,{source:'资料'}),yawMin:field('云台水平下限','°',0,360,0,{source:'资料'}),yawMax:field('云台水平上限','°',0,360,360,{source:'资料'}),pitchMin:field('云台俯仰下限','°',-90,90,-90,{source:'资料'}),pitchMax:field('云台俯仰上限','°',-90,90,90,{source:'资料'})},
  acoustic:{arrayDiameter:field('阵列规格','m',.3,1.1,1.1,{options:[['0.3','30 cm'],['0.7','70 cm'],['1.1','110 cm']],source:'资料'}),frequencyMin:field('频率下限','Hz',1,100000,20,{nullable:true,source:'资料'}),frequencyMax:field('频率上限','Hz',1,100000,20000,{nullable:true,source:'资料'})},
 };
@@ -61,7 +68,7 @@ export function defaultProfile(presetId){
  const preset=catalogModel(presetId),profile={presetId,type:preset.type,name:preset.name,parameters:{},physics:{},working:{}};
  if(preset.catalogOnly){for(const [key,spec] of Object.entries(catalogFields(presetId))){const [scope,name]=key.split('.');profile[scope][name]=spec.value??null;}return profile;}
  const device=createDevice(preset.basePresetId??presetId,'profile');
- for(const [key,spec] of Object.entries(catalogFields(presetId))){const [scope,name]=key.split('.');profile[scope][name]=spec.nullable&&spec.source==='未提供'?null:scope==='working'?spec.value:device[scope][name];}
+ for(const [key,spec] of Object.entries(catalogFields(presetId))){const [scope,name]=key.split('.');profile[scope][name]=spec.nullable&&spec.source==='未提供'?null:scope==='working'?(Object.hasOwn(preset.workingDefaults??{},name)?preset.workingDefaults[name]:spec.value):device[scope][name];}
  return profile;
 }
 export function getProfileValue(profile,key){const [scope,name]=key.split('.');return profile[scope]?.[name];}
@@ -91,6 +98,7 @@ export function validateProfile(profile){
  }
  const ordered=(scope,low,high,label,allowEqual=false)=>{const a=profile[scope][low],b=profile[scope][high];if(a!=null&&b!=null&&(allowEqual?a>b:a>=b))throw Object.assign(Error(`${label}上下限无效`),{field:path(scope,low)});};
  ordered('parameters','minRange','maxRange','探测距离');ordered('parameters','elevationMin','elevationMax','俯仰角');ordered('parameters','bandMinGHz','bandMaxGHz','接收频段');ordered('parameters','minSoundDb','maxSoundDb','声压');
+ ordered('parameters','detectionHeightMinM','detectionHeightMaxM','探测高度',true);ordered('parameters','inputVoltageMinV','inputVoltageMaxV','输入电压',true);
  ordered('working','yawMin','yawMax','云台水平');ordered('working','pitchMin','pitchMax','云台俯仰');ordered('working','frequencyMin','frequencyMax','频率');
  ordered('parameters','fieldMinVpm','fieldMaxVpm','场强量程');ordered('parameters','temperatureMin','temperatureMax','工作温度',true);
  if(profile.type==='optical'){
