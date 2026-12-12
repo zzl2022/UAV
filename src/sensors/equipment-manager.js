@@ -69,7 +69,7 @@ function choose(nextType,id=remembered[nextType]){
  function renderInventory(){
   const entries=library.entries(),list=$('equipment-inventory-list');
   const selected=new Set(getSnapshot().selectedEquipment.map(entry=>entry.profileId));
-  $('equipment-inventory-count').textContent=`已选 ${selected.size} 项装备（推演使用）`;
+  $('equipment-inventory-count').textContent=`已选 ${entries.length} 项装备（推演使用 ${selected.size} 项）`;
   $('equipment-inventory-empty').hidden=entries.length>0;
   list.hidden=!entries.length;
   list.replaceChildren(...entries.map(entry=>{

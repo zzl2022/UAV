@@ -133,6 +133,14 @@ def test_plan_summary_is_grounded_and_filtered(question):
     assert json.loads(stale.split('本轮方案摘要：', 1)[1]) == {'状态': '输入已修改，需要重新生成方案'}
 
 
+def test_zhengzhou_railway_scene_is_supported():
+    assert project_chat.SCENES['zhengzhou-school'] == '核心区域——郑州城铁交通学校'
+    question = {'scene': 'zhengzhou', 'messages': [{'role': 'user', 'content': '这张地图的核心建筑是什么？'}]}
+    system = project_chat.upstream_payload(question)['messages'][0]['content']
+    assert '当前地图：铁路沿线——郑州站' in system
+    assert '郑州站范围内 5 栋实际建筑' in system
+
+
 def test_provider_name_is_removed_before_streaming_to_the_browser(chat, monkeypatch, question):
     monkeypatch.setenv('PROJECT_CHAT_API_KEY', 'test-only')
 

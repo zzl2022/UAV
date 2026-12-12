@@ -88,7 +88,9 @@ ssh -i ~/.ssh/uav_server_ed25519 root@182.92.226.203 \
 正式方案 PDF 由 `backend/plan_export/` 生成 DOCX，再调用 Word（Windows）或 LibreOffice（Linux）转 PDF。
 
 - Python 依赖已加入 `requirements.txt`：`python-docx`、`PyMuPDF`。
-- Linux 需要 `soffice` 和中文字体；`deploy/install_linux.sh` 会尝试安装 `libreoffice-writer` 与 Noto CJK/文泉驿字体。
+- Linux 需要 `soffice` 和中文字体；`deploy/install_linux.sh` 会尝试安装 `libreoffice-writer`、Noto CJK 与 `wqy-microhei-fonts`。
+- 报告 DOCX 使用宋体/黑体。Linux 上由 `deploy/fonts-uav-cjk.conf` 把这两个字体名映射到 `WenQuanYi Micro Hei`（TrueType），避免 LibreOffice 7.1 回退到 Noto CJK 的 CFF 集合后在 PDF 中使用竖排标点字形（表现为逗号/句号位于字框中部）。安装脚本会将配置放到 `/etc/fonts/conf.d/99-uav-cjk.conf`。
+- 字体映射自检：`fc-match SimSun` 应显示 `WenQuanYi Micro Hei`。若仍显示 Noto CJK/DejaVu，执行 `dnf install -y wqy-microhei-fonts && fc-cache -f` 后重试。
 - Nginx 需要为 `/api/export` 放宽请求体与超时；配置已包含 `client_max_body_size 32m`、`proxy_read_timeout 300s`。
 - 若 `curl http://127.0.0.1:8765/api/export/plan/health` 返回的 `converters` 为空，检查 `soffice --version` 和中文字体是否已安装。
 

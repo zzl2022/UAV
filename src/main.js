@@ -83,9 +83,10 @@ app.innerHTML=`<header id="platform-topbar">
   <label for="model-select">模型</label><div class="model-select-row"><select id="model-select" aria-label="选择地图模型">
     <option value="recon" selected>核心区域——河南博物院</option>
     <option value="shenzhen">核心区域——深圳国际交流中心</option>
+    <option value="zhengzhou-school">核心区域——郑州城铁交通学校</option>
     <option value="wuxi">复杂城市——无锡市市民中心</option>
     <option value="hangzhou">机场区域——杭州萧山机场</option>
-    <option value="zhengzhou">复杂城市——郑州二七区</option>
+    <option value="zhengzhou">铁路沿线——郑州站</option>
   </select><button id="delete-custom-site" type="button" aria-label="删除当前自定义模型" hidden>×</button></div>
   <button id="select-core-buildings" type="button" disabled>选择核心建筑</button></section>
   <section id="layers-section"><h2>场景图层</h2>
@@ -152,6 +153,13 @@ const BUILTIN_SITES={
     base:'./data/sites/shenzhen/shenzhen-gba',
     imagery:'./data/sites/shenzhen/shenzhen-imagery.jpg',
   },
+  'zhengzhou-school':{
+    label:'核心区域——郑州城铁交通学校',short:'郑州城铁交通学校',
+    base:'./data/sites/zhengzhou/zhengzhou-gba',
+    meta:'./data/sites/zhengzhou/zhengzhou-school-gba-meta.json',
+    imagery:'./data/sites/zhengzhou/zhengzhou-imagery.jpg',
+    json:true,
+  },
   wuxi:{
     label:'复杂城市——无锡市市民中心',short:'无锡市市民中心',
     base:'./data/sites/wuxi/wuxi-gba',
@@ -165,7 +173,7 @@ const BUILTIN_SITES={
     imagery:'./data/sites/hangzhou/hangzhou-imagery.jpg',
   },
   zhengzhou:{
-    label:'复杂城市——郑州二七区',short:'郑州二七区',
+    label:'铁路沿线——郑州站',short:'郑州站',
     base:'./data/sites/zhengzhou/zhengzhou-gba',
     imagery:'./data/sites/zhengzhou/zhengzhou-imagery.jpg',
     json:true,
@@ -179,9 +187,11 @@ function readCoreOverrides(){
  catch{return {};}
 }
 function readCoreOverride(slug){return readCoreOverrides()[slug]??null;}
-function applyStoredCore(meta,slug){
+function applyStoredCore(meta,slug,buildings){
  const saved=readCoreOverride(slug);if(!saved||!meta)return meta;
- const cores=Array.isArray(saved.coreBuildings)?saved.coreBuildings:[];
+ const selected=Array.isArray(saved.coreBuildings)?saved.coreBuildings:[];
+ const byId=buildings&&selected.length?new Map(buildings.map(building=>[building.id,building])):null;
+ const cores=byId?selected.map(core=>byId.get(core.id)??core):selected;
  meta.coreName=saved.coreName??null;
  meta.coreBuildings=cores;
  meta.coreBuilding=cores.length===1?cores[0]:null;
@@ -323,8 +333,10 @@ try {
   el('count').textContent=city.metadata.sourceFeatures.toLocaleString('zh-CN');el('height').textContent=city.metadata.maxHeight;
   function updateStatus(){
     const imageError=mode==='recon'?imageryError:siteParts[mode]?.imageryError;
+    const blankImagery=SITES[mode]?.custom&&siteMeta[mode]?.imageryStatus==='blank';
     const missingImagery=SITES[mode]?.custom&&!SITES[mode].imagery;
-    status(missingImagery?'该模型未提供影像底图。':imageError?'影像底图未能加载，当前显示素色地面。':'');
+    status(blankImagery?'导入范围内的影像全白或全黑，当前显示素色地形。':
+      missingImagery?'该模型未提供影像底图。':imageError?'影像底图未能加载，当前显示素色地面。':'');
   }
   function updateDiagnostics(){
     if(!city||!terrain||!model)return;
@@ -354,13 +366,15 @@ try {
     let texture=null,imageryError=null;
     if(site.imagery){
       try{
-        texture=await new THREE.TextureLoader().loadAsync(site.imagery);
+        const url=new URL(site.imagery,document.baseURI);
+        if(meta.imagerySha256)url.searchParams.set('v',meta.imagerySha256);
+        texture=await new THREE.TextureLoader().loadAsync(url.href);
         texture.colorSpace=THREE.SRGBColorSpace;
         texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
       }catch(error){imageryError=error;}
     }
     const ground=addGround(group,meta,texture,meta.localBounds,terrainData);
-    if(!site.custom){defaultSiteMeta[id]=structuredClone(meta);applyStoredCore(meta,id);}
+    if(!site.custom){defaultSiteMeta[id]=structuredClone(meta);applyStoredCore(meta,id,siteCity.buildings);}
     siteCity.metadata=siteAnalysisMetadata(meta,site);
     siteMeta[id]=meta;
     siteParts[id]={group,buildings,ground,ranges,buildingsData:siteCity,imageryError,

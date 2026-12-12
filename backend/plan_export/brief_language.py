@@ -5,7 +5,7 @@ ORGANIZATION = "中国人民公安大学信息网络安全学院"
 TYPE_NAMES = {"radar": "雷达", "radio": "无线电侦测", "optical": "光电", "acoustic": "声学", "5g": "通信感知一体化", "electrostatic": "静电感知"}
 CONDITIONS = {"nominal": "理想基线情况", "silent": "无人机无线电静默", "interference": "环境电磁干扰", "weather": "气象与噪声干扰"}
 STATES = {"covered": "当前采样盲点已消除", "partial": "部分完成", "scheduled": "排班完成", "empty": "无待处理任务", "cancelled": "已取消", "infeasible": "无可行方案", "failed": "未完成", "not_run": "未运行", "not_evaluated": "未评估"}
-MODELS = {"radar-02c": "三坐标雷达（甲型）", "radar-03d": "三坐标雷达（乙型）", "radio-tdoa": "时差定位无线电侦测设备", "radio-mini": "便携式无线电侦测设备", "radio-x1c": "多频段无线电侦测设备", "optical-nvt": "多光谱光电跟踪设备", "acoustic-cry": "声学成像设备"}
+MODELS = {"radar-02c": "02C 三坐标雷达", "radar-03d": "03D 三坐标雷达", "radio-tdoa": "TDOA-X1B", "radio-mini": "OA-X1Bmini", "radio-x1c": "X1C 侦测设备", "optical-nvt": "NVT-951 双光谱光电", "acoustic-cry": "CRY8500 声学相机"}
 
 
 def scene_name(value):

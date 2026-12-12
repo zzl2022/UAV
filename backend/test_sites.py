@@ -1,7 +1,9 @@
 from contextlib import contextmanager
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
+from io import BytesIO
 import json
+from math import radians
 from pathlib import Path
 from threading import Event, Thread
 import time
@@ -16,7 +18,7 @@ from rasterio.transform import from_bounds
 import shapefile
 
 from backend.server import make_handler
-from backend.sites import MAX_AGE, MAX_FILE, SiteService
+from backend.sites import MAX_AGE, MAX_FILE, SiteError, SiteService
 
 
 @contextmanager
@@ -174,6 +176,70 @@ def test_no_imagery(api, layers):
     state = wait_job(call, upload(call, layers))
     assert state['status'] == 'done' and state['site']['imagery'] is None, state
     assert '未提供影像底图' in call('GET', state['site']['base'].removeprefix('.') + '-meta.json')[1]['limitations'][-1]
+
+
+def test_blank_imagery_uses_plain_terrain(api, layers):
+    call, _ = api
+    image = BytesIO()
+    Image.new('RGB', (6, 3), (255, 255, 255)).save(image, format='PNG')
+    layers['底图.png'] = image.getvalue()
+    result = wait_job(call, upload(call, layers))
+    assert result['status'] == 'done' and result['site']['imagery'] is None, result
+    meta = call('GET', result['site']['base'].removeprefix('.') + '-meta.json')[1]
+    assert meta['imageryStatus'] == 'blank' and meta['buildingCount'] == 1
+    assert '素色地形' in meta['limitations'][-1]
+
+
+def test_import_boundary_and_region_only_tileset(api, layers, tmp_path):
+    call, _ = api
+    bounds = [113.642, 34.781, 113.654, 34.799]
+    west, south, east, north = bounds
+    shape = tmp_path / '范围'
+    with shapefile.Writer(str(shape)) as writer:
+        writer.field('NAME', 'C')
+        writer.poly([[(west, south), (west, north), (east, north), (east, south), (west, south)]])
+        writer.record('测试范围')
+    layers['shp范围/区域.shp'] = shape.with_suffix('.shp').read_bytes()
+    layers['shp范围/区域.prj'] = CRS.from_epsg(4326).to_wkt().encode()
+    layers['区域白模/tileset.json'] = json.dumps({'root': {'boundingVolume': {
+        'region': [*map(radians, bounds), 0, 130],
+    }}}).encode()
+    result = wait_job(call, upload(call, layers))
+    assert result['status'] == 'done', result
+    site = result['site']
+    base = site['base'].removeprefix('.')
+    meta = call('GET', base + '-meta.json')[1]
+    terrain = call('GET', base.removesuffix('-gba') + '-terrain.json')[1]
+    image = call('GET', site['imagery'].removeprefix('.').removesuffix('.jpg') + '.json')[1]
+    assert meta['bbox'] == pytest.approx(bounds)
+    assert meta['boundaryFile'] == 'shp范围/区域.shp'
+    assert meta['origin'] == pytest.approx([(west + east) / 2, (south + north) / 2, 0])
+    assert '白模 WGS84 region' in meta['coordinateSystem']
+    assert meta['buildingCount'] == 1
+    assert terrain['outsideBoundaryVertices'] == 3 and len(terrain['positions']) == 18
+    assert image['bbox'] == meta['bbox'] and image['validTexturePixels'] == image['width'] * image['height']
+
+
+def test_chunk_upload_retries_reserve_quota_and_keep_completed_bytes(api, monkeypatch):
+    call, service = api
+    monkeypatch.setattr('backend.sites.MAX_TOTAL', 7)
+    session = upload(call, {})
+    uid = session.rsplit('/', 1)[-1]
+    path = session + '/big.tif'
+    head = {'Content-Range': 'bytes 0-2/7'}
+    tail = {'Content-Range': 'bytes 3-6/7'}
+    assert call('PUT', path, b'defg', tail)[0] == 409
+    assert call('PUT', path, b'abc', head) == (201, {'size': 3, 'received': 3})
+    assert call('PUT', path, b'abc', head) == (201, {'size': 3, 'received': 3})
+    assert call('PUT', path, b'abx', head)[0] == 409
+    assert call('PUT', session + '/another.shp', b'1')[0] == 413
+    assert call('POST', session + '/build', {'name': '未完成的上传'})[0] == 409
+
+    with pytest.raises(SiteError, match='上传中断'):
+        service.put_file(uid, 'big.tif', '4', BytesIO(b'de'), tail['Content-Range'])
+    assert call('PUT', path, b'defg', tail) == (201, {'size': 4, 'received': 7})
+    assert call('PUT', path, b'defg', tail) == (201, {'size': 4, 'received': 7})
+    assert (service.uploads[uid].folder / 'big.tif').read_bytes() == b'abcdefg'
 
 
 def test_delete_model_and_persist_after_restart(api, layers):

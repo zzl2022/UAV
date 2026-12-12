@@ -102,7 +102,7 @@ try{
   assert.equal(new Set(initialEntries.map(item=>item.type)).size,6);
   assert.equal(await rows.count(),6);
   assert.equal(initialModeled.length,4);
-  assert.equal(await summary.textContent(),'已选 4 项装备（推演使用）');
+  assert.equal(await summary.textContent(),'已选 6 项装备（推演使用 4 项）');
   assert.equal(await inventory.getByText('暂无推演模型',{exact:true}).count(),2);
   assert.match(await info.textContent(),/^已选 /);
   assert.doesNotMatch(await info.textContent(),/装备库|5G-A|静电/);
@@ -167,7 +167,7 @@ try{
   assert.equal(await page.evaluate(()=>window.task3Diagnostics.staleResult),true);
   assert.match(await page.locator('#task3-result-freshness').textContent(),/非最新参数结果/);
   await enter('inventory');
-  assert.equal(await summary.textContent(),'已选 5 项装备（推演使用）');
+  assert.equal(await summary.textContent(),'已选 7 项装备（推演使用 5 项）');
   assert.equal(await rows.count(),7);
   assert.ok((await radarRow.textContent()).includes(String(adjusted)));
   assert.match(await radarRow.textContent(),/移除后不参与推演/);
@@ -176,7 +176,7 @@ try{
 
   await page.reload({timeout:120000});await ready();await observeInfo();
   await enter('inventory');
-  assert.equal(await summary.textContent(),'已选 5 项装备（推演使用）');
+  assert.equal(await summary.textContent(),'已选 7 项装备（推演使用 5 项）');
   assert.deepEqual(await entries(),saved);
   await enter('radar');
   assert.equal(await page.locator('#equipment-model-name').textContent(),radarName);
@@ -218,7 +218,7 @@ try{
     assert.deepEqual(await entries(),updated);
   }finally{await page.evaluate(()=>window.restoreInventoryStorage());}
   await remove.click();
-  assert.equal(await summary.textContent(),'已选 4 项装备（推演使用）');
+  assert.equal(await summary.textContent(),'已选 6 项装备（推演使用 4 项）');
   const removalNotice=notice(`已从装备清单移除 ${radarName}`,'success');
   await removalNotice.waitFor({state:'visible'});
   const toastRect=await toasts.boundingBox(),chatRect=await page.locator('.project-chat__toggle').boundingBox();
@@ -249,11 +249,11 @@ try{
   while(await rows.count())await rows.first().getByRole('button',{name:/移除/}).click();
   assert.ok(await toasts.locator('.ui-toast').count()<=3);
   assert.deepEqual(await entries(),[]);
-  assert.equal(await summary.textContent(),'已选 0 项装备（推演使用）');
+  assert.equal(await summary.textContent(),'已选 0 项装备（推演使用 0 项）');
   assert.match(await page.locator('#equipment-inventory-empty').textContent(),/装备库为空.*加入装备库/);
   assert.equal(await info.textContent(),'未配置装备');
   await page.reload({timeout:120000});await ready();await enter('inventory');
-  assert.equal(await summary.textContent(),'已选 0 项装备（推演使用）');
+  assert.equal(await summary.textContent(),'已选 0 项装备（推演使用 0 项）');
   assert.deepEqual(await entries(),[]);
   assert.match(await task3Equipment.textContent(),/没有可用于优化推演的装备/);
   await page.setViewportSize({width:1500,height:1000});

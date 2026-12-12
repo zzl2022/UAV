@@ -163,7 +163,8 @@ def prepare_table(rows, widths, size=10.5, total_cm=17.2):
         widest = max(text_width(s, size) for value in values for s in value.split('\n'))
         orphan = any(_orphan(_greedy(s,capacity(base[index]),size)) for value in values for s in value.split('\n'))
         tight = any(0 <= capacity(base[index])-text_width(s,size) < size*.6 for value in values for s in value.split('\n'))
-        needs_layout |= orphan or tight or base[index] < floor
+        overflow = any(text_width(s,size) > capacity(base[index]) for value in values for s in value.split('\n'))
+        needs_layout |= orphan or tight or overflow or base[index] < floor
         # Do not "solve" a short equipment-name orphan by narrowing its column.
         if orphan and widest < total_cm*PT_PER_CM*.4:
             floor = max(floor, base[index])

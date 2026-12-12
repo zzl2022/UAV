@@ -10,6 +10,7 @@ import json
 import math
 from pathlib import Path
 import re
+import shutil
 import sys
 from tempfile import TemporaryDirectory
 import traceback
@@ -21,18 +22,24 @@ from pyproj.exceptions import CRSError
 import rasterio
 from rasterio.enums import ColorInterp
 from rasterio.errors import RasterioError
+from rasterio.features import geometry_mask, geometry_window
+from rasterio.transform import Affine
 from rasterio.warp import transform_bounds
 from rasterio.windows import Window
 import shapefile
 from shapely import geometry, make_valid
 from shapely.errors import GEOSException
+from shapely.ops import transform, unary_union
+from shapely.prepared import prep
 
-from imagery import prepare_imagery
+from imagery import BlankImageryError, prepare_imagery
 from prepare_data import dem_cell, dump, local_enu_point
 
 TIFF = {'.tif', '.tiff'}
 IMAGE = TIFF | {'.jpg', '.jpeg', '.png'}
 MAX_TERRAIN_EDGE = 512
+BOUNDARY_PATH = re.compile(r'范围|边界|(?:^|[/_.\s-])(?:aoi|boundary|extent)(?=$|[/_.\s-])', re.I)
+ZHENGZHOU_SITE = Path(__file__).resolve().parents[1] / 'public/data/sites/zhengzhou'
 
 
 class SiteBuildError(ValueError):
@@ -77,6 +84,21 @@ def has_hint(path, root, hints):
     return any(hint in name for hint in hints)
 
 
+def companion(files, source, suffix, label, root, required=False):
+    return one([p for p in files if p.parent == source.parent and p.stem.casefold() == source.stem.casefold()
+                and p.suffix.lower() == suffix], label, root, required)
+
+
+def has_height_field(dbf):
+    if not dbf:
+        return False
+    try:
+        with closing(shapefile.Reader(dbf=str(dbf), encoding='ascii', encodingErrors='replace')) as reader:
+            return any(field[0].casefold() in {'high', 'height'} for field in reader.fields[1:])
+    except (OSError, ValueError, shapefile.ShapefileException):
+        return False
+
+
 def discover(root):
     if not root.is_dir() or linked(root):
         raise SiteBuildError('输入必须是普通文件夹')
@@ -86,12 +108,14 @@ def discover(root):
             raise SiteBuildError(f'不支持链接文件或文件夹：{path.name}')
         if path.is_file():
             files.append(path)
-    shp = one([p for p in files if p.suffix.lower() == '.shp'], '.shp 建筑文件', root, True)
-    siblings = {}
-    for suffix in ('.dbf', '.prj', '.cpg'):
-        matches = [p for p in files if p.parent == shp.parent and p.stem.casefold() == shp.stem.casefold()
-                   and p.suffix.lower() == suffix]
-        siblings[suffix] = one(matches, suffix + ' 建筑配套文件', root, suffix != '.cpg')
+    shapes = [p for p in files if p.suffix.lower() == '.shp']
+    boundaries = [p for p in shapes if BOUNDARY_PATH.search(p.relative_to(root).as_posix())
+                  and not has_height_field(companion(files, p, '.dbf', '.dbf 配套文件', root))]
+    shp = one([p for p in shapes if p not in boundaries], '.shp 建筑文件', root, True)
+    siblings = {suffix: companion(files, shp, suffix, suffix + ' 建筑配套文件', root, suffix != '.cpg')
+                for suffix in ('.dbf', '.prj', '.cpg')}
+    boundary = one(boundaries, '.shp 区域范围', root)
+    boundary_prj = companion(files, boundary, '.prj', '.prj 区域范围配套文件', root, True) if boundary else None
     tileset = one([p for p in files if p.name.casefold() == 'tileset.json'], '白模 tileset.json', root)
 
     rasters = [p for p in files if p.suffix.lower() in IMAGE]
@@ -118,16 +142,24 @@ def discover(root):
         reference = one([p for p in files if p.parent == image.parent
                          and p.name.casefold() == f'{image.stem}.json'.casefold()
                          and p != tileset], '影像定位文件', root)
-    return shp, siblings['.dbf'], siblings['.prj'], siblings['.cpg'], dem, image, reference, tileset
+    return shp, siblings['.dbf'], siblings['.prj'], siblings['.cpg'], dem, image, reference, tileset, boundary, boundary_prj
 
 
 def local_frame(tileset, bounds):
     to_ecef = Transformer.from_crs(4979, 4978, always_xy=True)
     west, south, east, north = bounds
     center = [(west + east) / 2, (south + north) / 2]
+    root = {}
     if tileset:
         try:
-            raw = json.loads(tileset.read_text(encoding='utf-8-sig'))['root']['transform']
+            root = json.loads(tileset.read_text(encoding='utf-8-sig'))['root']
+            if not isinstance(root, dict):
+                raise ValueError('root 必须为对象')
+        except (OSError, UnicodeError, ValueError, KeyError, TypeError) as exc:
+            raise SiteBuildError('无法读取白模 tileset.json 的根节点') from exc
+    if 'transform' in root:
+        try:
+            raw = root['transform']
             matrix = np.asarray(raw, dtype=float).reshape((4, 4), order='F')
             rotation, translation = matrix[:3, :3], matrix[:3, 3]
             if (not np.isfinite(matrix).all() or not np.allclose(matrix[3], [0, 0, 0, 1])
@@ -140,6 +172,18 @@ def local_frame(tileset, bounds):
             raise SiteBuildError('tileset.json 的 root.transform 必须是有效的局部 ENU 到 ECEF 矩阵') from exc
         projection = '白模 root.transform 局部 ENU，米，场景轴为东／上／负北'
     else:
+        if tileset:
+            try:
+                left, bottom, right, top, lowest, highest = map(float, root['boundingVolume']['region'])
+                if not (all(map(math.isfinite, (left, bottom, right, top, lowest, highest)))
+                        and -math.pi <= left < right <= math.pi
+                        and -math.pi / 2 <= bottom < top <= math.pi / 2 and lowest <= highest):
+                    raise ValueError('无效的地理范围')
+            except (ValueError, KeyError, TypeError, OverflowError) as exc:
+                raise SiteBuildError('白模 tileset.json 需要有效的 root.transform 或 WGS84 boundingVolume.region') from exc
+            if (math.degrees(right) <= west or math.degrees(left) >= east
+                    or math.degrees(top) <= south or math.degrees(bottom) >= north):
+                raise SiteBuildError('白模 tileset.json 的地理范围与当前区域不重叠')
         origin = [*center, 0]
         lon, lat = map(math.radians, center)
         slon, clon, slat, clat = math.sin(lon), math.cos(lon), math.sin(lat), math.cos(lat)
@@ -149,7 +193,9 @@ def local_frame(tileset, bounds):
         translation = np.array(to_ecef.transform(*origin))
         matrix = np.eye(4)
         matrix[:3, :3], matrix[:3, 3] = rotation, translation
-        projection = 'DEM 的 WGS84 边界中心为原点，局部 ENU，米，场景轴为东／上／负北'
+        projection = '有效区域的 WGS84 边界中心为原点，局部 ENU，米，场景轴为东／上／负北'
+        if tileset:
+            projection += '，已校验白模 WGS84 region'
     return center, origin, matrix.flatten(order='F').tolist(), projection, partial(
         local_enu_point, to_ecef=to_ecef, rotation=rotation, translation=translation)
 
@@ -185,7 +231,35 @@ def polygon_parts(shape):
             yield from polygon_parts(part)
 
 
-def read_buildings(shp, dbf, prj, cpg, raster, local):
+def read_boundary(shp, prj):
+    try:
+        crs = CRS.from_wkt(prj.read_text(encoding='utf-8-sig'))
+        to_geo = Transformer.from_crs(crs, 4326, always_xy=True)
+        with closing(shapefile.Reader(shp=str(shp))) as reader:
+            if reader.shapeType not in (shapefile.POLYGON, shapefile.POLYGONM, shapefile.POLYGONZ):
+                raise ValueError('范围数据必须由多边形组成')
+            parts = [polygon for item in reader.iterShapes()
+                     for polygon in polygon_parts(make_valid(geometry.shape(item.__geo_interface__)))]
+        if not parts:
+            raise ValueError('范围 Shapefile 不包含有效面')
+        area = make_valid(transform(to_geo.transform, unary_union(parts)))
+        west, south, east, north = area.bounds
+        if area.area <= 0 or not (-180 <= west < east <= 180 and -90 <= south < north <= 90):
+            raise ValueError('范围的 WGS84 坐标无效')
+        return area
+    except (ValueError, OSError, GEOSException, shapefile.ShapefileException, UnicodeError, CRSError) as exc:
+        raise SiteBuildError(f'无法读取区域范围 {shp.name}，请检查多边形和同名 .prj') from exc
+
+
+def terrain_anchored_vertex(lon, lat, surface, base, local):
+    # Adjacent buildings can have different roof bases at exactly the same ground vertex.
+    x, y, z = local(lon, lat, surface, horizontal_decimals=5)
+    if surface != base:
+        y = local(lon, lat, base)[1]
+    return [x, y, z]
+
+
+def read_buildings(shp, dbf, prj, cpg, raster, local, area=None, *, alignment=None):
     try:
         to_geo = Transformer.from_crs(CRS.from_wkt(prj.read_text(encoding='utf-8-sig')), 4326, always_xy=True)
     except (CRSError, UnicodeError) as exc:
@@ -200,6 +274,9 @@ def read_buildings(shp, dbf, prj, cpg, raster, local):
     sample = elevation_sampler(raster)
     accepted = []
     counts = {'invalidHeight': 0, 'invalidFootprint': 0, 'missingDEM': 0, 'repaired': 0}
+    boundary = prep(area) if area is not None else None
+    if boundary is not None:
+        counts['outsideBoundary'] = 0
     try:
         with closing(shapefile.Reader(shp=str(shp), dbf=str(dbf), encoding=encoding)) as reader:
             fields = {field[0].casefold(): field[0] for field in reader.fields[1:]}
@@ -227,22 +304,38 @@ def read_buildings(shp, dbf, prj, cpg, raster, local):
                     continue
                 name = str(row.record[fields['name']] or '').strip() if 'name' in fields else ''
                 record = []
+                outside = False
                 try:
                     for number, part in enumerate(parts, 1):
-                        rings = [[to_geo.transform(x, y) for x, y, *_ in ring.coords]
-                                 for ring in (part.exterior, *part.interiors)]
-                        ground = [sample(lon, lat) for ring in rings for lon, lat in ring]
-                        base, foundation = max(ground), min(ground)
-                        local_rings = [[local(lon, lat, base) for lon, lat in ring] for ring in rings]
+                        building_id = f'{index + 1}-{number}'
+                        outline = alignment['footprints'].get(building_id) if alignment else None
+                        if outline:
+                            rings = [[*outline, outline[0]]]
+                        else:
+                            rings = [[to_geo.transform(x, y) for x, y, *_ in ring.coords]
+                                     for ring in (part.exterior, *part.interiors)]
+                        if boundary is not None and not boundary.covers(geometry.Polygon(rings[0], rings[1:])):
+                            outside = True
+                            continue
+                        elevations = [[sample(lon, lat) for lon, lat in ring] for ring in rings]
+                        base, foundation = max(map(max, elevations)), min(map(min, elevations))
+                        if alignment:
+                            local_rings = [[terrain_anchored_vertex(lon, lat, ground, base, local)
+                                            for (lon, lat), ground in zip(ring, heights)]
+                                           for ring, heights in zip(rings, elevations)]
+                        else:
+                            local_rings = [[local(lon, lat, base) for lon, lat in ring] for ring in rings]
                         if any(len({(p[0], p[2]) for p in ring[:-1]}) < 3 for ring in local_rings):
                             counts['invalidFootprint'] += 1
                             break
-                        record.append({'id': f'{index + 1}-{number}', 'name': name or f'建筑 {index + 1}',
+                        record.append({'id': building_id, 'name': name or f'建筑 {index + 1}',
                                        'height': height, 'ground': base, 'foundation': foundation,
                                        'rings': local_rings, 'foundationDepth': base - foundation})
                     else:
                         accepted.extend(record)
-                except (SiteBuildError, ValueError, OverflowError):
+                        if outside:
+                            counts['outsideBoundary'] += 1
+                except (SiteBuildError, ValueError, OverflowError, GEOSException):
                     counts['missingDEM'] += 1
             source_features = len(reader)
     except (UnicodeError, shapefile.ShapefileException) as exc:
@@ -252,19 +345,32 @@ def read_buildings(shp, dbf, prj, cpg, raster, local):
     return accepted, counts, height_field, source_features
 
 
-def build_terrain(raster, bounds, local):
-    scale = min(1, MAX_TERRAIN_EDGE / max(raster.shape))
-    rows, cols = (max(2, round(size * scale)) for size in raster.shape)
-    heights = raster.read(1, out_shape=(rows, cols), masked=True).astype(float)
+def build_terrain(raster, bounds, local, area=None):
+    window = Window(0, 0, raster.width, raster.height)
+    dem_area = None
+    if area is not None:
+        dem_area = transform(Transformer.from_crs(4326, raster.crs, always_xy=True).transform, area)
+        try:
+            window = geometry_window(raster, [dem_area])
+        except RasterioError as exc:
+            raise SiteBuildError('区域范围与 DEM 没有有效重叠') from exc
+        if min(window.width, window.height) < 2:
+            raise SiteBuildError('区域范围内的 DEM 不足 2×2 个像元')
+    scale = min(1, MAX_TERRAIN_EDGE / max(window.width, window.height))
+    rows, cols = (max(2, round(size * scale)) for size in (window.height, window.width))
+    heights = raster.read(1, window=window, out_shape=(rows, cols), masked=True).astype(float)
     heights = heights * raster.scales[0] + raster.offsets[0]
     mask = np.ma.getmaskarray(heights) | ~np.isfinite(heights.data)
+    nodata_count = int(mask.sum())
+    grid = raster.window_transform(window) * Affine.scale(window.width / cols, window.height / rows)
+    if dem_area is not None:
+        mask |= geometry_mask([dem_area], out_shape=(rows, cols), transform=grid)
     to_geo = Transformer.from_crs(raster.crs, 4326, always_xy=True)
     west, south, east, north = bounds
     positions, indices, uvs = [], [], []
     vertex_ids = np.full((rows, cols), -1, dtype=np.int32)
-    xstep, ystep = raster.width / cols, raster.height / rows
     for row, col in zip(*np.nonzero(~mask)):
-        x, y = raster.transform * ((col + .5) * xstep, (row + .5) * ystep)
+        x, y = grid * (col + .5, row + .5)
         lon, lat = to_geo.transform(x, y)
         xyz = local(lon, lat, float(heights[row, col]))
         if not all(map(math.isfinite, xyz)):
@@ -282,7 +388,8 @@ def build_terrain(raster, bounds, local):
     xs, ys, zs = positions[::3], positions[1::3], positions[2::3]
     return {'positions': positions, 'indices': indices, 'uvs': uvs, 'rows': rows, 'cols': cols,
             'min': min(ys), 'max': max(ys), 'bounds': [min(xs), max(xs), min(zs), max(zs)],
-            'resolution': list(raster.res), 'crs': str(raster.crs), 'nodataVertices': int(mask.sum())}
+            'resolution': list(raster.res), 'crs': str(raster.crs), 'nodataVertices': nodata_count,
+            'outsideBoundaryVertices': int(mask.sum()) - nodata_count}
 
 
 def read_imagery(source, sidecar, output, raster, meta):
@@ -296,12 +403,16 @@ def read_imagery(source, sidecar, output, raster, meta):
             if not all(map(math.isfinite, bbox)) or not (west < east and south < north):
                 raise ValueError('影像 bbox 无效')
             reference = crs.to_string(), bbox
-        image = prepare_imagery(source, output, raster, reference=reference, max_dimension=4096)
+        image = prepare_imagery(source, output, raster, reference=reference, max_dimension=4096,
+                                  target_bounds=meta['bbox'], reject_blank=True)
+    except BlankImageryError:
+        return None
     except (ValueError, KeyError, TypeError, CRSError, RasterioError, OSError) as exc:
         raise SiteBuildError(f'影像 {source.name} 无法定位到 DEM，请检查 RGB 数据、坐标系和覆盖范围；'
                              '无内嵌定位时可提供同名 JSON（crs 和 bbox）') from exc
     return {'image': output.name, 'width': image['textureWidth'], 'height': image['textureHeight'],
-            'bbox': meta['bbox'], 'localBounds': meta['localBounds'], 'center': meta['center']}
+            'bbox': meta['bbox'], 'localBounds': meta['localBounds'], 'center': meta['center'],
+            'validTexturePixels': image['validTexturePixels']}
 
 
 def file_digest(path):
@@ -310,6 +421,51 @@ def file_digest(path):
         for chunk in iter(lambda: stream.read(1024 * 1024), b''):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def zhengzhou_alignment(vector_hashes):
+    recipe = ZHENGZHOU_SITE / 'zhengzhou-alignment.json'
+    if recipe.is_file():
+        alignment = json.loads(recipe.read_text(encoding='utf-8'))
+        if alignment['sourceHashes'] == vector_hashes:
+            return alignment
+    return None
+
+
+def copy_zhengzhou_imagery(output, meta):
+    sidecar = ZHENGZHOU_SITE / 'zhengzhou-imagery.json'
+    texture = ZHENGZHOU_SITE / 'zhengzhou-imagery.jpg'
+    if not (sidecar.is_file() and texture.is_file()):
+        return None
+    image = json.loads(sidecar.read_text(encoding='utf-8'))
+    source_bbox, target_bbox = image.get('bbox'), meta['bbox']
+    if image.get('projection') != 'EPSG:4326' or not isinstance(source_bbox, list):
+        return None
+    if not (source_bbox[0] <= target_bbox[0] + 1e-6 and source_bbox[1] <= target_bbox[1] + 1e-6
+            and source_bbox[2] >= target_bbox[2] - 1e-6 and source_bbox[3] >= target_bbox[3] - 1e-6):
+        return None
+    if np.allclose(source_bbox, target_bbox, rtol=0, atol=1e-6):
+        shutil.copyfile(texture, output)
+        return {**image, 'image': output.name, 'name': meta['name'], 'bbox': target_bbox,
+                'center': meta['center'], 'localBounds': meta['localBounds']}
+    # The built-in railway-corridor imagery is larger than the original
+    # Zhengzhou bbox; crop it when a legacy custom import asks for a sub-range.
+    from PIL import Image
+    with Image.open(texture) as source:
+        width, height = source.size
+        sx = width / (source_bbox[2] - source_bbox[0])
+        sy = height / (source_bbox[3] - source_bbox[1])
+        left = max(0, min(width - 1, round((target_bbox[0] - source_bbox[0]) * sx)))
+        right = max(left + 1, min(width, round((target_bbox[2] - source_bbox[0]) * sx)))
+        top = max(0, min(height - 1, round((source_bbox[3] - target_bbox[3]) * sy)))
+        bottom = max(top + 1, min(height, round((source_bbox[3] - target_bbox[1]) * sy)))
+        crop = source.crop((left, top, right, bottom)).convert('RGB')
+        crop.save(output, quality=89, optimize=True, progressive=True)
+        crop_width, crop_height = crop.size
+    return {**image, 'image': output.name, 'name': meta['name'], 'bbox': target_bbox,
+            'center': meta['center'], 'localBounds': meta['localBounds'],
+            'width': crop_width, 'height': crop_height, 'sha256': file_digest(output),
+            'croppedFrom': source_bbox}
 
 
 def analysis_anchor(terrain, local_center):
@@ -333,7 +489,7 @@ def build_site(root, slug, name, out, progress):
     progress('检查源文件', 5)
     with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR', GDAL_PAM_ENABLED='NO',
                       GDAL_GEOREF_SOURCES='INTERNAL'), TemporaryDirectory(prefix='.building-', dir=out) as scratch:
-        shp, dbf, prj, cpg, dem, image, reference, tileset = layers = discover(root)
+        shp, dbf, prj, cpg, dem, image, reference, tileset, boundary, boundary_prj = layers = discover(root)
         check_raster_header(dem)
         folder = Path(scratch) / slug
         folder.mkdir()
@@ -353,31 +509,63 @@ def build_site(root, slug, name, out, progress):
             west, south, east, north = bbox
             if not (-180 <= west < east <= 180 and -90 <= south < north <= 90):
                 raise SiteBuildError('DEM 的 WGS84 地理范围无效或跨越了日期变更线')
+            area = None
+            if boundary:
+                area = read_boundary(boundary, boundary_prj).intersection(geometry.box(*bbox))
+                if area.is_empty or area.area <= 0:
+                    raise SiteBuildError('区域范围与 DEM 没有有效重叠')
+                area = unary_union(list(polygon_parts(area)))
+                bbox = list(area.bounds)
             center, origin, matrix, projection, local = local_frame(tileset, bbox)
-            terrain = build_terrain(raster, bbox, local)
+            terrain = build_terrain(raster, bbox, local, area)
             progress('采样高程并生成建筑', 40)
-            buildings, rejected, field, sources = read_buildings(shp, dbf, prj, cpg, raster, local)
+            hashes = {p: file_digest(p) for p in layers if p is not None}
+            alignment = zhengzhou_alignment({p.suffix.lower(): hashes[p] for p in (shp, dbf, prj)})
+            buildings, rejected, field, sources = read_buildings(shp, dbf, prj, cpg, raster, local, area,
+                                                                 alignment=alignment)
             anchor = analysis_anchor(terrain, local(*center, 0))
             limitations = ['采用 DEM 原始垂直基准，未换算高程基准。',
                            '建筑以足迹顶点的最高高程为屋顶基面，基础延伸至最低高程。',
                            '地形网格每边最多 512 个采样点，缺失采样值处保留空洞。',
                            '足迹超出 DEM 或在足迹顶点缺少高程的建筑已排除。']
-            if not image:
-                limitations.append('该模型未提供影像底图。')
+            if boundary:
+                limitations.append('在区域范围内生成地形，仅保留完整落在有效区域内的建筑足迹。')
             meta = {'name': name, 'center': center, 'origin': origin, 'ecefTransform': matrix,
                     'coordinateSystem': projection, 'bbox': bbox, 'localBounds': terrain['bounds'],
+                    'boundaryFile': boundary.relative_to(root).as_posix() if boundary else None,
+                    'imageryStatus': 'ready' if image else 'missing',
                     'buildingCount': len(buildings), 'sourceFeatures': sources, 'heightField': field,
                     'minHeight': min(b['height'] for b in buildings), 'maxHeight': max(b['height'] for b in buildings),
                     'meshType': 'json', 'custom': True, 'buildingValidation': rejected,
-                    'sources': {p.relative_to(root).as_posix(): file_digest(p) for p in layers if p is not None},
+                    'sources': {p.relative_to(root).as_posix(): digest for p, digest in hashes.items()},
                     'createdAt': datetime.now(timezone.utc).isoformat(timespec='seconds'),
                     'limitations': limitations, 'coreBuilding': None, 'coreBuildings': [],
                     'coreName': None, 'analysisAnchor': anchor,
                     'terrain': {key: value for key, value in terrain.items() if key not in {'positions', 'indices', 'uvs'}}}
             progress('处理影像底图', 70)
-            if image:
-                image_meta = read_imagery(image, reference, folder / f'{slug}-imagery.jpg', raster, meta)
+            texture = folder / f'{slug}-imagery.jpg'
+            image_meta = read_imagery(image, reference, texture, raster, meta) if image else None
+            if alignment:
+                meta['footprintAlignment'] = {
+                    'reference': alignment['reference'], 'referenceZoom': alignment['referenceZoom'],
+                    'horizontalPlacement': '足迹水平位置取自各顶点的 DEM 高程，共墙使用一致的地面坐标。',
+                    'buildingIds': [b['id'] for b in buildings if b['id'] in alignment['footprints']]}
+                if image_meta is None:
+                    image_meta = copy_zhengzhou_imagery(texture, meta)
+                    if image_meta:
+                        meta['imagerySource'] = image_meta['source']
+                        reason = '输入影像在区域内为空白' if image else '未提供影像'
+                        limitations.append(f'{reason}，采用铁路沿线——郑州站同范围的 Esri World Imagery 底图。')
+            if image_meta:
+                meta['imageryStatus'] = 'ready'
+                if image_meta.get('sha256'):
+                    meta['imagerySha256'] = image_meta['sha256']
                 dump(folder / f'{slug}-imagery.json', image_meta)
+            elif image:
+                meta['imageryStatus'] = 'blank'
+                limitations.append('导入范围内的影像全白或全黑，使用素色地形。')
+            else:
+                limitations.append('该模型未提供影像底图。')
             progress('写入并校验模型', 90)
             dump(folder / f'{slug}-gba.json', {'metadata': meta, 'buildings': buildings})
             dump(folder / f'{slug}-gba-meta.json', meta)

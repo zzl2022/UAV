@@ -1,4 +1,4 @@
-"""Fetch a clean Esri World Imagery basemap for a square site model.
+"""Fetch Esri World Imagery for a metric site or a WGS84 DEM texture grid.
 
 The site models are built in a local transverse-Mercator frame centred on the
 site.  This script takes the same centre and half-extent, derives the WGS84
@@ -12,6 +12,7 @@ per-tile exposure seams of the previous 天地图 airport basemaps.  Use
 """
 from pathlib import Path
 import argparse
+import hashlib
 import io
 import json
 import math
@@ -21,7 +22,10 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import numpy as np
 import requests
 from PIL import Image
-from pyproj import CRS, Transformer
+from pyproj import CRS, Geod, Transformer
+from rasterio.enums import Resampling
+from rasterio.transform import from_bounds, from_origin
+from rasterio.warp import reproject
 
 ROOT = Path(__file__).resolve().parents[1]
 TILE_SIZE = 256
@@ -62,11 +66,48 @@ def metric_frame(center, half):
     return (west, south, east, north)
 
 
+def write_geographic_texture(gallery, args, tile_range):
+    west, south, east, north = args.bbox
+    lon, lat = (west + east) / 2, (south + north) / 2
+    geod = Geod(ellps='WGS84')
+    span_x = geod.inv(west, lat, east, lat)[2]
+    span_y = geod.inv(lon, south, lon, north)[2]
+    scale = args.max_size / max(span_x, span_y)
+    width, height = (max(1, round(span * scale)) for span in (span_x, span_y))
+    x0, y0, x1, y1 = tile_range
+    world_half = math.pi * 6378137
+    resolution = 2 * world_half / (TILE_SIZE * 2 ** args.zoom)
+    source_grid = from_origin(-world_half + x0 * TILE_SIZE * resolution,
+                              world_half - y0 * TILE_SIZE * resolution, resolution, resolution)
+    target = np.empty((3, height, width), dtype=np.uint8)
+    reproject(source=np.moveaxis(np.asarray(gallery), 2, 0), destination=target,
+              src_transform=source_grid, src_crs='EPSG:3857',
+              dst_transform=from_bounds(*args.bbox, width, height), dst_crs='EPSG:4326',
+              resampling=Resampling.average)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(np.moveaxis(target, 0, 2)).save(args.out, quality=89, optimize=True, progressive=True)
+    args.meta.parent.mkdir(parents=True, exist_ok=True)
+    args.meta.write_text(json.dumps({
+        'name': args.name, 'source': 'Esri World Imagery',
+        'sourceUrl': TILE_URL.split('/tile/')[0],
+        'attribution': 'Esri, Vantor, Earthstar Geographics, and the GIS User Community',
+        'license': '仅用于演示/研究，保留署名',
+        'bbox': args.bbox, 'center': [lon, lat], 'image': args.out.name,
+        'width': width, 'height': height, 'validTexturePixels': width * height,
+        'sha256': hashlib.sha256(args.out.read_bytes()).hexdigest(),
+        'sourceCRS': 'EPSG:3857', 'sourceZoom': args.zoom, 'tileRange': tile_range,
+        'sourceTiles': (x1 - x0 + 1) * (y1 - y0 + 1), 'projection': 'EPSG:4326',
+        'reprojected': 'Web Mercator tiles area-resampled to the north-up WGS84 terrain UV grid',
+    }, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--center', type=float, nargs=2, required=True,
-                        metavar=('LON', 'LAT'))
-    parser.add_argument('--half', type=float, required=True,
+    extent = parser.add_mutually_exclusive_group(required=True)
+    extent.add_argument('--center', type=float, nargs=2, metavar=('LON', 'LAT'))
+    extent.add_argument('--bbox', type=float, nargs=4, metavar=('WEST', 'SOUTH', 'EAST', 'NORTH'),
+                        help='north-up WGS84 extent used by geographic DEM texture coordinates')
+    parser.add_argument('--half', type=float,
                         help='half extent of the square basemap in metres')
     parser.add_argument('--zoom', type=int, default=15)
     parser.add_argument('--max-size', type=int, default=4096)
@@ -75,7 +116,15 @@ def main():
     parser.add_argument('--name', default=None)
     args = parser.parse_args()
 
-    west, south, east, north = metric_frame(args.center, args.half)
+    if args.max_size < 1 or not 0 <= args.zoom <= 23:
+        parser.error('invalid image size or tile level')
+    if args.center and (args.half is None or args.half <= 0):
+        parser.error('--center requires a positive --half')
+    if args.bbox and args.half is not None:
+        parser.error('--half must be used with --center')
+    west, south, east, north = args.bbox or metric_frame(args.center, args.half)
+    if not (-180 <= west < east <= 180 and -85.0511 <= south < north <= 85.0511):
+        parser.error('extent falls outside the Web Mercator tile grid')
     bbox = [round(west, 6), round(south, 6), round(east, 6), round(north, 6)]
 
     # Fetch the Web-Mercator tiles that cover the bbox corners, then resample
@@ -86,7 +135,7 @@ def main():
     px0, py0 = pixel(west, north, args.zoom)
     px1, py1 = pixel(east, south, args.zoom)
     x0, y0 = math.floor(px0 / TILE_SIZE), math.floor(py0 / TILE_SIZE)
-    x1, y1 = math.floor(px1 / TILE_SIZE), math.floor(py1 / TILE_SIZE)
+    x1, y1 = math.ceil(px1 / TILE_SIZE) - 1, math.ceil(py1 / TILE_SIZE) - 1
     columns, rows = x1 - x0 + 1, y1 - y0 + 1
     print(f'{args.name or args.out.stem}: {columns}x{rows} = '
           f'{columns * rows} Esri tiles at z{args.zoom}')
@@ -104,6 +153,10 @@ def main():
                                             (y - y0) * TILE_SIZE))
             if index % 64 == 0 or index == len(futures):
                 print(f'  {index}/{len(futures)} tiles')
+
+    if args.bbox:
+        write_geographic_texture(gallery, args, [x0, y0, x1, y1])
+        return
 
     gallery_array = np.asarray(gallery).astype(np.float32)
     gallery_h, gallery_w = gallery_array.shape[:2]
