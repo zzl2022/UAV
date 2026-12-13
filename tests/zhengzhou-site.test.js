@@ -132,3 +132,39 @@ test('loadSiteCity uses the site-specific meta file instead of the shared base m
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test('铁路沿线——郑州站以黄色京广/陇海线标出经郑州站的铁路', () => {
+  const meta = JSON.parse(readFileSync(paths.meta, 'utf8'));
+  assert.ok(Array.isArray(meta.railways) && meta.railways.length > 0);
+  assert.ok(meta.railways.some(route => route.name === '京广线'));
+  assert.ok(meta.railways.some(route => route.name === '陇海线'));
+  for (const route of meta.railways) {
+    assert.ok(route.points.length >= 4);
+    for (const point of route.points) {
+      assert.equal(point.length, 3);
+      assert.ok(point.every(Number.isFinite));
+    }
+  }
+  const station = meta.coreBuildings.find(core => core.id === 'gba-41046994');
+  assert.ok(station);
+  const ring = station.rings[0];
+  const sx = ring.reduce((sum, point) => sum + point[0], 0) / ring.length;
+  const sz = ring.reduce((sum, point) => sum + point[2], 0) / ring.length;
+  const segmentDistance = (px, pz, ax, az, bx, bz) => {
+    const dx = bx - ax, dz = bz - az;
+    const length2 = dx * dx + dz * dz;
+    const t = length2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / length2)) : 0;
+    return Math.hypot(px - (ax + t * dx), pz - (az + t * dz));
+  };
+  let nearest = Infinity;
+  for (const route of meta.railways) {
+    for (let i = 1; i < route.points.length; i++) {
+      nearest = Math.min(nearest, segmentDistance(sx, sz,
+        route.points[i - 1][0], route.points[i - 1][2], route.points[i][0], route.points[i][2]));
+    }
+  }
+  assert.ok(nearest < 100, `railway must pass through Zhengzhou Station (nearest ${nearest.toFixed(1)} m)`);
+  const schoolMeta = JSON.parse(readFileSync(`${dir}zhengzhou-school-gba-meta.json`, 'utf8'));
+  assert.ok(!('railways' in schoolMeta), 'railway overlay belongs to the railway map only');
+});

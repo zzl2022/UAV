@@ -356,6 +356,25 @@ try {
     group.add(plane);
     return plane;
   }
+  function addRailways(group,railways,sampleGround){
+    if(!railways?.length)return;
+    const lineMaterial=new THREE.LineBasicMaterial({color:0xffe000,depthTest:false,transparent:true,opacity:.95});
+    const tubeMaterial=new THREE.MeshBasicMaterial({color:0xffd400,transparent:true,opacity:.34,depthTest:false,depthWrite:false,side:THREE.DoubleSide});
+    for(const railway of railways){
+      if(!railway.points?.length)continue;
+      const points=railway.points.map(([x,y,z])=>{
+        const sampled=sampleGround?.(x,z);
+        return new THREE.Vector3(x,Number.isFinite(sampled)?sampled+3:y,z);
+      });
+      const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),lineMaterial);
+      line.name=`Railway_${railway.name??''}`;line.renderOrder=9;group.add(line);
+      if(points.length>1){
+        const curve=new THREE.CatmullRomCurve3(points);
+        const tube=new THREE.Mesh(new THREE.TubeGeometry(curve,Math.max(32,Math.min(1200,points.length*2)),4.5,6,false),tubeMaterial);
+        tube.name=`Railway_Tube_${railway.name??''}`;tube.renderOrder=8;group.add(tube);
+      }
+    }
+  }
   async function ensureCustomSite(id,site){
     const {city:siteCity,terrain:terrainData,meta}=await loadSiteCity(site,document.baseURI);
     if(meta.meshType!=='json')throw Error('模型的元数据无效');
@@ -374,6 +393,7 @@ try {
       }catch(error){imageryError=error;}
     }
     const ground=addGround(group,meta,texture,meta.localBounds,terrainData);
+    addRailways(group,meta.railways,terrainSampler(ground.geometry));
     if(!site.custom){defaultSiteMeta[id]=structuredClone(meta);applyStoredCore(meta,id,siteCity.buildings);}
     siteCity.metadata=siteAnalysisMetadata(meta,site);
     siteMeta[id]=meta;
