@@ -1,16 +1,62 @@
 import {matchDeploymentRules} from './rule-matches.js';
 import {matchDisplayRules} from './display-rules.js';
 import {createDeviceDisplayMap} from './device-display.js';
+import {historicalEvidence} from './rule-evidence.js';
+import {currentRuleRecords} from './rule-records.js';
 
 function append(parent,tag,text){
  const node=document.createElement(tag);node.textContent=text;parent.append(node);return node;
 }
 
+const historyLabels={support:'支持',disagree:'结果不同',excluded:'不适用',unknown:'记录不全'};
+function renderHistory(history,review){
+ append(history,'summary','逐图记录（'+review.entries.length+'）');
+ if(review.note)append(history,'p',review.note);
+ if(!review.entries.length){append(history,'p','没有可查看的历史记录。');return;}
+ const list=document.createElement('ul');history.append(list);
+ for(const {name,result,rows} of review.entries){
+  const item=append(list,'li',name+' · '+historyLabels[result]);
+  rows.forEach((row,i)=>{
+   const prefix=rows.length>1?(review.references[i]?.id??'来源未记录')+' · ':'';
+   if(!row){append(item,'small',prefix+'记录缺失或重复');return;}
+   const sample=Number.isInteger(row.samples)?row.samples+' 个样本 · ':'';
+   append(item,'small',prefix+sample+'归档编号 '+(row.optimizationRunId||'未记录'));
+   if(row.source||row.deviceIds?.length||row.testedPresets?.length||row.testedSites?.length){
+    const trace=append(item,'details','');append(trace,'summary','查看原始记录');
+    if(row.source)append(trace,'small','来源 '+(row.deviceSource??row.source));
+    if(row.testedPresets?.length)append(trace,'small','核验型号 '+row.testedPresets.join('、'));
+    if(row.testedSites?.length)append(trace,'small','试验点位与型号（'+row.testedSites.length+' 组）'+row.testedSites.join('、'));
+    const deviceIds=[...new Set((row.deviceIds??[]).filter(Boolean))];
+    if(deviceIds.length)append(trace,'small',(row.deviceEvidence??'归档设备')+'（'+deviceIds.length+' 台）'+deviceIds.join('、'));
+   }
+  });
+ }
+}
+
 export function renderRuleBook(pane,book,report,plan,previous,run=null,buildings=null){
  pane.replaceChildren();
  append(pane,'h3','通用规则');
- append(pane,'p',`${book.independentMaps} 张地图 · ${book.optimizationRuns} 次推演 · 更新于 ${book.createdAt.slice(0,10)}`);
+ const intro=append(pane,'div','');intro.className='rule-study';
+ const figures=[[book.independentMaps,'张地图'],[book.configurationCountPerMap,'组配置 / 图'],[book.optimizationRuns,'次推演'],[book.planCount,'套方案']];
+ const totals=append(intro,'div','');totals.className='rule-totals';
+ for(const [value,unit] of figures){
+  if(!Number.isInteger(value))continue;
+  const item=append(totals,'span','');append(item,'strong',String(value));append(item,'span',unit);
+ }
+ append(intro,'p','同一轮生成的多套方案只算一次推演。结论是否普遍，要看换张地图后结果是否一致。');
+ const dates=[];
+ if(book.createdAt)dates.push('推演归档 '+String(book.createdAt).slice(0,10));
+ if(book.displayRules&&book.displayRuleGeneration?.generatedAt)dates.push('规则整理 '+String(book.displayRuleGeneration.generatedAt).slice(0,10));
+ if(dates.length)append(intro,'small',dates.join(' · '));
  const rules=book.displayRules??book.acceptedRules;
+ let historyNotice='当前显示历史结果。完成推演后，可对照本轮方案。';
+ if(report){
+  const selected=report.plans?.filter(p=>p.id===plan?.id)??[];
+  if(selected.length!==1||run?.runId&&report.runId&&run.runId!==report.runId){
+   historyNotice='方案或轮次无法核对，当前只显示历史结果。';
+   report=null;plan=null;
+  }else plan=selected[0];
+ }
  if(report?.plans.length>1){
   const label=append(pane,'label','查看本轮方案'),select=document.createElement('select');label.append(select);
   for(const p of report.plans)select.add(new Option(p.name,p.id,false,p.id===plan.id));
@@ -19,40 +65,39 @@ export function renderRuleBook(pane,book,report,plan,previous,run=null,buildings
  const rows=report&&plan
   ?(book.displayRules?matchDisplayRules(rules,report,plan,run,buildings):matchDeploymentRules(rules,report,plan,previous,run))
   :rules.map(rule=>({rule,deviceIds:[]}));
- const uniqueDevices=new Map((plan?.devices??[]).filter(d=>d?.id).map(d=>[d.id,d]));
- const names=createDeviceDisplayMap([...uniqueDevices.values()]);
- append(pane,'p',plan?`当前方案：${plan.name} · ${uniqueDevices.size} 台有编号设备 · ${rows.filter(r=>r.applicableIds?.length).length} 条规则有适用设备 · ${rows.filter(r=>r.status==='已匹配').length} 条已匹配真实设备`:'完成当前参数的部署推演后，此处显示对应设备。');
- for(const {rule,deviceIds,applicableIds=[],basis,status='待推演',evidence={},runId=null,caseRunIds=[]} of rows){
+ const view=report?currentRuleRecords(rows,plan,run?.runId??report.runId??null):null;
+ const names=createDeviceDisplayMap(view?.devices??[]);
+ if(view){
+  const summary=append(pane,'div','');summary.className='rule-record-summary';
+  append(summary,'strong',`${plan.name}共 ${view.devices.length} 台设备，${view.linkedRules} 条规则有本轮关联。`);
+  append(summary,'p',`其中 ${view.individualRules} 条有单台说明，共涉及 ${view.individualDevices} 台设备。同一台只计一次。`);
+  append(summary,'small','适用名单只说明检查范围。各条按记录分别统计，可能重叠，也可能为空。');
+  if(view.ambiguous)append(summary,'p',`有 ${view.ambiguous} 个设备编号重复，相关记录暂不计入关联。`);
+ }else append(pane,'p',historyNotice);
+ for(const {rule,deviceIds,individualIds=[],applicableIds=[],basis,status='待推演',evidence={},runId=null,caseRunIds=[]} of view?.records??rows){
   const section=document.createElement('section');section.className='task3-rule';section.dataset.ruleStatus=status;pane.append(section);
   append(section,'h4',`${rule.id} · ${rule.condition}`);
+  const review=historicalEvidence(book,rule);
+  const line=append(section,'div','');line.className='rule-study-result';
+  line.dataset.mixed=String(review.counts.disagree>0);
+  append(line,'strong',review.label);
+  append(line,'span',review.summary);
   append(section,'p',rule.conclusion);
-  append(section,'p',report?(caseRunIds.length?`本轮状态：${status} · 案例 runId：${caseRunIds.join(' → ')}`:`本轮状态：${status} · 本轮 runId：${runId??'未记录'} · 未形成匹配案例`):'本轮状态：待推演 · 案例 runId：未生成');
-  const records=rule.perMapEvidence??[];
+  if(report)append(section,'p',caseRunIds.length?`本轮状态：${status} · 案例 runId：${caseRunIds.join(' → ')}`:`本轮状态：${status} · 本轮 runId：${runId??'未记录'} · 未形成匹配案例`);
   const columns=document.createElement('div');columns.className='rule-evidence-columns';section.append(columns);
   const details=document.createElement('details');columns.append(details);
   const history=document.createElement('details');columns.append(history);
-  append(history,'summary',`历史仿真记录（${records.length}）`);
-  if(records.length){
-   const list=document.createElement('ul');history.append(list);
-   for(const record of records){
-    const result=record.eligible===false?'不适用':record.pass===true?'通过':record.pass===false?'未通过':'未记录结论';
-    const item=append(list,'li',`${record.mapId} · ${result} · ${record.optimizationRunId??'缺少运行编号'}`);
-    if(record.source)append(item,'small',` 来源：${record.deviceSource??record.source}`);
-    if(record.testedPresets?.length)append(item,'small',' 核验型号：'+record.testedPresets.join('、'));
-    if(record.testedSites?.length)append(item,'small',` 试验点位与型号（${record.testedSites.length} 组）：${record.testedSites.join('、')}`);
-    const historical=Array.isArray(record.deviceIds)?new Set(record.deviceIds.filter(Boolean)):null;
-    append(item,'small',historical?.size?`　${record.deviceEvidence??"归档设备"}（${historical.size} 台）：${[...historical].join("、")}`:'　未记录逐台设备 ID');
-   }
-  }else append(history,'p','规则库未收录历史仿真记录。');
-  if(!report){append(details,'summary','本轮待推演');continue;}
-  append(details,'summary',deviceIds.length?`已匹配 · 关联设备（${deviceIds.length}）`:status+' · 查看依据');
+  renderHistory(history,review);
+  if(!report){append(details,'summary','如何理解这组数据');append(details,'p','一张图只计一次。缺少适用样本的地图单列，既不算支持，也不算反例。');continue;}
+  append(details,'summary',deviceIds.length?`关联设备（${deviceIds.length}） · 有单台说明 ${individualIds.length} 台`:status+' · 查看依据');
   append(details,'p',basis??'本轮未记录匹配依据。');
   const applicable=document.createElement('details');section.append(applicable);
-  append(applicable,'summary',`按设备类型和配置适用（${applicableIds.length} 台）`);
-  append(applicable,'p',applicableIds.length?applicableIds.map(id=>names.details(id).displayName+' · '+id).join('、'):'当前方案中没有该规则涉及的设备类型或型号。');
+  append(applicable,'summary',`按设备类型和配置适用（${applicableIds.length} 台） · 仅列检查范围`);
+  append(applicable,'p',applicableIds.length?applicableIds.map(id=>names.details(id).displayName+' · '+id).join('、'):'没有可核对的适用设备记录。');
   if(deviceIds.length){
    const list=document.createElement('ul');details.append(list);
-   for(const id of deviceIds){const d=names.details(id);append(list,'li',`${d.displayName} · ${d.modelName} · ${id} · ${evidence[id]??basis??'未记录逐设备依据'}`);}
+   const individual=new Set(individualIds);
+   for(const id of deviceIds){const d=names.details(id);append(list,'li',`${d.displayName} · ${d.modelName} · ${id} · ${individual.has(id)?evidence[id]:'无单台说明，仅列入关联名单'}`);}
   }else append(details,'p','本轮关联设备为 0；此状态不构成已验证案例。');
  }
 }

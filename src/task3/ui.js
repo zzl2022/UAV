@@ -163,7 +163,7 @@ export function mountTask3UI({app,city,model,scene,camera,controls,renderer,sens
   }).finally(()=>{bookRequest=null;});
  }
  function refreshRules(){
-  if(activeTab!=='rules')return;
+  if(activeTab!=='rules'){ruleView=null;return;}
   if(!ruleBook){
    rulesPane.textContent='正在读取通用规则…';
    loadRuleBook().then(refreshRules).catch(error=>{rulesPane.textContent=error.message+'。';const retry=document.createElement('button');retry.textContent='重试';retry.onclick=refreshRules;rulesPane.append(retry);});
@@ -171,8 +171,10 @@ export function mountTask3UI({app,city,model,scene,camera,controls,renderer,sens
   }
   const current=busy||constraintsInvalid||scheduler.getState().staleResult?null:plan;
   const buildings=activeBuildings();
-  if(ruleView&&ruleView.plan===current&&ruleView.report===report&&ruleView.buildings===buildings)return;
-  ruleView={plan:current,report,buildings};renderRuleBook(rulesPane,ruleBook,current?report:null,current,previousInputs,run,buildings);
+  if(ruleView&&ruleView.plan===current&&ruleView.report===report&&ruleView.buildings===buildings&&
+    ruleView.run===run&&ruleView.runId===run?.runId&&ruleView.previous===previousInputs)return;
+  ruleView={plan:current,report,buildings,run,runId:run?.runId,previous:previousInputs};
+  renderRuleBook(rulesPane,ruleBook,current?report:null,current,previousInputs,run,buildings);
  }
  function mobileInput(basePlan){
   return {site:getSite?.()??null,baseURL:new URL('./',location.href).href,

@@ -15,6 +15,17 @@
   ],
   "optimizationRuns": 252,
   "independentMaps": 9,
+  "studyMapNames": {
+    "recon": "河南博物院",
+    "beijing": "北京故宫",
+    "wuxi": "无锡市民中心",
+    "shenzhen": "深圳国际交流中心",
+    "daxing": "北京大兴机场",
+    "hangzhou": "杭州萧山机场",
+    "nuclear": "房山核设施",
+    "changjiang": "海南昌江核电厂",
+    "railway": "北京站至通州铁路走廊"
+  },
   "configurationCountPerMap": 28,
   "planCount": 756,
   "validationPolicy": {
