@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync, statSync, readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
-import {siteAnalysisMetadata} from '../src/site-analysis.js';
+import {loadSiteCity, siteAnalysisMetadata} from '../src/site-analysis.js';
 import {museumLandmark} from '../src/landmarks.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -99,4 +99,36 @@ test('核心区域——郑州城铁交通学校共用郑州模型并以校园�
   assert.equal(landmark.name, '郑州城铁交通学校');
   assert.deepEqual(new Set(landmark.buildingIds), new Set(meta.coreBuildings.map(core => core.id)));
   assert.ok(landmark.position.every(Number.isFinite));
+});
+
+
+test('loadSiteCity uses the site-specific meta file instead of the shared base meta', async () => {
+  const schoolMeta = JSON.parse(readFileSync(`${dir}zhengzhou-school-gba-meta.json`, 'utf8'));
+  const data = JSON.parse(readFileSync(paths.data, 'utf8'));
+  const terrain = JSON.parse(readFileSync(paths.terrain, 'utf8'));
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async url => {
+    const text = String(url);
+    const body = text.endsWith('zhengzhou-school-gba-meta.json') ? schoolMeta
+      : text.endsWith('zhengzhou-gba.json') ? data
+      : text.endsWith('zhengzhou-terrain.json') ? terrain
+      : null;
+    if (body === null) return new Response('not found', {status: 404});
+    return new Response(JSON.stringify(body), {status: 200, headers: {'Content-Type': 'application/json'}});
+  };
+  try {
+    const site = {
+      base: './data/sites/zhengzhou/zhengzhou-gba',
+      meta: './data/sites/zhengzhou/zhengzhou-school-gba-meta.json',
+      label: '核心区域——郑州城铁交通学校',
+      json: true,
+    };
+    const loaded = await loadSiteCity(site, 'http://local/');
+    assert.equal(loaded.meta.coreName, '郑州城铁交通学校');
+    assert.equal(loaded.city.metadata.coreName, '郑州城铁交通学校');
+    assert.equal(loaded.city.metadata.coreBuildings.length, 39);
+    assert.equal(loaded.city.buildings.length, data.buildings.length);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

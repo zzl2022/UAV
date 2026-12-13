@@ -8,9 +8,10 @@ let city,query,sceneKey='recon';
 const yieldTask=()=>new Promise(resolve=>setTimeout(resolve,0));
 async function ensureScene(data){
  if(data.site){
-  if(sceneKey===data.site.base)return;
+  const key=data.site.id??data.site.base;
+  if(sceneKey===key)return;
   const {city:siteCity,terrain}=await loadSiteCity(data.site,data.baseURL);
-  city=siteCity;query=createSceneQuery(createModel(city,terrain));sceneKey=data.site.base;return;
+  city=siteCity;query=createSceneQuery(createModel(city,terrain));sceneKey=key;return;
  }
  if(sceneKey==='recon'&&query)return;
  const read=async name=>{const r=await fetch(new URL(`data/${name}.json`,data.baseURL));if(!r.ok)throw Error('缺少预处理数据，请执行 npm run prepare:data');return r.json();};const terrain=await read('terrain');city=await read('city');query=createSceneQuery(createModel(city,terrain));sceneKey='recon';

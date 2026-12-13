@@ -1284,7 +1284,7 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
  $('task3-export-pdf').onclick=()=>exportReport(false);
  $('task3-export-brief').onclick=()=>exportReport(true);
  function setScene(site,{coreChanged=false}={}){
-  const key=site?.base??'recon';if(key===task3SceneKey&&!coreChanged)return;task3SceneKey=key;
+  const key=site?.id??'recon';if(key===task3SceneKey&&!coreChanged)return;task3SceneKey=key;
   pdfController?.abort();
   deviceDemo.clearScene();
   resetCustomEditing();customDefaultSingles=new Map();customDrafts=new Map();

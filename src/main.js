@@ -606,7 +606,7 @@ try {
     if(mode==='recon')return null;
     const site=SITES[mode],meta=siteMeta[mode];
     const coreName=meta?.coreName??siteCoreBuildings(meta)[0]?.name??(site.custom?null:site.short);
-    return {id:mode,base:site.base,label:site.label,custom:!!site.custom,coreName};
+    return {id:mode,base:site.base,meta:site.meta,label:site.label,custom:!!site.custom,coreName};
   }
   async function getTask3BuildingContext(signal){
     const sceneId=mode;
@@ -625,7 +625,7 @@ try {
     if(data.buildings.length!==siteMeta[sceneId].buildingCount)throw Error('建筑明细数量与当前模型不一致');
     data.metadata=siteAnalysisMetadata(siteMeta[sceneId],site);
     parts.buildingsData=data;
-    return {sceneKey:site.base,city:data,model:parts};
+    return {sceneKey:sceneId,city:data,model:parts};
   }
   async function setMode(next){
     if(!(next==='recon'||SITES[next]))return false;
