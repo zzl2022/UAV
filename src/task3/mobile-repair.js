@@ -1,3 +1,4 @@
+import {modelCost} from './scope.js';
 // 警车移动雷达补盲：仅对当前方案做增量搜索与覆盖复核，不重跑候选生成、择优或威胁流水线。
 // 车载只改变部署方式；雷达射频参数复用用户已选预设，挂载高度与地表代理假设显式记录。
 import {createDevice,PRESETS} from '../sensors/presets.js';
@@ -308,7 +309,7 @@ export async function repairPlanWithMobileRadars({city,query,plan,sampling,equip
   signatures.get(key).count++;
  }
  summary.coverageGroups=[...signatures.values()];
- const addedCost=selected.length*(settings.costs.radar+0.2),sites=[...structuredClone(plan.sites),...selected.map(item=>item.site)];
+ const addedCost=selected.reduce((total,item)=>total+modelCost(settings,item.device)+0.2,0),sites=[...structuredClone(plan.sites),...selected.map(item=>item.site)];
  summary.radarPresetIds=[...new Set(selected.map(item=>item.device.presetId))];
  summary.radarPresetId=summary.radarPresetIds.length===1?summary.radarPresetIds[0]:null;
  Object.assign(summary,{status:remainingSampleIds.length?'partial':'covered',addedDeviceCount:selected.length,addedDeviceIds:selected.map(item=>item.deviceId),addedCost,totalCost:plan.cost+addedCost,afterBlindCount:remainingSampleIds.length,coveredSampleIds,remainingSampleIds,selected:selected.map((item,k)=>({deviceId:item.deviceId,siteId:item.site.id,presetId:item.device.presetId,position:[...item.device.position],frequencyGHz:item.device.parameters.frequencyGHz,anchorSampleId:item.anchorSampleId,searchPhase:item.searchPhase,newlyCoveredSampleIds:item.newlyCoveredSampleIds,coverSampleIds:blindIndices.filter(j=>deviceCoverage[plan.devices.length+k][conditionIndex][j]).map(j=>samplesList[j].id),mountHeightM:limits.mountHeightM,mountHeightSource:'模型假设',roadReachabilityVerified:false})),emc:{beforeCounts:{...originalEmc.counts},afterCounts:{...finalEmc.counts},newFailCount}});

@@ -100,7 +100,11 @@ def table_data(key, c):
         return "本次场景与数据", fields, [("场景", scene["name"]), ("场景 ID", scene["id"]), ("建筑数量", scene.get("buildingCount")), ("最低／最高建筑高度（m）", " ／ ".join(value(scene.get(k)) for k in ("minHeight","maxHeight"))), ("地表模型",scene.get("terrainModel")), ("源网格分辨率"+unit, res), ("地表影像", {True:"已加载", False:"未加载"}.get(scene.get("imagery"), MISSING))]
     if key == "settings":
         items = [("网格间距（m）",s.get("spacing")), ("范围宽／深（m）", " ／ ".join(value(s.get(k)) for k in ("scopeWidthM","scopeDepthM"))), ("高度层（m）",s.get("heights")), ("核心半径（m）",s.get("coreRadius")), ("预算",s.get("budget")), ("设备上限",s.get("maxDevices")), ("初始站点",c["sampling"]["siteCount"]), ("候选变体",c["sampling"]["candidateCount"]), ("有效样本",c["sampling"]["count"])]
-        items.extend((f"{TYPES.get(k,k)}单位成本", v) for k,v in (s.get("costs") or {}).items())
+        if s.get("modelCosts"):
+            names = {d.get("presetId"): d.get("name") for d in c.get("equipment", [])}
+            items.extend((f"{names.get(k) or k}单位成本", v) for k, v in s["modelCosts"].items())
+        else:
+            items.extend((f"{TYPES.get(k,k)}单位成本", v) for k,v in (s.get("costs") or {}).items())
         excluded=s.get("buildingExclusions")
         if isinstance(excluded,dict):
             excluded=excluded.get("buildingIds")

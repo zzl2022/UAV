@@ -1,3 +1,5 @@
+import {vehicleLabel} from './fleet-vehicle.js';
+import {PRESETS} from '../sensors/presets.js';
 import {mountFleetPlaybackBar} from './fleet-playback-bar.js';
 import {buildFleetSchedule,fleetScheduleClock,FLEET_SCHEDULE_DEFAULTS} from './fleet-schedule.js';
 import {mountFleetScheduleLayer} from './fleet-schedule-layer.js';
@@ -32,12 +34,13 @@ export function mountFleetPanel(pane,getState,mobileInput,{app,pauseThreat,scene
  const eventRows=new Map(),activeRows=new Set();
  const notify=()=>{const now=performance.now();if(now-lastNotify<180)return;lastNotify=now;app.dispatchEvent(new CustomEvent('task3-fleet-update'));};
  const timeline=mountFleetPlaybackBar(app,pauseThreat,state=>{
-  if(state)mapLayer.update(state);
+  if(state)mapLayer.update(state);else delete live.dataset.events;
+  if(state&&live.dataset.timeSecond===String(Math.floor(state.timeSecond))&&live.dataset.events===JSON.stringify(state.activeEventIds)){notify();return;}
   for(const row of activeRows)row.classList.remove('is-active');activeRows.clear();
   if(state)for(const id of state.activeEventIds){const row=eventRows.get(id);if(row){row.classList.add('is-active');activeRows.add(row);}}
   if(state&&schedule){
    live.textContent=`统一时刻 ${fleetScheduleClock(schedule,state.timeSecond)}：当前覆盖 ${state.coveredBlindSampleIds.length}/${schedule.blindSamples.length}，${state.movingVehicleCount} 辆转移中。当前未覆盖 ID：${state.uncoveredBlindSampleIds.join('、')||'无'}。`;
-   live.dataset.coveredCount=String(state.coveredBlindSampleIds.length);live.dataset.timeSecond=String(state.timeSecond);
+   live.dataset.coveredCount=String(state.coveredBlindSampleIds.length);live.dataset.timeSecond=String(Math.floor(state.timeSecond));live.dataset.events=JSON.stringify(state.activeEventIds);
   }
   notify();
  });
@@ -47,7 +50,7 @@ export function mountFleetPanel(pane,getState,mobileInput,{app,pauseThreat,scene
   if(!schedule.usedVehicleCount)return '当前排程未使用车辆。';
   if(!sameContext(getState()))return '方案或工况已变化，请重新排程。';
   if(!getState().fresh)return '结果更新中，请重新排程。';
-  return '已开启主页面演示。';
+  return mainDemo?'已开启主页面演示。':'可开启主页面演示，离开面板后仍可查看回放。';
  }
  function syncMainDemo(){
   if(!canMainDemo())mainDemo=false;
@@ -62,7 +65,7 @@ export function mountFleetPanel(pane,getState,mobileInput,{app,pauseThreat,scene
  function stopSolve(){clearTimeout(timer);timer=null;solveWorker?.terminate();solveWorker=null;}
  function stopBaseline(){baselineWorker?.terminate();baselineWorker=null;}
  function clearSchedule(){
-  stopSolve();timeline.clear();mapLayer.clear();schedule=null;lastSignature=null;eventRows.clear();activeRows.clear();scheduleList.replaceChildren();live.textContent='';delete live.dataset.coveredCount;delete live.dataset.timeSecond;roster.hidden=true;mainDemo=false;syncMainDemo();
+  stopSolve();timeline.clear();mapLayer.clear();schedule=null;lastSignature=null;eventRows.clear();activeRows.clear();scheduleList.replaceChildren();live.textContent='';delete live.dataset.coveredCount;delete live.dataset.timeSecond;delete live.dataset.events;roster.hidden=true;mainDemo=false;syncMainDemo();
  }
  function sameContext(state){
   return context&&context.basePlan===state.basePlan&&context.runId===state.runId&&context.condition===state.condition&&context.summary===state.summary&&context.site===siteId();
@@ -90,10 +93,13 @@ export function mountFleetPanel(pane,getState,mobileInput,{app,pauseThreat,scene
  }
  function renderTimetable(){
   eventRows.clear();activeRows.clear();scheduleList.replaceChildren();
-  for(const vehicle of schedule.vehicles){
+  const equipment=getState().equipment;
+  for(const [index,vehicle] of schedule.vehicles.entries()){
+   const label=vehicleLabel(index);
+   const model=equipment?.find(item=>item.id===vehicle.presetId)?.name??PRESETS.find(item=>item.id===vehicle.presetId)?.name??'车载设备';
    const details=document.createElement('details');details.className='fleet-vehicle-schedule';details.open=schedule.vehicles.length===1;
-   const summary=document.createElement('summary');summary.textContent=`${vehicle.id} · ${vehicle.presetId} · ${vehicle.events.length} 个连续节点`;details.append(summary);
-   const table=document.createElement('table');table.className='task3-table fleet-timetable';table.setAttribute('aria-label',`${vehicle.id} 完整时刻表`);
+   const summary=document.createElement('summary');summary.textContent=`${label} · ${model} · ${vehicle.events.length} 个连续节点`;details.append(summary);
+   const table=document.createElement('table');table.className='task3-table fleet-timetable';table.setAttribute('aria-label',`${label} 完整时刻表`);
    table.innerHTML='<thead><tr><th>序</th><th>状态</th><th>到达/开始</th><th>离开/结束</th><th>位置与路线</th><th>服务盲点</th><th>实际行驶</th><th>节点解释</th></tr></thead><tbody></tbody>';
    const tbody=table.tBodies[0];
    for(const event of vehicle.events){

@@ -2,10 +2,12 @@ import * as THREE from 'three';
 import {PRESETS,TYPES,WEATHER_ENV_KEYS} from '../sensors/presets.js';
 import {BLIND_COLORS,BLIND_CATEGORIES,TASK3_VERSION,METRIC_WEIGHTS,THREAT_SCENARIOS,DEFAULT_THREAT_CONFIGS,EQUIPMENT_FACTS} from './constants.js';
 import {STAGE_NAMES,resolveTask3EquipmentSelection} from './pipeline.js';
+import {equipmentInputs} from './equipment-inputs.js';
 import {parseTask3Spacing,resolveTask3Settings,TASK3_DEFAULT_SETTINGS} from './scope.js';
 import {createTask3RequestSnapshot,createTask3RunScheduler} from './live-optimization.js';
 import {createRuleComparisonSnapshot} from './rule-matches.js';
 import {renderRuleBook,renderEmcReview} from './review-panels.js';
+import {policeMarker} from './fleet-vehicle.js';
 import {mountFleetPanel} from './fleet-panel.js';
 import {createPlanChatSummary} from './plan-chat-context.js';
 import {resolvePlanChatDevice} from './device-chat-context.js';
@@ -114,14 +116,10 @@ export function mountTask3UI({app,city,model,scene,camera,controls,renderer,sens
   <label>盲区面积占比<input type="number" data-weight="blind" min="0" max="1" step="0.05" value="${METRIC_WEIGHTS.blind}"></label>
   <label>装备配置成本<input type="number" data-weight="cost" min="0" max="1" step="0.05" value="${METRIC_WEIGHTS.cost}"></label>
   <label>现场施工可行性<input type="number" data-weight="feasibility" min="0" max="1" step="0.05" value="${METRIC_WEIGHTS.feasibility}"></label>
- </div><p class="hint task3-one-line">成本为相对单位，非人民币报价。</p>
+ </div>
  <h3 class="task3-group-title">装备配置成本</h3>
- <div class="task3-inputs" id="task3-costs">
-  <label>雷达<input type="number" data-cost="radar" min="0.1" max="100" step="0.1" value="12"></label>
-  <label>无线电<input type="number" data-cost="radio" min="0.1" max="100" step="0.1" value="5"></label>
-  <label>光电<input type="number" data-cost="optical" min="0.1" max="100" step="0.1" value="4"></label>
-  <label>声学<input type="number" data-cost="acoustic" min="0.1" max="100" step="0.1" value="2"></label>
- </div><section class="task3-building-settings"><h3>建筑权重</h3><button id="task3-building-select" type="button" aria-pressed="false">建筑权重 · 选择建筑</button><button id="task3-building-clear" type="button">清空选择</button><p id="task3-building-count" role="status">已选择 0 栋 · 粉红色高亮表示禁止部署</p></section><button id="task3-weights-defaults" class="task3-defaults" type="button">恢复默认</button>`;
+ <p class="hint">按已选型号填写单台成本，范围为 0.1 至 100 相对单位。</p>
+ <div class="task3-inputs" id="task3-costs"></div><section class="task3-building-settings"><h3>建筑权重</h3><button id="task3-building-select" type="button" aria-pressed="false">选择禁止部署建筑</button><button id="task3-building-clear" type="button">清空选择</button><p id="task3-building-count" role="status">已选择 0 栋 · 粉红色高亮表示禁止部署</p></section><button id="task3-weights-defaults" class="task3-defaults" type="button">恢复默认</button>`;
  const threatPane=document.createElement('div');threatPane.className='task3-pane';threatPane.innerHTML=`<label>威胁场景<select id="task3-threat"></select></label>
   <div class="task3-threat-config" id="task3-threat-config">
    <label>目标数量 / 架<input id="task3-threat-count" type="number" min="1" max="128" step="1"></label>
@@ -132,7 +130,7 @@ export function mountTask3UI({app,city,model,scene,camera,controls,renderer,sens
    <button id="task3-threat-defaults" type="button">恢复当前场景默认配置</button>
    <p class="hint task3-one-line" id="task3-threat-coordinate-hint">正北0°，多值用逗号分隔。</p>
   </div>`;
- const mobilePane=document.createElement('div');mobilePane.className='task3-pane';mobilePane.innerHTML=`<label class="task3-mobile-toggle"><input id="task3-mobile-repair" type="checkbox" disabled>警车部署可移动雷达</label>
+ const mobilePane=document.createElement('div');mobilePane.className='task3-pane';mobilePane.innerHTML=`<div id="task3-mobile-note" class="task3-mobile-note"></div><label class="task3-mobile-toggle"><input id="task3-mobile-repair" type="checkbox" disabled>警车部署可移动雷达</label>
   <div id="task3-mobile-status" class="task3-mobile-status" role="status">完成推演后可启用移动补盲。</div>
   <p class="hint task3-one-line">挂载2m与路线为假设，未验证道路。</p>`;
  const generatePane=document.createElement('div');generatePane.className='task3-pane';generatePane.innerHTML=`<div class="task3-plan-types" id="task3-plan-types">
@@ -143,7 +141,7 @@ export function mountTask3UI({app,city,model,scene,camera,controls,renderer,sens
  <div class="buttons"><button id="task3-run-side" class="primary" type="button">▶ 生成方案</button><button id="task3-cancel-side" type="button" disabled>取消</button></div>
  <progress id="task3-progress-side" max="1" value="0"></progress>
  <div id="task3-status-side" class="hint" role="status">待命</div>`;
- const plansPane=document.createElement('div');plansPane.className='task3-pane';plansPane.innerHTML=`<div id="task3-plans-table"></div><label>当前方案<select id="task3-plan"></select></label><div id="task3-plan-detail"></div><details id="task3-threat-evidence" open><summary>当前方案威胁推演结果</summary><div id="task3-threat-summary"></div></details><details><summary>当前方案设备（类型 / 型号）</summary><div id="task3-device-list"></div><button id="task3-device-explanation" type="button" disabled>设备部署解释明细下载</button><p id="task3-device-explanation-status" class="hint" role="status">请勾选需要解释的设备。</p></details>`;
+ const plansPane=document.createElement('div');plansPane.className='task3-pane';plansPane.innerHTML=`<div id="task3-plans-table"></div><label>当前方案<select id="task3-plan"></select></label><div id="task3-plan-detail"></div><div id="task3-plan-mobile-notes"></div><details id="task3-threat-evidence" open><summary>当前方案威胁推演结果</summary><div id="task3-threat-summary"></div></details><details><summary>当前方案设备（类型 / 型号）</summary><div id="task3-device-list"></div><button id="task3-device-explanation" type="button" disabled>设备部署解释明细下载</button><p id="task3-device-explanation-status" class="hint" role="status">请勾选需要解释的设备。</p></details>`;
  const blindspotsPane=document.createElement('div');blindspotsPane.className='task3-pane';blindspotsPane.innerHTML=`<label>覆盖工况<select id="task3-condition"></select></label>
   <div id="task3-blind-compare" class="task3-blind-compare"></div>
   <div id="task3-blind-legend" class="task3-legend">${Object.entries(BLIND_CATEGORIES).map(([key,name])=>`<label><input type="checkbox" data-category="${key}" checked><i style="background:#${BLIND_COLORS[key].toString(16).padStart(6,'0')}"></i>${name}<b data-count="${key}"></b></label>`).join('')}</div>
@@ -165,7 +163,7 @@ export function mountTask3UI({app,city,model,scene,camera,controls,renderer,sens
   }).finally(()=>{bookRequest=null;});
  }
  function refreshRules(){
-  if(activeTab!=='rules')return;
+  if(activeTab!=='rules'){ruleView=null;return;}
   if(!ruleBook){
    rulesPane.textContent='正在读取通用规则…';
    loadRuleBook().then(refreshRules).catch(error=>{rulesPane.textContent=error.message+'。';const retry=document.createElement('button');retry.textContent='重试';retry.onclick=refreshRules;rulesPane.append(retry);});
@@ -173,8 +171,10 @@ export function mountTask3UI({app,city,model,scene,camera,controls,renderer,sens
   }
   const current=busy||constraintsInvalid||scheduler.getState().staleResult?null:plan;
   const buildings=activeBuildings();
-  if(ruleView&&ruleView.plan===current&&ruleView.report===report&&ruleView.buildings===buildings)return;
-  ruleView={plan:current,report,buildings};renderRuleBook(rulesPane,ruleBook,current?report:null,current,previousInputs,run,buildings);
+  if(ruleView&&ruleView.plan===current&&ruleView.report===report&&ruleView.buildings===buildings&&
+    ruleView.run===run&&ruleView.runId===run?.runId&&ruleView.previous===previousInputs)return;
+  ruleView={plan:current,report,buildings,run,runId:run?.runId,previous:previousInputs};
+  renderRuleBook(rulesPane,ruleBook,current?report:null,current,previousInputs,run,buildings);
  }
  function mobileInput(basePlan){
   return {site:getSite?.()??null,baseURL:new URL('./',location.href).href,
@@ -182,7 +182,7 @@ export function mountTask3UI({app,city,model,scene,camera,controls,renderer,sens
  }
  const fleet=mountFleetPanel(mobilePane,()=>{
   const basePlan=mobileSnapshots.get(plan?.id)?.plan??plan,condition=$('task3-condition').value,coverageRow=basePlan?.coverage?.[conditionIndex()];
-  return {basePlan,summary:plan?.derivation?.conditionId===condition?plan.derivation:null,planId:plan?.id,runId:run?.runId,
+  return {basePlan,equipment:report?.equipment,summary:plan?.derivation?.conditionId===condition?plan.derivation:null,planId:plan?.id,runId:run?.runId,
    fresh:!!report&&!busy&&!constraintsInvalid&&!mapSwitching&&!scheduler.getState().staleResult,pending:mobilePending,condition,
    name:[getSite?.()?.label??report?.sceneName??'当前地图',plan?.name,report?.conditions.find(c=>c.id===condition)?.name].filter(Boolean).join(' · '),
    blindSamples:report&&coverageRow?report.sampling.samples.filter((sample,index)=>coverageRow[index]===0).map(sample=>({id:sample.id,position:[...sample.position],core:!!sample.core,weight:sample.weight})):[],
@@ -218,14 +218,8 @@ export function mountTask3UI({app,city,model,scene,camera,controls,renderer,sens
  for(const btn of panel.querySelectorAll('.task3-tabs button'))btn.onclick=()=>{activeTab=btn.dataset.tab;activeSub=TABS[activeTab].subs[0]?.[0]??null;applyTab();};
  subnav.addEventListener('click',event=>{const b=event.target.closest('[data-sub]');if(!b)return;activeSub=b.dataset.sub;applyTab();});
  const setStatus=(text,tone='')=>{const status=$('task3-status-side');status.textContent=text;status.dataset.tone=tone;};
- function renderEquipmentSelection(equipmentSnapshot=sensors.getEquipmentSnapshot()){
-  const equipment=$('task3-equipment');
-  let presetIds;
-  try{presetIds=resolveTask3EquipmentSelection(equipmentSnapshot);}
-  catch(error){equipment.textContent=error.message;return;}
-  const names=new Map((equipmentSnapshot.selectedEquipment??[]).map(({presetId,name})=>[presetId,name]));
-  equipment.replaceChildren(...presetIds.map(id=>{const preset=PRESETS.find(p=>p.id===id),row=document.createElement('div');row.className='task3-equip';row.dataset.presetId=id;row.textContent=`${TYPES[preset.type]} · ${names.get(id)??preset.name}`;return row;}));
- }
+ const costsForm=equipmentInputs($('task3-equipment'),$('task3-costs'));
+ function renderEquipmentSelection(snapshot=sensors.getEquipmentSnapshot()){costsForm.render(snapshot);}
  let report=null,run=null,originalRun=null,worker=null,busy=false,plan=null,blindMeshes={},deviceMeshes=[],deviceDisplay=createDeviceDisplayMap(),mobileSnapshots=new Map(),mobileRequestId=0,mobilePending=false,mobileReportRequestId=null,activePipelineRequest=null,lastRequestSnapshot=null,threatConfigs=structuredClone(DEFAULT_THREAT_CONFIGS);
  let task3SceneKey='recon',constraintsInvalid=false,explanationExporting=false;
  let lastPlanChatStatus;
@@ -309,7 +303,7 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
   }
  }
  function disposeCustomEditVisuals(){
-  for(const child of [...customEditLayer.children]){child.traverse(object=>{object.geometry?.dispose();if(Array.isArray(object.material))object.material.forEach(material=>material.dispose());else object.material?.dispose();});customEditLayer.remove(child);}
+  for(const child of [...customEditLayer.children]){child.traverse(object=>{if(object.isSprite){object.material.map?.dispose();object.material.dispose();return;}object.geometry?.dispose();if(Array.isArray(object.material))object.material.forEach(material=>material.dispose());else object.material?.dispose();});customEditLayer.remove(child);}
   customEditLayer.visible=false;
  }
  function drawCustomEdit(){
@@ -512,7 +506,7 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
  function destroyLayer(){
   deviceDemo.stop();deviceHover.hide();deviceHover.closePin();resetCustomEditing();stopThreatPlayback();
   for(const child of [...layer.children]){
-   child.traverse(object=>{object.geometry?.dispose();if(Array.isArray(object.material))object.material.forEach(material=>material.dispose());else object.material?.dispose();});
+   child.traverse(object=>{if(object.isSprite){object.material.map?.dispose();object.material.dispose();return;}object.geometry?.dispose();if(Array.isArray(object.material))object.material.forEach(material=>material.dispose());else object.material?.dispose();});
    layer.remove(child);
   }
   blindMeshes={};deviceMeshes=[];deviceById.clear();deviceMeshById.clear();updateLayerVisibility();
@@ -527,7 +521,9 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
   for(const group of positionGroups.values())if(group.length>1){const radius=group.length===2?26:25/Math.sin(Math.PI/group.length);for(const [slot,index] of group.entries()){const angle=slot/group.length*Math.PI*2;markerPositions[index][0]+=Math.cos(angle)*radius;markerPositions[index][2]+=Math.sin(angle)*radius;}}
   for(const [index,d] of plan.devices.entries()){
    const display=deviceDisplay.details(d.id),deployment=d.deployment??plan.sites[index]??null,mobile=d.mobileRepair?.platform==='police-car'||deployment?.deployment==='police-car';
-   const geometry=mobile?new THREE.ConeGeometry(25,46,4):new THREE.SphereGeometry(22,10,7),material=new THREE.MeshBasicMaterial({color:mobile?0xff9f5a:COLORS[d.type],depthTest:false}),mesh=new THREE.Mesh(geometry,material);
+   const mesh=new THREE.Mesh(new THREE.SphereGeometry(22,10,7),new THREE.MeshBasicMaterial({color:COLORS[d.type],depthTest:false,visible:!mobile}));
+   // Keep the same picking area and halo transform as other devices.
+   if(mobile)mesh.add(policeMarker().marker);
    mesh.position.fromArray(markerPositions[index]);mesh.name=deviceDisplay.nameOf(d.id);mesh.userData={deviceId:d.id,deviceType:d.type,deployment,actualPosition:[...d.position],displayName:display.displayName,typeName:display.typeName,modelName:display.modelName,isMobile:mobile};
    const halo=new THREE.Mesh(new THREE.RingGeometry(32,43,24),new THREE.MeshBasicMaterial({color:0xff675b,transparent:true,opacity:.8,depthTest:false,side:THREE.DoubleSide}));halo.visible=false;mesh.add(halo);mesh.userData.halo=halo;layer.add(mesh);deviceMeshes.push(mesh);
    halo.material.opacity=0;deviceById.set(d.id,d);deviceMeshById.set(d.id,mesh);
@@ -725,7 +721,27 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
   if(enabled&&playbackVisuals.targets[0])focus(playbackVisuals.targets[0].position,1600);
  }
  th$('threat-track').onclick=()=>setThreatTracking(!threatTracking);
+ function renderMobileNotes(){
+  const notes=$('task3-plan-mobile-notes');
+  notes.replaceChildren();
+  for(const item of report.plans){
+   const section=document.createElement('section');
+   section.className='task3-mobile-note';section.dataset.planId=item.id;section.hidden=item.id!==plan.id;
+   const title=document.createElement('strong'),body=document.createElement('p');
+   title.textContent=item.name.split(' · ')[0]+' · 警车部署说明';
+   body.textContent='普通设备计入原方案。警车是本方案的可选追加项，费用单列，不改变原排名。切换方案后需重新启用。';
+   const note=document.createElement('p');
+   note.textContent='补盲只统计当前工况下新增覆盖的采样点，未覆盖的点仍计为盲区。日常调度中，曾经到访的点不一定在同一时刻全部覆盖。即使剩余点为零，也只代表本次采样结果。';
+   section.append(title,body,note);
+   if(item.derivation?.message){
+    const result=document.createElement('p');result.textContent=item.derivation.message;section.append(result);
+   }
+   notes.append(section);
+   if(item.id===plan.id)$('task3-mobile-note').replaceChildren(...[title,body,note].map(node=>node.cloneNode(true)));
+  }
+ }
  function renderPlans(){
+  renderMobileNotes();
   const t=report.comparison,table=document.createElement('table');table.className='task3-table';
   table.innerHTML=`<thead><tr><th>精简版导出</th><th>排名</th><th>方案</th><th>设备</th><th>覆盖完整性</th><th>盲区占比</th><th>成本*</th><th>可行性</th><th>EMC</th><th>得分</th></tr></thead>`;
   const tbody=document.createElement('tbody');
@@ -742,7 +758,7 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
   else rows.push(['方案成本',`${plan.cost.toFixed(1)} 相对单位`]);
   for(const [k,v] of rows){const d=document.createElement('div');d.className='sensor-metric';d.innerHTML=`<span>${k}</span><strong>${v}</strong>`;$('task3-plan-detail').append(d);}
   const devices=document.createElement('table');devices.className='task3-table task3-device-table';devices.innerHTML='<thead><tr><th>设备</th><th>类型</th><th>型号</th><th>部署</th></tr></thead>';
-  const deviceRows=document.createElement('tbody');for(const [index,entry] of deviceDisplay.entries.entries()){const tr=document.createElement('tr'),mobile=plan.devices[index].mobileRepair?.platform==='police-car';tr.innerHTML=`<td><label class="task3-device-choice"><input type="checkbox">${entry.displayName}</label></td><td>${entry.typeName}</td><td>${entry.modelName}</td><td>${mobile?'警车移动部署':'原方案'}</td>`;const checkbox=tr.querySelector('input');checkbox.dataset.deviceId=plan.devices[index].id;checkbox.setAttribute('aria-label',`选择 ${entry.displayName} 部署解释`);checkbox.checked=selectedDevices.has(plan.devices[index].id);deviceRows.append(tr);}devices.append(deviceRows);$('task3-device-list').replaceChildren(devices);
+  const deviceRows=document.createElement('tbody');for(const [index,entry] of deviceDisplay.entries.entries()){const tr=document.createElement('tr'),mobile=plan.devices[index].mobileRepair?.platform==='police-car';tr.innerHTML=`<td><label class="task3-device-choice"><input type="checkbox">${entry.displayName}</label></td><td>${entry.typeName}</td><td></td><td>${mobile?'警车移动部署':'原方案'}</td>`;tr.cells[2].textContent=entry.modelName;const checkbox=tr.querySelector('input');checkbox.dataset.deviceId=plan.devices[index].id;checkbox.setAttribute('aria-label',`选择 ${entry.displayName} 部署解释`);checkbox.checked=selectedDevices.has(plan.devices[index].id);deviceRows.append(tr);}devices.append(deviceRows);$('task3-device-list').replaceChildren(devices);
   for(const id of selectedDevices)if(!plan.devices.some(d=>d.id===id))selectedDevices.delete(id);updateExplanationButton();
   const threatBox=$('task3-threat-summary');threatBox.replaceChildren();
   const threatRows=Object.entries(report.threatsByPlan?.[plan.id]??{}).filter(([,record])=>record?.summary);
@@ -929,7 +945,7 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
  function controlsEnabled(){
   if(busy){deviceDemo.stop();deviceHover.closePin();}
   $('task3-run-side').disabled=busy||mapSwitching;$('task3-cancel-side').disabled=!busy;for(const id of ['task3-plan','task3-condition'])$(id).disabled=busy||!report;
-  $('task3-custom-route').disabled=busy||constraintsInvalid||!!getSite?.()?.custom;$('task3-mobile-repair').disabled=busy||!report||constraintsInvalid;updatePdfVisibility();updateExplanationButton();
+  $('task3-custom-route').disabled=busy||constraintsInvalid||!!getSite?.()?.custom;$('task3-mobile-repair').disabled=busy||!report||constraintsInvalid||scheduler.getState().staleResult;updatePdfVisibility();updateExplanationButton();
  }
  function mobileFail(text){worker?.terminate();worker=null;busy=false;mobilePending=false;mobileReportRequestId=null;mobileRequestId++;$('task3-mobile-repair').checked=false;restoreMobileRepair();setMobileStatus(`移动补盲失败：${text}`,'error');setStatus('移动补盲未完成，已保留原方案。','error');controlsEnabled();renderAll();publishSimulation();}
  function clearMobileRepairState(){
@@ -995,7 +1011,7 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
   const size=`东西 ${scope.widthM.toFixed(0)} m × 南北 ${scope.depthM.toFixed(0)} m`;status.dataset.tone=scope.clipped?'warning':'';
   status.textContent=scope.clipped?`地形数据未覆盖全部请求范围，已按有效区域裁切（${size}）；仅计算有数据的区域，不外推覆盖。`:`本次范围：${size}。采样与覆盖未外推无数据区域。`;
  }
- function renderAll(){renderThreatConfig();refreshRules();fleet.refresh();deviceDisplay=createDeviceDisplayMap(plan.devices);renderScopeStatus();renderPlans();renderEmc();drawCommon();updateDiagnostics();}
+ function renderAll(){renderThreatConfig();refreshRules();fleet.refresh();deviceDisplay=createDeviceDisplayMap(plan.devices,report.equipment);renderScopeStatus();renderPlans();renderEmc();drawCommon();updateDiagnostics();}
  // 飞行模块由 planning/ui.js 独立维护，任务三只负责推演与工况数据。
  function publishSimulation(){}
  function startPipeline({requestId,updateReason}){
@@ -1018,15 +1034,15 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
   let snapshot;
   try{
    const spacing=parseTask3Spacing(spacingInput.value),custom=scopeWidthM!==2400||scopeDepthM!==2400;
-   const costs=Object.fromEntries([...app.querySelectorAll('#task3-costs input')].map(input=>[input.dataset.cost,Number(input.value)]));
+   const equipmentSnapshot=sensors.getEquipmentSnapshot(),presetIds=resolveTask3EquipmentSelection(equipmentSnapshot);
+   const {costs,modelCosts}=costsForm.read(equipmentSnapshot);
    const radius=$('task3-core-radius'),coreRadius=radius.valueAsNumber;
    radius.setAttribute('aria-invalid',String(!radius.validity.valid));
    if(!radius.validity.valid)throw Error('核心区半径必须在 100 至 3000 米之间。');
    const customSite=getSite?.()?.custom;
    const normalizedThreatConfigs=customSite?DEFAULT_THREAT_CONFIGS:resolveThreatConfigs();
    if(!customSite)threatConfigs=structuredClone(normalizedThreatConfigs);
-   const settings=resolveTask3Settings({buildingExclusions:buildingSelector.snapshot(),scope:custom?'custom':'core',scopeWidthM,scopeDepthM,spacing,heights:[30,60,100],siteSpacing:500,maxSites:192,maxDevices:Number($('task3-max-devices').value),budget:Number($('task3-budget').value),costs,threatConfigs:normalizedThreatConfigs,coreRadius,coreWeight:3,marginReserveDb:3});
-   const equipmentSnapshot=sensors.getEquipmentSnapshot(),presetIds=resolveTask3EquipmentSelection(equipmentSnapshot);
+   const settings=resolveTask3Settings({buildingExclusions:buildingSelector.snapshot(),scope:custom?'custom':'core',scopeWidthM,scopeDepthM,spacing,heights:[30,60,100],siteSpacing:500,maxSites:192,maxDevices:Number($('task3-max-devices').value),budget:Number($('task3-budget').value),costs,modelCosts,threatConfigs:normalizedThreatConfigs,coreRadius,coreWeight:3,marginReserveDb:3});
    snapshot=createTask3RequestSnapshot({settings,weights,presetIds,equipmentSnapshot,scenarioSnapshot:sensors.getScenarioSnapshot(),planTypes});
   }catch(error){
    if(/网格间距/.test(error.message)){spacingInput.setAttribute('aria-invalid','true');if(updateReason.includes('手动'))spacingInput.focus();}
@@ -1048,7 +1064,7 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
  },onModeChange:active=>{
   if(active){deviceDemo.stop();deviceHover.closePin();}
   $('task3-building-select').setAttribute('aria-pressed',String(active));
-  $('task3-building-select').textContent=active?'退出建筑选择':'建筑权重 · 选择建筑';
+  $('task3-building-select').textContent=active?'退出建筑选择':'选择禁止部署建筑';
   app.classList.toggle('task3-building-selecting',active);onMapPickMode?.(active);updateDiagnostics();
   const navigation=app.querySelector('.navigation');if(navigation)navigation.textContent=active?'左键选择 / 涂选 · 右键旋转 · 滚轮缩放':'左键旋转 · 右键平移 · 滚轮缩放';
  }});
@@ -1105,7 +1121,7 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
  const markInputsChanged=()=>{if(customPending)resetCustomEditing();playbackInvalidated=true;if(threatPlaying||pendingThreatKey)stopThreatPlayback();scheduler.markStale();controlsEnabled();updateDiagnostics();};
  sensors.subscribeEquipmentChanges(snapshot=>{renderEquipmentSelection(snapshot);markInputsChanged();});
  sensors.subscribeScenarioChanges(markInputsChanged);
- const pipelineInputSelector='#task3-scope-width,#task3-scope-depth,#task3-spacing,#task3-budget,#task3-max-devices,#task3-core-radius,#task3-weights input,#task3-costs input,#task3-plan-types input,#task3-threat-count,#task3-threat-azimuths,#task3-threat-agl,#task3-threat-speed';
+ const pipelineInputSelector='#task3-scope-width,#task3-scope-depth,#task3-spacing,#task3-budget,#task3-max-devices,#task3-weights input,#task3-core-radius,#task3-costs input,#task3-plan-types input,#task3-threat-count,#task3-threat-azimuths,#task3-threat-agl,#task3-threat-speed';
  panel.addEventListener('input',event=>{
   if(event.target.id==='task3-core-radius')event.target.setAttribute('aria-invalid',String(!event.target.validity.valid));
   if(event.target.matches(pipelineInputSelector))markInputsChanged();
@@ -1138,7 +1154,7 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
  $('task3-weights-defaults').onclick=()=>{
   stopBuildingSelection();buildingSelector.clear();
   for(const input of app.querySelectorAll('#task3-weights input'))input.value=METRIC_WEIGHTS[input.dataset.weight];
-  const COST_DEFAULTS={radar:12,radio:5,optical:4,acoustic:2};for(const input of app.querySelectorAll('#task3-costs input'))input.value=COST_DEFAULTS[input.dataset.cost];
+  costsForm.reset(sensors.getEquipmentSnapshot());
   markInputsChanged();
  };
  $('task3-plan').onchange=()=>{resetCustomEditing();selectedDevices.clear();restoreMobileRepair();$('task3-mobile-repair').checked=false;setMobileStatus('已切换方案并清理移动补盲，可按当前方案重新启用。');plan=report.plans.find(p=>p.id===$('task3-plan').value);renderAll();publishSimulation();setStatus(`已切换到「${plan.name}」：地图、盲区、EMC、方案详情已同步更新。`);};
@@ -1304,7 +1320,7 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
   previousInputs=null;ruleView=null;appliedWeather=sensors.getScenarioSnapshot().environment;report=null;run=null;originalRun=null;plan=null;deviceDisplay=createDeviceDisplayMap();mobileSnapshots=new Map();mobilePending=false;busy=false;pendingThreatKey=null;threatFrameIndex=0;threatFrameTime=0;scheduler.cancel();
   setThreatTracking(false);stopThreatPlayback();destroyLayer();rebuildThreatGround();
   $('task3-mobile-repair').checked=false;setMobileStatus('完成推演后可启用移动补盲。');
-  for(const id of ['task3-plans-table','task3-plan','task3-plan-detail','task3-device-list','task3-emc','task3-condition','task3-blind-compare','task3-blind-list'])$(id).replaceChildren();
+  for(const id of ['task3-plans-table','task3-plan','task3-plan-detail','task3-plan-mobile-notes','task3-mobile-note','task3-device-list','task3-emc','task3-condition','task3-blind-compare','task3-blind-list'])$(id).replaceChildren();
   for(const count of panel.querySelectorAll('#task3-blind-legend [data-count]'))count.textContent='';
   const scopeStatus=$('task3-scope-status');
   scopeStatus.textContent='生成方案后显示当前场景范围。';scopeStatus.dataset.tone='';

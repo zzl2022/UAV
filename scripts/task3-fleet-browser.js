@@ -38,7 +38,7 @@ try{
  if(!url){
   api=await startCurrentApi();process.env.CAPABILITY_API_URL=api.url;
   if(process.argv.includes('--preview'))server=await preview({root,preview:{host:'127.0.0.1',port:0}});
-  else{server=await createServer({root,server:{host:'127.0.0.1',port:0},logLevel:'error'});await server.listen();}
+  else{server=await createServer({root,server:{host:'127.0.0.1',port:0,hmr:false},logLevel:'error'});await server.listen();}
   url='http://127.0.0.1:'+server.httpServer.address().port;
  }
  await page.goto(url+'/?intro=0&demo=0');
@@ -52,8 +52,14 @@ try{
  await page.locator('#toggle-deployment').click();
  const menu=page.locator('#ac8-deployment-menu');
  async function open(id){
-  if(await menu.locator('.ac8-hud-back').isVisible())await menu.locator('.ac8-hud-back').click();
+  // The back button may still be fading after the menu has returned to its list.
+  await page.waitForFunction(()=>window.__ac8DeploymentMenu?.isOpen());
+  if(await page.evaluate(()=>window.__ac8DeploymentMenu.isDetail())){
+   await menu.locator('.ac8-hud-back').click();
+   await page.waitForFunction(()=>!window.__ac8DeploymentMenu.isDetail());
+  }
   await menu.locator('[data-page="'+id+'"]').click();
+  await page.waitForFunction(id=>window.__ac8DeploymentMenu.active()===id,id);
  }
  await open('input');
  await page.locator('#task3-max-devices').fill('4');

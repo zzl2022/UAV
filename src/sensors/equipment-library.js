@@ -93,7 +93,13 @@ export function equipmentLibrarySnapshot(entries,findProfile){
     selectedEquipment.push({presetId,profileId:profile.presetId,type:profile.type,name:profile.name});
     profiles.push(presetId===profile.presetId?profile:{...profile,presetId,name:catalogModel(presetId).name});
   }
-  return {schema:CATALOG_SCHEMA,profiles,selectedEquipment,selectedPresetIds:[...selected.keys()]};
+  const active=new Set(selectedEquipment.map(item=>item.profileId));
+  const inactiveEquipment=entries.filter(item=>!active.has(item.presetId)).map(({presetId,type,name})=>{
+    const profile=findProfile(presetId);
+    const reason=!profile||profile.type!==type?'参数缺失或类型不符':catalogModel(presetId).catalogOnly?'暂无推演模型':'同一预设采用最近更新的型号';
+    return {profileId:presetId,type,name,reason};
+  });
+  return {schema:CATALOG_SCHEMA,profiles,selectedEquipment,selectedPresetIds:[...selected.keys()],inactiveEquipment};
 }
 
 export function equipmentLibrarySummary(profile){

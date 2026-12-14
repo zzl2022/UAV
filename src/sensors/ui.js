@@ -1,6 +1,7 @@
+import {TARGET_FORM_FIELDS} from './target-profiles.js';
 import {PHYSICS_FIELDS} from './physics.js';
 import * as THREE from 'three';
-import {PRESETS,TYPES,fieldsFor,ENV_FIELDS,TARGET_FIELDS,createDevice,EQUIPMENT_SOURCE} from './presets.js';
+import {PRESETS,TYPES,fieldsFor,ENV_FIELDS,createDevice,EQUIPMENT_SOURCE} from './presets.js';
 import {MODEL_VERSION,evaluate,validateScenario,validateDevice,validateTarget,validateEnvironment,opticalFov} from './engine.js';
 import {createSceneQuery} from './scene.js';
 import './ui.css';
@@ -92,7 +93,7 @@ export function mountSensorUI({app,scene,camera,controls,renderer,model,city,wor
   else{$('equipment-position').replaceChildren();$('equipment-parameters').replaceChildren();}
   $('equipment-pick-device').disabled=!device;$('equipment-focus').disabled=!device;
   numericFields($('equipment-target-position'),positionValues(state.target.position),positionFields,'target-position');
-  numericFields($('equipment-target'),state.target,{...TARGET_FIELDS,acousticFrequencyHz:{label:'目标主声频',unit:'Hz',min:20,max:20000,step:10}},'target');
+  numericFields($('equipment-target'),state.target,{...TARGET_FORM_FIELDS,acousticFrequencyHz:{label:'目标主声频',unit:'Hz',min:20,max:20000,step:10}},'target');
   numericFields($('equipment-environment'),state.environment,ENV_FIELDS,'environment');
   $('equipment-emitting').checked=state.target.emitting;$('equipment-optical-mode').value=state.target.opticalMode;
   $('equipment-remove').disabled=!device;

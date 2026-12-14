@@ -133,10 +133,16 @@ test('关联数使用去重真实 ID，单条证据变化不污染固定资源�
  delete p.coverageContributions['test-1'];assert.equal(lookup().R01.deviceIds.length,27);assert.equal(lookup().R08.deviceIds.length,28);assert.equal(both.R02.status,'缺少对照运行');
 });
 
-test('规则面板展示真实案例 runId；缺对照的零关联不冒充案例',()=>{
+test('规则面板仅展示两组设备，缺对照时不冒充本轮匹配',()=>{
  class FakeNode{
   constructor(tag){this.tagName=tag;this.children=[];this.dataset={};this.textContent='';this.className='';}
   append(...nodes){this.children.push(...nodes);}
+  querySelectorAll(){return [];}
+  child(tag){const node=new FakeNode(tag);this.append(node);return node;}
+  createTHead(){return this.child('thead');}
+  createTBody(){return this.child('tbody');}
+  insertRow(){return this.child('tr');}
+  insertCell(){return this.child('td');}
   replaceChildren(...nodes){this.children=[...nodes];}
  }
  const previousDocument=globalThis.document;globalThis.document={createElement:tag=>new FakeNode(tag)};
@@ -145,9 +151,17 @@ test('规则面板展示真实案例 runId；缺对照的零关联不冒充案�
   const legacyBook=structuredClone(book);delete legacyBook.displayRules;
   renderRuleBook(pane,legacyBook,r,p,null,run);
   const sections=pane.children.filter(node=>node.className==='task3-rule');assert.equal(sections.length,9);
-  const text=node=>[node.textContent,...node.children.map(text)].join('\n'),byId=id=>text(sections.find(node=>node.children[0].textContent.startsWith(id)));
-  assert.match(byId('R01'),/已匹配 · 案例 runId：run-current/);assert.match(byId('R01'),/关联设备（3）/);
-  assert.match(byId('R02'),/缺少对照运行 · 本轮 runId：run-current · 未形成匹配案例/);assert.match(byId('R02'),/本轮关联设备为 0；此状态不构成已验证案例/);assert.doesNotMatch(byId('R02'),/案例 runId：run-current/);
+  const text=node=>[node.textContent,...node.children.map(text)].join('\n'),byId=id=>text(sections.find(node=>node.dataset.ruleId===id));
+  for(const section of sections){
+   assert.deepEqual(section.children.map(child=>child.tagName),['h4','p','details','div']);
+   assert.equal(section.children[2].className,'rule-history');
+   assert.equal(section.children[3].className,'rule-current');
+   assert.doesNotMatch(text(section),/runId|适用名单|归档编号/);
+  }
+  assert.match(byId('R01'),/本轮匹配的设备（3）/);
+  assert.match(byId('R01'),/布设建筑/);
+  assert.match(byId('R02'),/本轮匹配的设备（0）/);
+  assert.match(byId('R02'),/缺少对照运行/);
  }finally{if(previousDocument===undefined)delete globalThis.document;else globalThis.document=previousDocument;}
 });
 
