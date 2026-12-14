@@ -15,7 +15,7 @@ import {emcAnalysis,emcVerdictText,distance3D} from './emc.js';
 import {coverageBands} from './coverage-figure.js';
 import {createRun,finalizeRun} from './runs.js';
 import {TASK3_VERSION,METRIC_WEIGHTS,EQUIPMENT_FACTS,EQUIPMENT_CHANNELS_GHZ,EMC_RULES} from './constants.js';
-import {TASK3_DEFAULT_SETTINGS,resolveTask3Settings,createScopeMetadata} from './scope.js';
+import {TASK3_DEFAULT_SETTINGS,resolveTask3Settings,createScopeMetadata,modelCost} from './scope.js';
 import {createDeploymentExclusion,createDeploymentExclusionEvidence} from './building-constraints.js';
 import {collectDecisionEvidence} from './decision-evidence.js';
 import {withinTypeLimit} from '../planning/deployment-controls.js';
@@ -58,7 +58,7 @@ export function generateCandidatesWithEquipment(city,query,settings,sampling,pre
   const device=applyEquipmentProfile(createDevice(presetId,`task3-${index+1}-${presetId}-${pitch}`,site.position),equipmentProfiles);
   if(device.type==='radar'){device.parameters.pitch=pitch;device.parameters.frequencyGHz=modelChannel(presetId,index);} // X/Ku 带内既有模型频道
   if(['optical','acoustic'].includes(device.type))device.parameters.heading=(angles(device.position,bounds.core).azimuth+(settings.headingOffsetDeg??0)+360)%360;
-  candidates.push({device,site,cost:settings.costs[device.type]+site.installationProxy*0.2});
+  candidates.push({device,site,cost:modelCost(settings,device)+site.installationProxy*0.2});
  }
  return {candidates,sites};
 }
@@ -175,6 +175,11 @@ export function remediateEmcConflicts({devices,sites=[],candidates=[],indices=nu
 
 export async function runTask3Pipeline({city,query,settings={...TASK3_DEFAULT_SETTINGS},environment={...DEFAULT_ENV},target={...DEFAULT_TARGET},weights={...METRIC_WEIGHTS},presetIds=PRESETS.map(p=>p.id),equipmentSnapshot=null,progress=()=>{},yieldTask=async()=>{},withThreatFrames=true,planTypes=null,warningPlanIds=[]}){
  const equipmentProfiles=resolveEquipmentProfiles(equipmentSnapshot);
+ const selection=new Map((equipmentSnapshot?.selectedEquipment??[]).map(item=>[item.presetId,item]));
+ if(equipmentSnapshot?.selectedEquipment)for(const id of presetIds){
+  const entry=selection.get(id);
+  if(!entry||!equipmentProfiles.has(id)||entry.type!==equipmentProfiles.get(id).type)throw Error('已选型号与保存参数不一致，请重新加入装备库。');
+ }
  settings=resolveTask3Settings(settings);
  const exclusion=createDeploymentExclusion(city,settings);
  if(settings.buildingExclusions)settings={...settings,buildingExclusions:{...settings.buildingExclusions,buildingIds:exclusion.buildingIds}};
@@ -218,7 +223,7 @@ export async function runTask3Pipeline({city,query,settings={...TASK3_DEFAULT_SE
     const direction=angles(position,p.position),device=applyEquipmentProfile(createDevice(repairPreset,`task3-repair-${repairSites+1}`,position),equipmentProfiles),idealPitch=Math.max(-60,Math.min(0,direction.elevation-30));device.parameters.pitch=settings.radarPitchesDeg?[...settings.radarPitchesDeg].sort((a,b)=>Math.abs(a-idealPitch)-Math.abs(b-idealPitch))[0]:idealPitch;device.parameters.frequencyGHz=modelChannel(repairPreset,repairSites);
     const context=query.trace(position,p.position);if(!context.known||context.blocked)continue;
     if(conditions.every(condition=>{const result=evaluate(device,{...target,position:p.position,...condition.target},condition.environment,context);return result.status==='within-model'&&result.marginDb>=settings.marginReserveDb;})){
-     found={device,site:{id:`repair-site-${repairSites+1}`,position,buildingId,mountKind:'repair',supportY:surface,mountHeightM:mount,aboveGroundM:position[1]-ground,name:'残余盲点邻近补点',installationProxy:1+(surface-ground+mount-2)/100,installation:`实际网格表面上方 ${mount} m，补点施工条件未实测`},cost:settings.costs.radar+(1+(surface-ground+mount-2)/100)*0.2};break;
+     found={device,site:{id:`repair-site-${repairSites+1}`,position,buildingId,mountKind:'repair',supportY:surface,mountHeightM:mount,aboveGroundM:position[1]-ground,name:'残余盲点邻近补点',installationProxy:1+(surface-ground+mount-2)/100,installation:`实际网格表面上方 ${mount} m，补点施工条件未实测`},cost:modelCost(settings,device)+(1+(surface-ground+mount-2)/100)*0.2};break;
     }
    }if(found)break;}
    if(found){candidates.push(found);await evaluateCandidates({candidates:[found],sampling,conditions,settings,environment,target,query,progress:()=>{},yieldTask}).then(r=>{for(const [k,v] of r.entries())contexts.set(k,v);});repairSites++;}
@@ -365,7 +370,10 @@ export async function runTask3Pipeline({city,query,settings={...TASK3_DEFAULT_SE
  const recommended=plans.find(p=>p.id===scoring.recommendedId),threats=threatsByPlan[recommended.id];Object.assign(finishStage('threats'),threatStats);
  // ⑤ EMC 校核结论已在 ③ 计算，此处仅汇总阶段完成信号
  beginStage('emc');progress({stage:'emc',completed:1,total:1});finishStage('emc');
- const report={version:TASK3_VERSION,createdAt:new Date().toISOString(),settings:structuredClone(settings),scope,weights,equipment:PRESETS.filter(p=>presetIds.includes(p.id)).map(p=>({id:p.id,name:p.name,type:p.type})),environment:structuredClone(environment),target:structuredClone(target),origin:city.metadata.origin,inputHashes:city.metadata.sources,sampling,conditions:conditions.map(({id,name})=>({id,name})),candidateCount:candidates.length,siteCount:sites.length,plans,blindspots,scoring,comparison:table,threats,threatsByPlan,emc:emcReports,recommendedId:scoring.recommendedId,deploymentStatus:scoring.recommendationStatus,durationMs:Date.now()-start,performance:{stages:stagePerformance},limitations:['覆盖率仅针对所列有效空域采样点，不是连续空间无盲区证明。','盲区四分类为几何归因初值，阈值将按多轮仿真统计校订。','威胁推演为运动学逐帧模型，检出全部来自感知模型实判；蜂群容量溢出如实计数。','EMC 为工程代理规则，非频谱合规认证；自动处置仅使用既有模型离散频道和真实候选点，处置后的实际载频/位置已按同一感知模型重算受影响覆盖。','成本为相对成本单位，非人民币报价；施工可行性为重量/尺寸/架设方式/安装高度代理，未实测。']};
+ const report={version:TASK3_VERSION,createdAt:new Date().toISOString(),settings:structuredClone(settings),scope,weights,equipment:presetIds.map(id=>{
+  const p=PRESETS.find(item=>item.id===id),entry=selection.get(id);
+  return {id,name:entry?.name??p.name,type:p.type,...(entry?{profileId:entry.profileId}:{})};
+ }),environment:structuredClone(environment),target:structuredClone(target),origin:city.metadata.origin,inputHashes:city.metadata.sources,sampling,conditions:conditions.map(({id,name})=>({id,name})),candidateCount:candidates.length,siteCount:sites.length,plans,blindspots,scoring,comparison:table,threats,threatsByPlan,emc:emcReports,recommendedId:scoring.recommendedId,deploymentStatus:scoring.recommendationStatus,durationMs:Date.now()-start,performance:{stages:stagePerformance},limitations:['覆盖率仅针对所列有效空域采样点，不是连续空间无盲区证明。','盲区四分类为几何归因初值，阈值将按多轮仿真统计校订。','威胁推演为运动学逐帧模型，检出全部来自感知模型实判；蜂群容量溢出如实计数。','EMC 为工程代理规则，非频谱合规认证；自动处置仅使用既有模型离散频道和真实候选点，处置后的实际载频/位置已按同一感知模型重算受影响覆盖。','成本为相对成本单位，非人民币报价；施工可行性为重量/尺寸/架设方式/安装高度代理，未实测。']};
  if(scope.clipped)report.limitations.push(scope.note);
  enrichReport(report,city); // 复用 areaEstimates/typeCounts
  // 规则提炼输入：候选池覆盖统计（类型/相对高度/覆盖数）与推荐方案分层盲区，供 rules.js 基于多轮数据统计阈值。

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {resolveTask3Settings} from '../src/task3/scope.js';
 import {createDevice} from '../src/sensors/presets.js';
 import {angles} from '../src/sensors/engine.js';
 import {defaultProfile} from '../src/sensors/equipment-catalog.js';
@@ -66,4 +67,30 @@ test('同预设装备选用最近更新的库条目，自定义参数注入真�
  assert.equal(device.parameters.maxRange,7123);
  assert.equal(device.physics.peakPowerW,3333);
  assert.deepEqual(equipmentLibrarySnapshot(items.filter(item=>item.type!=='radar'),id=>profiles.get(id)).selectedPresetIds,['radio-mini']);
+});
+
+test('同类不同型号的相对成本独立，未覆盖的型号沿用类别默认值',()=>{
+ const sampling={bounds:{west:-75,east:75,south:-75,north:75,core:[100,50,100]}};
+ const modelCosts={'radio-mini':3.25,'radio-tdoa':6.75};
+ const input=resolveTask3Settings({...settings,modelCosts});
+ const {candidates}=generateCandidatesWithEquipment(city,query,input,sampling,['radio-mini','radio-tdoa','radio-x1c']);
+ assert.equal(new Set(candidates.map(c=>c.device.presetId)).size,3);
+ for(const {cost,site,device} of candidates){
+  assert.equal(cost,(modelCosts[device.presetId]??settings.costs.radio)+site.installationProxy*.2);
+ }
+ for(const price of [0,101,NaN,Infinity,'5'])assert.throws(()=>resolveTask3Settings({...settings,modelCosts:{'radio-mini':price}}),/型号成本/);
+});
+
+test('同一轮的清单、报告名称和选中型号严格对齐，缺少参数时拒绝回退',async()=>{
+ const base=defaultProfile('radio-mini'),custom={...base,presetId:'custom:radio-mini:sample',name:'测试样机'};
+ const catalog=defaultProfile('fivega-zte-a9650-s49');
+ const profiles=[base,custom,catalog];
+ const library=profiles.map(({presetId,type,name},i)=>({presetId,type,name,addedAt:new Date(1000*i).toISOString()}));
+ const snapshot=equipmentLibrarySnapshot(library,id=>profiles.find(item=>item.presetId===id));
+ assert.deepEqual(snapshot.inactiveEquipment.map(x=>x.profileId),[base.presetId,catalog.presetId]);
+ const opts={city,query,settings,presetIds:snapshot.selectedPresetIds,equipmentSnapshot:snapshot,withThreatFrames:false};
+ const {report}=await runTask3Pipeline(opts);
+ assert.deepEqual(report.equipment,[{id:base.presetId,name:custom.name,type:base.type,profileId:custom.presetId}]);
+ snapshot.profiles=[];
+ await assert.rejects(runTask3Pipeline(opts),/已选型号与保存参数不一致/);
 });

@@ -9,7 +9,7 @@ const environmentGroups=[
  ['噪声环境',['trafficDb','constructionDb','crowdDb','windNoiseDb','rainNoiseDb']],
  ['电磁环境',['emNoiseDb','cochannelDb','crosstalkDb']],
 ];
-const targetKeys=['size','width_m','height_m','rcs','speed','count','thermalContrast','emitting','fhss','frequencyGHz','eirpDbm','sourceDb','acousticFrequencyHz','check_band','bandLow','bandHigh'];
+const targetKeys=['size','width_m','height_m','rcs','speed','thermalContrast','emitting','fhss','frequencyGHz','eirpDbm','sourceDb','acousticFrequencyHz','check_band','bandLow','bandHigh'];
 const draftTarget=targetDraft;
 export function mountCityConditions({panel,getState,onEnvironment,onTarget}){
  const scene=document.createElement('div');scene.id='city-scene-page';scene.className='city-page';scene.append(...panel.childNodes);
@@ -113,7 +113,7 @@ export function mountCityConditions({panel,getState,onEnvironment,onTarget}){
     for(const [key,spec] of Object.entries(editor.fields)){
      if(id==='environment'&&!environmentGroups.some(([,keys])=>keys.includes(key)))continue;
      if(spec.boolean||spec.nullable&&editor.draft[key]===null)continue;
-     const value=editor.draft[key];if(typeof value!=='number'||!Number.isFinite(value)||value<spec.min||value>spec.max||['count','rfStations'].includes(key)&&!Number.isInteger(value)){
+     const value=editor.draft[key];if(typeof value!=='number'||!Number.isFinite(value)||value<spec.min||value>spec.max||key==='rfStations'&&!Number.isInteger(value)){
       editor.group=editor.groups.find(([,keys])=>keys.includes(key))?.[0]??editor.group;renderEditor(id);throw Error(`请检查${spec.label}`);
      }
     }
@@ -156,7 +156,7 @@ export function mountCityConditions({panel,getState,onEnvironment,onTarget}){
    const title=document.createElement('span');title.className='profile-field-label';title.textContent=spec.label;
    const control=document.createElement('div');control.className='profile-field-control';const input=document.createElement('input');input.id=`city-${id}-${key}`;input.setAttribute('aria-label',spec.label);
    if(spec.boolean){input.type='checkbox';input.checked=editor.draft[key];}
-   else{input.type='number';input.min=spec.min;input.max=spec.max;input.step=['count'].includes(key)?1:'any';input.required=!spec.nullable;input.value=editor.draft[key]??'';if(spec.nullable)input.placeholder='未设置';}
+   else{input.type='number';input.min=spec.min;input.max=spec.max;input.step='any';input.required=!spec.nullable;input.value=editor.draft[key]??'';if(spec.nullable)input.placeholder='未设置';}
    control.append(input);
    if(spec.unit){const unit=document.createElement('span');unit.className='profile-unit';unit.textContent=spec.unit;control.append(unit);}
    label.append(title,control);grid.append(label);

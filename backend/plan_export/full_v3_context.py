@@ -15,7 +15,7 @@ import re
 
 from . import scene as scene_mod
 from .brief_coverage import brief_plan_name, brief_title
-from .brief_language import model_aliases, model_key
+from .brief_language import MODELS, model_aliases, model_key
 from .payload import PayloadError
 from .platform_payload import (
     _clean_text,
@@ -235,7 +235,7 @@ def _clock(start_minute, second):
     return ("次日" if day else "") + f"{minute // 60:02d}:{minute % 60:02d}"
 
 
-def _fleet(devices, daily):
+def _fleet(devices, daily, equipment=()):
     mobile = [device for device in devices if device.get("mobile")]
     if not mobile and not daily:
         return {"configured": False}
@@ -264,6 +264,8 @@ def _fleet(devices, daily):
                     location(event.get("fromSiteId"))
                     location(event.get("toSiteId"))
 
+    model_names = {item["id"]: item["name"] for item in equipment or []
+                   if isinstance(item, dict) and item.get("id") and item.get("name")}
     by_device = {device.get("id"): device for device in devices if device.get("id")}
     vehicles = []
     events = []
@@ -273,6 +275,8 @@ def _fleet(devices, daily):
                 continue
             source_id = vehicle.get("sourceDeviceId") or vehicle.get("deviceId")
             device = by_device.get(source_id)
+            preset = vehicle.get("presetId")
+            fallback_name = model_names.get(preset) or MODELS.get(preset) or "型号未记录"
             description_parts = []
             if device:
                 for key in ("installationText", "roleNote", "notes"):
@@ -289,10 +293,10 @@ def _fleet(devices, daily):
                 "id": vehicle.get("id") or f"车辆{index + 1}",
                 "displayName": display_name,
                 "sourceDeviceId": source_id,
-                "deviceCode": (device or {}).get("code") or source_id or vehicle.get("presetId") or "未记录",
+                "deviceCode": (device or {}).get("code") or "未记录",
                 "area": area,
-                "equipment": (device or {}).get("name") or vehicle.get("presetId") or "未记录",
-                "equipmentName": aliases.get(model_key(device)) if device else (vehicle.get("presetId") or "未记录"),
+                "equipment": (device or {}).get("name") or fallback_name,
+                "equipmentName": aliases.get(model_key(device)) if device else fallback_name,
                 "description": description,
                 "provisional": False,
             })
@@ -519,7 +523,7 @@ def _build_module(report, plan, request, *, run_id, condition_id, scene_id, scen
         "devices": devices,
         "types": _type_sections(devices),
         "daily": daily,
-        "fleet": _fleet(devices, daily),
+        "fleet": _fleet(devices, daily, report.get("equipment")),
         "sceneName": scene_name,
         "sceneId": scene_id,
         "runId": run_id,

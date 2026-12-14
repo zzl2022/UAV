@@ -3,6 +3,9 @@ import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 import {createServer} from 'vite';
 import {chromium} from 'playwright-core';
+import {currentRuleRecords} from '../src/task3/rule-records.js';
+import {historicalEvidence} from '../src/task3/rule-evidence.js';
+import {archivedDevices} from '../src/task3/review-panels.js';
 import {matchDisplayRules} from '../src/task3/display-rules.js';
 import {TASK3_VERSION} from '../src/task3/constants.js';
 import {openSceneMenu,closeSceneMenu} from './city_menu_helper.js';
@@ -30,38 +33,35 @@ try{
  const verifyRules=async(scene,label)=>{
   await page.locator('.task3-rule').first().waitFor({state:'visible'});
   assert.equal(await page.locator('.task3-rule').count(),9,`${scene} 必须显示九条规则`);
-  assert.equal(await page.locator('.task3-rule > details').count(),9,`${scene} 本轮适用设备详情应各出现一次`);
-  assert.equal(await page.locator('.rule-evidence-columns > details').count(),18,`${scene} 每规则应保留本轮依据与历史记录`);
+  assert.equal(await page.locator('.task3-rule > .rule-history').count(),9);
+  assert.equal(await page.locator('.task3-rule > .rule-current').count(),9);
   const snapshot=await page.evaluate(()=>{const {report,activePlanId,buildings}=window.__task3Export();return {report,run:window.__task3Run,activePlanId,buildings};});
   const viewSelect=page.locator('#ac8-deployment-menu .task3-pane:visible label select');
   const viewedPlanId=await viewSelect.count()?await viewSelect.inputValue():snapshot.activePlanId;
   const plan=snapshot.report.plans.find(item=>item.id===viewedPlanId);assert.ok(plan);
-  const expected=matchDisplayRules(book.displayRules,snapshot.report,plan,snapshot.run,snapshot.buildings);
+  const expected=currentRuleRecords(matchDisplayRules(book.displayRules,snapshot.report,plan,snapshot.run,snapshot.buildings),plan,snapshot.run.runId).records;
   const realIds=new Set(plan.devices.map(device=>device.id).filter(Boolean));
   const rows=[];
   for(const [index,want] of expected.entries()){
    const section=page.locator('.task3-rule').nth(index),heading=section.locator('h4');
    assert.equal(await section.isVisible(),true,`${scene} ${want.rule.id} 不可见`);
-   assert.match(await heading.innerText(),new RegExp(`^${want.rule.id} · `));
-   assert.equal(await section.getAttribute('data-rule-status'),want.status,`${scene} ${want.rule.id} 状态`);
-   const text=await section.innerText();assert.ok(text.includes(`本轮状态：${want.status}`),`${scene} ${want.rule.id} 状态文案`);
-   const evidence=section.locator('.rule-evidence-columns > details').first();
-   const associated=await evidence.locator('ul > li').allTextContents();
-   assert.equal(associated.length,want.deviceIds.length,`${scene} ${want.rule.id} 关联设备数`);
-   for(const id of want.deviceIds){
-    assert.ok(realIds.has(id),`${scene} ${want.rule.id} 关联了非当前方案设备 ${id}`);
-    assert.ok(associated.some(row=>row.includes(` · ${id} · `)),`${scene} ${want.rule.id} DOM 缺少真实设备 ${id}`);
+   assert.ok((await heading.innerText()).includes(want.rule.condition));
+   assert.equal(await section.getAttribute('data-rule-id'),want.rule.id);
+   assert.equal(await section.getAttribute('data-rule-status'),want.status);
+   assert.doesNotMatch(await section.innerText(),/runId|适用名单|归档编号/);
+   const current=section.locator('.rule-current tbody tr');
+   const associated=await current.evaluateAll(nodes=>nodes.map(node=>node.dataset.deviceId));
+   assert.deepEqual(new Set(associated),new Set(want.deviceIds));
+   for(const id of associated)assert.ok(realIds.has(id));
+   const history=section.locator('.rule-history');
+   const records=archivedDevices(historicalEvidence(book,want.rule));
+   if(records.length){
+    await history.locator('summary').click();
+    await history.locator('tbody tr').first().waitFor({state:'attached'});
+    const names=await history.locator('tbody tr').evaluateAll(nodes=>nodes.map(tr=>[tr.cells[0].textContent,tr.cells[1].textContent]));
+    assert.deepEqual(names,records.map(row=>[row.name,row.location]));
+    await history.locator('summary').click();
    }
-   if(want.deviceIds.length){
-    assert.equal(want.status,'已匹配',`${scene} ${want.rule.id} 有真实关联时必须已匹配`);
-    assert.ok(want.caseRunIds.length>0&&want.caseRunIds.every(Boolean),`${scene} ${want.rule.id} 缺案例 runId`);
-    assert.ok(text.includes(`案例 runId：${want.caseRunIds.join(' → ')}`),`${scene} ${want.rule.id} 案例 runId 不符`);
-   }else{
-    assert.notEqual(want.status,'已匹配',`${scene} ${want.rule.id} 不得以 0 关联冒充已匹配`);
-    assert.ok(text.includes(`本轮 runId：${want.runId??'未记录'} · 未形成匹配案例`),`${scene} ${want.rule.id} 缺本轮 runId 或零案例说明`);
-    assert.match(await evidence.textContent(),/本轮关联设备为 0；此状态不构成已验证案例。/);
-   }
-   const applicable=section.locator(':scope > details');assert.match(await applicable.locator('summary').innerText(),new RegExp(`按设备类型和配置适用（${want.applicableIds.length} 台）`));
    rows.push({id:want.rule.id,status:want.status,runId:want.runId,caseRunIds:want.caseRunIds,deviceIds:want.deviceIds,applicableCount:want.applicableIds.length});
   }
   for(const id of ['R5','R6'])assert.equal(rows.find(row=>row.id===id).status,'本轮未触发',`${scene} ${id} 默认工况不应触发`);
@@ -80,13 +80,23 @@ try{
   }
   await page.locator('#toggle-deployment').click();
   await open('rules');await page.locator('.task3-rule').first().waitFor();
-  assert.equal(await page.locator('.task3-rule').count(),9);assert.equal(await page.locator('.task3-rule > details').count(),0);
-  assert.equal(await page.locator('.rule-evidence-columns > details').count(),18);
+  assert.equal(await page.locator('.task3-rule').count(),9);assert.equal(await page.locator('.rule-current tbody tr').count(),0);
+  assert.equal(await page.locator('.rule-history:not([open])').count(),9);
   assert.deepEqual(await page.locator('.task3-rule').evaluateAll(nodes=>nodes.map(node=>node.dataset.ruleStatus)),Array(9).fill('待推演'));
   await open('input');
   await page.locator('#task3-scope-width').fill('900');await page.locator('#task3-scope-depth').fill('900');await page.locator('#task3-spacing').fill('100');
+  await page.locator('#task3-core-radius').fill('425');
+  await page.locator('[data-sub="weights"]').click();
+  assert.equal(await page.locator('#task3-building-select').innerText(),'选择禁止部署建筑');
+  const costFields=page.locator('#task3-costs input');
+  assert.deepEqual(await costFields.evaluateAll(nodes=>nodes.map(n=>n.dataset.profileId)),await page.locator('#task3-equipment .task3-equip').evaluateAll(nodes=>nodes.map(n=>n.dataset.profileId)));
+  const firstId=await costFields.first().getAttribute('data-preset-id');
+  await costFields.first().fill('8.75');
   await page.locator('[data-sub="generate"]').click();await page.locator('#task3-run-side').click();
   await open('rules');await waitReport();
+  assert.equal(await page.evaluate(()=>window.__task3Report.settings.coreRadius),425);
+  assert.equal(await page.evaluate(id=>window.__task3Report.settings.modelCosts[id],firstId),8.75);
+  assert.equal(await page.locator('#task3-plan-mobile-notes section').count(),await page.evaluate(()=>window.__task3Report.plans.length));
   const current=await verifyRules(scene,'current');
   const select=page.locator('#ac8-deployment-menu .task3-pane:visible label select');
   if(await select.count()&&await select.locator('option[value=economy]').count()){
@@ -113,7 +123,7 @@ try{
    assert.deepEqual(solved.result,{covered:8,total:10,used:1,reachable:10,ceilingCars:2,minimumProven:true,optimal:true,selectedVehicleIndices:[0]});
    assert.equal(await page.locator('#task3-mobile-repair').isChecked(),false);
    await open('input');await page.locator('#task3-spacing').fill('99');await open('rules');
-   assert.equal(await page.locator('.task3-rule > details').count(),0);assert.deepEqual(await page.locator('.task3-rule').evaluateAll(nodes=>nodes.map(node=>node.dataset.ruleStatus)),Array(9).fill('待推演'));
+   assert.equal(await page.locator('.rule-current tbody tr').count(),0);assert.deepEqual(await page.locator('.task3-rule').evaluateAll(nodes=>nodes.map(node=>node.dataset.ruleStatus)),Array(9).fill('待推演'));
    await page.setViewportSize({width:390,height:844});await page.locator('.task3-rule').first().waitFor({state:'visible',timeout:10000});
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'390px 规则页不得横向溢出');
    current.warningRepairExercised=!!warningPlan;current.fleetWorker=true;current.staleAndMobile=true;

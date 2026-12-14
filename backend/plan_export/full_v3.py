@@ -312,9 +312,15 @@ def _time_table(doc, fleet):
 
 def _fleet_section(doc, module, chapter):
     fleet = module.get("fleet") or {}
-    if not fleet.get("configured"):
-        return
     doc.heading(f"{chapter}.3　警车部署与排程", 2)
+    doc.para(
+        "普通设备计入原方案。警车是本方案的可选追加项，费用单列，不改变原排名。"
+        "补盲结果只统计当前工况下的采样点。车辆在不同时间到访的点，不代表同一时刻全部覆盖。"
+        "即使剩余点为零，也只代表本次采样结果。"
+    )
+    if not fleet.get("configured"):
+        doc.para("本方案未记录车载设备或车辆排程。")
+        return
     doc.heading(f"{chapter}.3.1　车辆部署清单", 3)
     if fleet.get("hasSchedule"):
         intro = (f"本方案配置车载设备 {fleet.get('mobileDeviceCount', 0)} 台，"
@@ -328,7 +334,9 @@ def _fleet_section(doc, module, chapter):
     if fleet.get("hasSchedule"):
         doc.heading(f"{chapter}.3.2　车辆排程汇总", 3)
         _summary_table(doc, fleet)
-        if fleet.get("vehicleCount") != fleet.get("mobileDeviceCount"):
+        if not fleet.get("mobileDeviceCount") and fleet.get("vehicleCount"):
+            doc.para("车辆数来自日常排程。当前方案未追加车载设备，因此方案设备清单中的车载数量为零。")
+        elif fleet.get("vehicleCount") != fleet.get("mobileDeviceCount"):
             doc.para(
                 f"说明：车载设备 {fleet.get('mobileDeviceCount', 0)} 台，本次排程使用车辆 "
                 f"{fleet.get('vehicleCount', 0)} 辆；未进入排程的车载设备仍按配置清单保留。",
@@ -361,8 +369,8 @@ def _heading_plan(ctx):
                 "level": 3,
             })
         fleet = module.get("fleet") or {}
+        headings.append({"key": f"sec:{index}:3", "text": f"{chapter}.3　警车部署与排程", "level": 2})
         if fleet.get("configured"):
-            headings.append({"key": f"sec:{index}:3", "text": f"{chapter}.3　警车部署与排程", "level": 2})
             headings.append({"key": f"sec:{index}:3:1", "text": f"{chapter}.3.1　车辆部署清单", "level": 3})
             if fleet.get("hasSchedule"):
                 headings.append({"key": f"sec:{index}:3:2", "text": f"{chapter}.3.2　车辆排程汇总", "level": 3})

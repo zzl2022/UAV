@@ -6,7 +6,9 @@ export const DRONE_TARGET_PRESETS=catalog.models;
 export const DRONE_CATALOG_VERSION=catalog.schemaVersion;
 const builtInModels=new Map(DRONE_TARGET_PRESETS.map(model=>[model.id,model]));
 const extra=(label,unit,min,max,options={})=>({label,unit,min,max,...options});
-export const TARGET_EDITOR_FIELDS={...TARGET_FIELDS,
+// 场景仍保存原有数量，编辑页和下载模板不再提供该字段。
+export const TARGET_FORM_FIELDS=Object.fromEntries(Object.entries(TARGET_FIELDS).filter(([key])=>key!=='count'));
+export const TARGET_EDITOR_FIELDS={...TARGET_FORM_FIELDS,
  width_m:extra('成像水平尺寸','m',.001,100,{nullable:true}),height_m:extra('成像垂直尺寸','m',.001,100,{nullable:true}),
  emitting:{label:'发射无线电',boolean:true},fhss:{label:'跳频发射',boolean:true},
  acousticFrequencyHz:extra('主声频','Hz',20,20000),check_band:{label:'核对声学频带',boolean:true},bandLow:extra('频带下限','Hz',1,100000),bandHigh:extra('频带上限','Hz',1,100000),
@@ -19,7 +21,7 @@ export function targetFromDraft(current,draft){
   else if(!(spec.nullable&&value===null)&&(typeof value!=='number'||!Number.isFinite(value)||value<spec.min||value>spec.max))throw Error(`请检查${spec.label}`);
  }
  const value=structuredClone(current);
- for(const key of [...Object.keys(TARGET_FIELDS),'emitting','fhss','acousticFrequencyHz'])value[key]=draft[key];
+ for(const key of [...Object.keys(TARGET_FORM_FIELDS),'emitting','fhss','acousticFrequencyHz'])value[key]=draft[key];
  value.capability={...value.capability,width_m:draft.width_m,height_m:draft.height_m,check_band:draft.check_band,band_hz:[draft.bandLow,draft.bandHigh]};
  value.dronePresetId=draft.dronePresetId??null;
  validateTarget(value);return value;
@@ -39,7 +41,7 @@ export function importTargetDraft(current,draft,data){
      [next.bandLow,next.bandHigh]=item;count++;
     }else throw Error(`无法识别的目标能力参数：${name}`);
    }
-  }else if(!['position','opticalMode','dronePresetId'].includes(key))throw Error(`无法识别的目标参数：${key}`);
+  }else if(!['position','opticalMode','dronePresetId','count'].includes(key))throw Error(`无法识别的目标参数：${key}`);
  }
  if(!count)throw Error('文件中没有侦测目标参数');
  next.dronePresetId=null;targetFromDraft(current,next);return next;

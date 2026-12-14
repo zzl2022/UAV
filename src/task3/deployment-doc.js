@@ -11,7 +11,7 @@ const number=(value,digits=1)=>Number(value).toFixed(digits);
 function representativeCases(report,plan,conditionId,maxCases=4,selectedIds=null){
  const condition=report.conditions.find(item=>item.id===conditionId)??report.conditions[0];
  if(!condition)throw Error('报告缺少覆盖工况，无法选择代表点');
- const display=createDeviceDisplayMap(plan.devices),core=report.sampling.bounds.core,coreRadius=report.settings.coreRadius;
+ const display=createDeviceDisplayMap(plan.devices,report.equipment),core=report.sampling.bounds.core,coreRadius=report.settings.coreRadius;
  const metric=plan.metrics.find(item=>item.condition===condition.id);
  if(!metric)throw Error(`方案 ${plan.id} 缺少 ${condition.id} 工况指标`);
  const rows=plan.devices.map((device,index)=>{
@@ -57,8 +57,8 @@ function representativeCases(report,plan,conditionId,maxCases=4,selectedIds=null
 }
 
 // 当前方案全部设备点位：PDF“部署方案设计”逐台列出，不截断。
-function planDevices(plan,core,radius){
- const display=createDeviceDisplayMap(plan.devices);
+function planDevices(plan,core,radius,equipment){
+ const display=createDeviceDisplayMap(plan.devices,equipment);
  return plan.devices.map((device,index)=>{
   const entry=display.details(device.id),site=plan.sites?.[index]??(typeof device.deployment==='object'?device.deployment:null)??{};
   return {
@@ -199,7 +199,7 @@ function buildPlanDocument({report,run,plan,rules,conditionId,documentKind,gener
   buildingExclusions:structuredClone(settings.buildingExclusions??{buildingIds:[]}),
   grid:{spacingM:settings.spacing,siteSpacingM:settings.siteSpacing,heightsM:[...settings.heights],sampleCount:report.sampling.samples.length,candidateCount:report.candidateCount,siteCount:report.siteCount,marginReserveDb:settings.marginReserveDb,excluded:{...report.sampling.excluded}},
   plan:{id:plan.id,name:plan.name,deviceCount:plan.devices.length,cost:plan.cost,typeCounts:{...plan.typeCounts},recommended:plan.id===report.recommendedId,derived},
-  devices:planDevices(plan,report.sampling.bounds.core,settings.coreRadius),
+  devices:planDevices(plan,report.sampling.bounds.core,settings.coreRadius,report.equipment),
   metrics:{conditions:coverage.conditions,averageBlindRate:coverage.conditions.reduce((sum,metric)=>sum+(metric.blindRate??0),0)/Math.max(1,coverage.conditions.length),weakestConditionId:[...coverage.conditions].sort((a,b)=>(a.coverageRate??0)-(b.coverageRate??0))[0]?.condition??null,...(scoring?{originalScore:scoring.score,originalRank:scoring.rank}:{})},
   coverage:{core:coverage.core,conditions:coverage.conditions},
   comparison:comparisonModel(report,selectedPlanId??plan.id),

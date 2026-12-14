@@ -14,7 +14,7 @@
 
 ## 单目标 JSON
 
-「模板」下载单个目标参数示例。「导入」接受原始对象或 `{ "target": { ... } }`（也支持平台导出的完整方案中的 target）。支持现有目标字段，以及 `capability.width_m`、`height_m`、`check_band`、`band_hz`，也可使用表单字段 `width_m`、`height_m`、`check_band`、`bandLow`、`bandHigh`。按当前草稿合并部分参数，保留未提供的字段。文件大小上限 1 MB，失败不修改草稿或已应用目标；导入不会改变位置。未知字段或非法范围、类型、频带顺序会被拒绝。成功导入后立即应用。
+「模板」下载单个目标参数示例。侦测目标页面和模板已移除“同时目标数”。导入旧文件时忽略其中的 `count`，保留当前场景的数量。威胁场景的目标数量仍独立设置。「导入」接受原始对象或 `{ "target": { ... } }`（也支持平台导出的完整方案中的 target）。支持现有目标字段，以及 `capability.width_m`、`height_m`、`check_band`、`band_hz`，也可使用表单字段 `width_m`、`height_m`、`check_band`、`bandLow`、`bandHigh`。按当前草稿合并部分参数，保留未提供的字段。文件大小上限 1 MB，失败不修改草稿或已应用目标；导入不会改变位置。未知字段或非法范围、类型、频带顺序会被拒绝。成功导入后立即应用。
 
 示例文件：`public/examples/detection-target.json`。文件中数据为自定义场景示例。
 

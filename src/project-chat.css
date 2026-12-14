@@ -236,3 +236,10 @@
   .project-chat__toggle { width: 60px; height: 60px; }
   .project-chat__form textarea { font-size: 16px; }
 }
+
+/* Align the default chat button with the back control while a narrow list is open. */
+@media (max-width: 760px) {
+  body:has(#ac8-equipment-menu.is-open.is-inventory, #ac8-deployment-menu.is-open.is-detail) .project-chat:not(.has-custom-position) {
+    bottom: max(28px, calc(env(safe-area-inset-bottom) + 12px));
+  }
+}

@@ -17,6 +17,11 @@ export function resolveTask3Settings(settings=TASK3_DEFAULT_SETTINGS){
   resolved.scopeWidthM??=DEFAULT_SCOPE_WIDTH_M;
   resolved.scopeDepthM??=DEFAULT_SCOPE_DEPTH_M;
  }
+ if(source.modelCosts!=null){
+  if(typeof source.modelCosts!=='object'||Array.isArray(source.modelCosts))throw Error('型号成本格式无效。');
+  resolved.modelCosts={...source.modelCosts};
+  for(const cost of Object.values(resolved.modelCosts))if(!Number.isFinite(cost)||cost<0.1||cost>100)throw Error('型号成本必须在 0.1 至 100 之间。');
+ }
  validateSettings(resolved);
  return resolved;
 }
@@ -37,4 +42,9 @@ export function createScopeMetadata(settings,sampling,dataBounds=null){
   requestedBounds,effectiveBounds,demBounds,gisBounds,boundaryClipped,clipped,excluded:{...(sampling.excluded??{})},
   note:clipped?'请求范围存在 DEM 数据裁切或无数据采样点；仅对有效采样点计算覆盖，不外推范围外覆盖。':'采样仅使用实际 GIS/DEM 数据，不外推无数据区域覆盖。',
  };
+}
+
+// 兼容只有类别成本的旧记录。
+export function modelCost(settings,device){
+ return settings.modelCosts?.[device.presetId]??settings.costs?.[device.type];
 }

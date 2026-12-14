@@ -132,10 +132,13 @@ def test_v3_docx_cover_toc_device_paragraphs():
     assert [heading["text"] for heading in headings] == [
         "第一章　均衡型方案", "1.1　方案总览", "1.1.1　部署方案概述",
         "1.1.2　场景俯视图", "1.1.3　装备清单", "1.2　装备布设",
-        "1.2.1　雷达设备", "1.2.2　无线电侦测设备",
+        "1.2.1　雷达设备", "1.2.2　无线电侦测设备", "1.3　警车部署与排程",
         "第二章　经济型方案", "2.1　方案总览", "2.1.1　部署方案概述",
         "2.1.2　场景俯视图", "2.1.3　装备清单", "2.2　装备布设", "2.2.1　雷达设备",
+        "2.3　警车部署与排程",
     ]
+    assert sum(p.text.startswith("普通设备计入原方案") for p in document.paragraphs) == 2
+    assert sum(p.text.startswith("本方案未记录车载设备") for p in document.paragraphs) == 2
     assert len(document.sections) == 3
     assert document.sections[2].footer.paragraphs[0].text.startswith("第")
 
@@ -286,3 +289,19 @@ def test_v3_real_pdf_single_and_multi(plan_ids, tmp_path):
     assert outcome["pdf"] and Path(outcome["pdf"]).exists()
     assert outcome["pages"] and outcome["pages"] >= 3
     assert outcome["docx"] and Path(outcome["docx"]).exists()
+
+
+def test_daily_schedule_without_appended_devices_keeps_counts_separate():
+    req, _ = add_mobile_schedule(v3_request(["balanced"]))
+    plan = next(p for p in req["report"]["plans"] if p["id"] == "balanced")
+    plan["devices"].pop()
+    plan["sites"].pop()
+    ctx = payload_from_platform(req)
+    fleet = ctx["modules"][0]["fleet"]
+    assert fleet["vehicleCount"] == 1 and fleet["mobileDeviceCount"] == 0
+    assert fleet["vehicles"][0]["equipmentName"] == "02C 三坐标雷达"
+    assert fleet["vehicles"][0]["sourceDeviceId"] == "mobile-1"
+    document, _ = render_full_v3(ctx, {})
+    joined = "".join(p.text for p in document.paragraphs)
+    assert "车辆数来自日常排程" in joined and "搭载02C 三坐标雷达" in joined
+    assert "mobile-1" not in joined

@@ -68,7 +68,7 @@ try{
  await page.locator('#equipment-profile-save').click();
  await page.waitForFunction(()=>document.querySelector('#equipment-save-state').innerText==='已保存',null,{timeout:5000});
  await page.locator('#profile-parameters-maxRange').fill('0');await page.locator('.equipment-group-nav').getByRole('button',{name:'接收频段',exact:true}).click();await page.locator('#equipment-profile-save').click();
- assert.equal(await page.locator('#profile-parameters-maxRange').inputValue(),'0');assert.ok((await page.locator('#equipment-profile-message').innerText()).includes('标称距离上限'));await page.locator('#profile-parameters-maxRange').fill('5000');
+ assert.equal(await page.locator('#profile-parameters-maxRange').inputValue(),'0');assert.ok((await page.locator('#equipment-profile-message').innerText()).includes('探测定位距离'));await page.locator('#profile-parameters-maxRange').fill('5000');
  const download=page.waitForEvent('download');await page.locator('#equipment-profile-export').click();await (await download).saveAs('artifacts/equipment-manager/profile.json');
  const exported=JSON.parse(await readFile('artifacts/equipment-manager/profile.json','utf8'));assert.equal(exported.schema,'equipment-catalog/1');assert.equal(exported.profiles[0].parameters.maxRange,5000);assert.ok(!('position'in exported.profiles[0]));assert.ok(!('environment'in exported));
  await page.locator('#profile-parameters-maxRange').fill('4444');await page.locator('#equipment-profile-file').setInputFiles('artifacts/equipment-manager/profile.json');
@@ -94,9 +94,10 @@ try{
  await page.screenshot({path:'artifacts/equipment-manager/environment.png'});
  await openSceneMenu(page,'target');
  const targetPosition=await page.evaluate(()=>window.sceneConfigurationDiagnostics.target.position);
- await page.locator('#city-target-count').fill('3');
+ assert.equal(await page.locator('#city-target-count').count(),0);
+ const initialCount=await page.evaluate(()=>window.sceneConfigurationDiagnostics.target.count);
  await page.locator('#city-target-emitting').uncheck();await page.locator('#city-target-fhss').check();
- const target=await page.evaluate(()=>window.sceneConfigurationDiagnostics.target);assert.equal(target.count,3);assert.equal(target.emitting,false);assert.equal(target.fhss,true);
+ const target=await page.evaluate(()=>window.sceneConfigurationDiagnostics.target);assert.equal(target.count,initialCount);assert.equal(target.emitting,false);assert.equal(target.fhss,true);
  await page.screenshot({path:'artifacts/equipment-manager/target.png'});
  assert.equal(await page.locator('#city-target-page .city-settings-nav,#city-target-page h3').count(),0);
  assert.equal(await page.locator('#city-target-acousticFrequencyHz').count(),1);

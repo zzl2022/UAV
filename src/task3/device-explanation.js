@@ -1,3 +1,4 @@
+import {modelCost} from './scope.js';
 import {createDeviceDisplayMap} from './device-display.js';
 import {EQUIPMENT_FACTS,EMC_RULES} from './constants.js';
 import {fieldsFor,PRESETS,ENV_FIELDS,TARGET_FIELDS,TYPES} from '../sensors/presets.js';
@@ -47,7 +48,7 @@ export function createDeviceExplanation({report,run,activePlanId,conditionId='no
  if(!Array.isArray(deviceIds)||!deviceIds.length)throw Error('请至少勾选一台设备');
  const selected=new Set(deviceIds);if([...selected].some(id=>!plan.devices.some(d=>d.id===id)))throw Error('已勾选设备不属于当前方案，请重新选择');
  const condition=report.conditions.find(c=>c.id===conditionId);if(!condition)throw Error('当前工况不在方案中');
- const display=createDeviceDisplayMap(plan.devices),core=report.sampling.bounds.core,settings=report.settings,emc=report.emc?.[plan.id],derived=!!plan.derivation;
+ const display=createDeviceDisplayMap(plan.devices,report.equipment),core=report.sampling.bounds.core,settings=report.settings,emc=report.emc?.[plan.id],derived=!!plan.derivation;
  const devices=plan.devices.flatMap((device,index)=>{
   if(!selected.has(device.id))return [];
   const entry=display.details(device.id),site=plan.sites?.[index]??device.deployment??{},mobile=device.mobileRepair?.platform==='police-car',facts=EQUIPMENT_FACTS[device.presetId];
@@ -71,7 +72,7 @@ export function createDeviceExplanation({report,run,activePlanId,conditionId='no
   if(event)technical.push(`真实入选发生在第 ${event.step} 个事件，阶段为${PHASES[event.phase]??event.phase}：新增加权收益 ${finite(event.gain)}，相对成本 ${finite(event.cost,3)}，收益成本比 ${finite(event.gainPerCost,3)}，入选后累计成本 ${finite(event.cumulativeCost,3)}。收益是多工况加权矩阵项，不是新增建筑数或实际面积。`);
   else technical.push(mobile?'该设备属于后加移动补盲，选入依据以移动搜索和实际消除盲点记录为准。':'当前历史报告未保留该设备的真实入选事件，不能据最终坐标反推选入步次或边际收益；请按当前版本重新生成方案。');
   if(selection)technical.push(`本步加入前剩余预算 ${finite(selection.budgetRemainingBefore,3)}，全池有 ${selection.eligibleCandidateCount} 个满足预算且尚未入选的候选，全池最高收益成本比为 ${finite(selection.bestGainPerCost,3)}。同点位型号与姿态对比见本设备的候选比较表。`);
-  if(Number.isFinite(settings.costs?.[device.type])&&Number.isFinite(site.installationProxy))technical.push(`本设备相对成本代入：${finite(settings.costs[device.type],3)} + 0.2 × ${finite(site.installationProxy,3)} = ${finite(settings.costs[device.type]+0.2*site.installationProxy,3)}；后一项为安装代理，不是实测施工报价。`);
+  if(Number.isFinite(modelCost(settings,device))&&Number.isFinite(site.installationProxy))technical.push(`本设备相对成本代入：${finite(modelCost(settings,device),3)} + 0.2 × ${finite(site.installationProxy,3)} = ${finite(modelCost(settings,device)+0.2*site.installationProxy,3)}；后一项为安装代理，不是实测施工报价。`);
   if(facts?.source)technical.push(`型号资料口径：${facts.source}。实际模型载频和姿态以本次参数表为准；资料中的初始模型频点不得覆盖优化后的实际输出。`);
   if(mobileAction)technical.push(`移动搜索阶段为 ${mobileAction.searchPhase==='fine-grid'?'25 m 细网格搜索':'粗圆环搜索'}，以盲点 ${mobileAction.anchorSampleId??'未提供'} 为锚点，本设备新增覆盖 ${mobileAction.newlyCoveredSampleIds?.length??0} 个启动补盲工况盲点；挂载高度 ${text(mobileAction.mountHeightM)} m 为模型假设。`);
   for(const action of actions)technical.push(`电磁处置第 ${action.step} 步执行${action.action==='retune'?'换频':'局部移位'}：${action.reason??'原因未提供'}；频点 ${text(action.before?.frequencyGHz)} → ${text(action.after?.frequencyGHz)} GHz，严重冲突 ${text(action.before?.emcCounts?.fail)} → ${text(action.after?.emcCounts?.fail)} 项。`);

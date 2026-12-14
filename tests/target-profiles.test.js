@@ -41,3 +41,12 @@ test('invalid import rejects unknown fields, nonnumeric values, invalid switches
  for(const data of [null,[],{}, {unknown:3},{speed:-1},{speed:'12'},{emitting:1},{count:1.2},{capability:{band_hz:[2000,500]}},{capability:{width_m:'bad'}}])assert.throws(()=>importTargetDraft(base,draft,data));
  assert.deepEqual(draft,before);
 });
+
+test('侦测目标表单和模板不暴露数量，兼容旧文件且保留现有值',async()=>{
+ const {TARGET_EDITOR_FIELDS,TARGET_FORM_FIELDS}=await import('../src/sensors/target-profiles.js');
+ const {DEFAULT_TARGET}=await import('../src/sensors/presets.js');
+ for(const fields of [TARGET_EDITOR_FIELDS,TARGET_FORM_FIELDS])assert.equal(Object.hasOwn(fields,'count'),false);
+ const target={...DEFAULT_TARGET,count:3};
+ const updated=importTargetDraft(target,targetDraft(target),{target:{speed:7,count:9}});
+ assert.equal(targetFromDraft(target,updated).count,3);
+});

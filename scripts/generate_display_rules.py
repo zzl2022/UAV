@@ -16,6 +16,11 @@ import shutil
 from collections import defaultdict
 from pathlib import Path
 
+if __package__:
+    from .rule_history import summarize_maps
+else:
+    from rule_history import summarize_maps
+
 ROOT = Path(__file__).resolve().parents[1]
 BOOK_PATH = ROOT / "public/data/cross-map-deployment-rules.json"
 BACKUP_PATH = ROOT / "artifacts/cross-map-deployment-rules.before-display.json"
@@ -119,14 +124,17 @@ def per_map(stats, predicate):
 
 
 def merge_rules(source_rules, new_rule):
-    maps = []
+    results = summarize_maps(source_rules)
+    maps = [mid for mid, outcome in results.items() if outcome == 'support']
+    examples = {r["mapId"]: r for source in reversed(source_rules)
+                for r in source.get("perMapEvidence") or [] if r.get("mapId")}
+    # Keep the original example for compatibility. The full records live in acceptedRules.
+    flags = {'support': (True, True), 'disagree': (True, False),
+             'excluded': (False, False), 'unknown': (None, None)}
     evidence = []
-    for rule in source_rules:
-        for record in rule.get("perMapEvidence") or []:
-            map_id = record.get("mapId")
-            if map_id not in maps:
-                maps.append(map_id)
-                evidence.append(record)
+    for mid, result in results.items():
+        eligible, passed = flags[result]
+        evidence.append({**examples[mid], "eligible": eligible, "pass": passed})
     return {
         **new_rule,
         "status": "accepted",
@@ -134,14 +142,9 @@ def merge_rules(source_rules, new_rule):
         "sourceRuleIds": [rule["id"] for rule in source_rules],
         "validatedMapCount": len(maps),
         "supportingMaps": maps,
-        "counterexampleMaps": sorted({
-            map_id for rule in source_rules
-            for map_id in (rule.get("counterexampleMaps") or [])
-        }),
-        "holdoutPassed": sorted({
-            map_id for rule in source_rules
-            for map_id in (rule.get("holdoutPassed") or [])
-        }),
+        "counterexampleMaps": sorted(mid for mid, result in results.items() if result == 'disagree'),
+        "holdoutPassed": sorted(mid for mid in maps if all(
+            mid in (rule.get("holdoutPassed") or []) for rule in source_rules)),
         "perMapEvidence": evidence,
         "limitations": list(dict.fromkeys(
             text for rule in source_rules for text in (rule.get("limitations") or [])

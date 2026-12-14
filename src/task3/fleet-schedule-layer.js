@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {createFleetVehicle} from './fleet-vehicle.js';
+import {policeMarker} from './fleet-vehicle.js';
 import {fleetScheduleAt} from './fleet-schedule.js';
 
 const COLORS=[0x69e2bd,0x70d6ff,0xffd783,0xb89aff,0xff9f5a,0xef8cff];
@@ -8,10 +8,6 @@ export function mountFleetScheduleLayer(scene){
  const root=new THREE.Group();root.name='Task3_Current_Fleet_Schedule';root.visible=false;scene.add(root);
  let schedule=null,views=[],covered=null,uncovered=null,serviceLines=null,lastState=null,resources=new Set();
  const track=resource=>{resources.add(resource);return resource;};
- const pointText=(ctx,text)=>{
-  ctx.clearRect(0,0,512,128);ctx.fillStyle='rgba(10,29,39,.94)';ctx.fillRect(0,0,512,128);
-  ctx.strokeStyle='#8dd8df';ctx.lineWidth=2;ctx.strokeRect(1,1,510,126);ctx.fillStyle='#f3fbff';ctx.font='36px sans-serif';ctx.textAlign='center';ctx.fillText(text,256,80,484);
- };
  function clear(){
   root.visible=false;lastState=null;
   for(const child of [...root.children]){if(child.isInstancedMesh)child.dispose();root.remove(child);}
@@ -31,12 +27,9 @@ export function mountFleetScheduleLayer(scene){
   servicePositions.setUsage(THREE.DynamicDrawUsage);serviceGeometry.setAttribute('position',servicePositions);serviceGeometry.setDrawRange(0,0);
   serviceLines=new THREE.LineSegments(serviceGeometry,track(new THREE.LineBasicMaterial({color:0x8fffe0,transparent:true,opacity:.65,depthTest:false})));
   serviceLines.name='Current_Schedule_Service_Links';serviceLines.frustumCulled=false;serviceLines.renderOrder=63;root.add(serviceLines);
-  const sampleById=new Map(schedule.blindSamples.map(sample=>[sample.id,sample]));
   schedule.vehicles.forEach((vehicle,index)=>{
-   const color=COLORS[index%COLORS.length],carView=createFleetVehicle(`调度警车 ${vehicle.id}`),car=carView.car;car.name=`调度警车 ${vehicle.id}`;
-   // 主地图是公里级视距；使用简化警车图样并置顶绘制，保证建筑遮挡下仍可辨。
-   car.scale.setScalar(2.2);
-   car.traverse(object=>{if(object.isMesh){object.renderOrder=65;object.material.depthTest=false;object.material.depthWrite=false;}});
+   const color=COLORS[index%COLORS.length],carView=policeMarker(index),car=carView.marker;
+   car.name='调度警车 '+vehicle.id;
    root.add(car);
    const future=[],completedPoints=[];
    for(const event of vehicle.events.filter(event=>event.kind==='transfer')){
@@ -50,15 +43,7 @@ export function mountFleetScheduleLayer(scene){
    const completedGeometry=track(new THREE.BufferGeometry());completedGeometry.setAttribute('position',new THREE.BufferAttribute(completedArray,3));completedGeometry.setDrawRange(0,0);
    const completedLine=new THREE.Line(completedGeometry,track(new THREE.LineBasicMaterial({color,transparent:true,opacity:1,depthTest:false})));
    completedLine.name=`${vehicle.id}_Completed_Route`;completedLine.frustumCulled=false;completedLine.renderOrder=61;root.add(completedLine);
-   const canvas=document.createElement('canvas');canvas.width=512;canvas.height=128;pointText(canvas.getContext('2d'),`${vehicle.id} · 停留`);
-   const texture=track(new THREE.CanvasTexture(canvas)),label=new THREE.Sprite(track(new THREE.SpriteMaterial({map:texture,depthTest:false,transparent:true,sizeAttenuation:false})));
-   // 标签跟随车辆；sizeAttenuation:false 保持屏幕尺寸，除以车辆缩放得到约 200×50 px。
-   label.scale.set(.0267,.010,1);label.position.y=35+index*12;label.renderOrder=66;car.add(label);
-   // 简化警车图样直接作为地图标识；不再叠加外圈或圆点信标。
-   const headingArrow=new THREE.Mesh(track(new THREE.ConeGeometry(20,180,4)),
-    track(new THREE.MeshBasicMaterial({color:0xffffff,depthTest:false,depthWrite:false})));
-   headingArrow.name=`${vehicle.id}_Heading`;headingArrow.rotation.x=Math.PI/2;headingArrow.renderOrder=68;root.add(headingArrow);
-   views.push({vehicle,carView,car,canvas,texture,label,labelText:vehicle.id,headingArrow,futureLine,completedLine,completedArray,completedPoints,routeCount:completedPoints.length,serviceLineCount:0,sampleById});
+   views.push({vehicle,carView,car,completedLine,completedArray,routeCount:completedPoints.length});
   });
   update(fleetScheduleAt(schedule,0));return root;
  }
@@ -102,17 +87,14 @@ export function mountFleetScheduleLayer(scene){
   const stopKey=state.activeEventIds.join('|');if(stopKey!==previous?.activeEventIds.join('|'))updateServiceLines(state);
   for(const view of views){
    const stateVehicle=state.vehicles.find(vehicle=>vehicle.vehicleId===view.vehicle.id);if(!stateVehicle)continue;
-   view.car.position.fromArray(stateVehicle.position);view.car.rotation.y=stateVehicle.headingRad;
-   view.headingArrow.position.set(stateVehicle.position[0],stateVehicle.position[1]+20,stateVehicle.position[2]);
-   view.headingArrow.rotation.y=stateVehicle.headingRad;
-   const text=`${stateVehicle.vehicleId} · ${stateVehicle.kind==='dwell'?'停留':'转移中'}`;
-   if(text!==view.labelText){pointText(view.canvas.getContext('2d'),text);view.texture.needsUpdate=true;view.labelText=text;}
+   view.car.position.fromArray(stateVehicle.position);
+   view.carView.draw(stateVehicle.kind==='transfer');
    updateCompleted(view,state,stateVehicle);
   }
  }
  function diagnostics(){
   return {layerName:root.name,visible:root.visible,vehicleCount:views.length,routeCount:views.reduce((sum,view)=>sum+view.routeCount,0),
-   vehicles:views.map(view=>{const state=lastState?.vehicles.find(item=>item.vehicleId===view.vehicle.id);return {id:view.vehicle.id,name:view.car.name,position:view.car.position.toArray(),eventId:state?.eventId??null,kind:state?.kind??null,siteId:state?.siteId??null,headingRad:view.car.rotation.y,completedPoints:view.completedLine.geometry.drawRange.count};}),
+   vehicles:views.map(view=>{const state=lastState?.vehicles.find(item=>item.vehicleId===view.vehicle.id);return {id:view.vehicle.id,name:view.car.name,position:view.car.position.toArray(),eventId:state?.eventId??null,kind:state?.kind??null,siteId:state?.siteId??null,headingRad:state?.headingRad??0,completedPoints:view.completedLine.geometry.drawRange.count};}),
    coveredBlindSampleIds:[...(lastState?.coveredBlindSampleIds??[])],uncoveredBlindSampleIds:[...(lastState?.uncoveredBlindSampleIds??[])],serviceLinkCount:serviceLines?serviceLines.geometry.drawRange.count/2:0};
  }
  return {install,clear,update,setOpen(value){root.visible=!!value&&!!schedule;},diagnostics,getSchedule:()=>schedule};
