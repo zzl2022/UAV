@@ -16,3 +16,6 @@
 *.webp binary
 *.tif binary
 *.tiff binary
+
+# Keep full animated presentations in Git LFS.
+展示PPT优化/**/*完整动图*.pptx filter=lfs diff=lfs merge=lfs -text
