@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {PRESETS,TYPES,WEATHER_ENV_KEYS} from '../sensors/presets.js';
 import {BLIND_COLORS,BLIND_CATEGORIES,TASK3_VERSION,METRIC_WEIGHTS,THREAT_SCENARIOS,DEFAULT_THREAT_CONFIGS,EQUIPMENT_FACTS} from './constants.js';
 import {STAGE_NAMES,resolveTask3EquipmentSelection} from './pipeline.js';
-import {parseTask3Spacing,resolveTask3Settings} from './scope.js';
+import {parseTask3Spacing,resolveTask3Settings,TASK3_DEFAULT_SETTINGS} from './scope.js';
 import {createTask3RequestSnapshot,createTask3RunScheduler} from './live-optimization.js';
 import {createRuleComparisonSnapshot} from './rule-matches.js';
 import {renderRuleBook,renderEmcReview} from './review-panels.js';
@@ -105,7 +105,9 @@ export function mountTask3UI({app,city,model,scene,camera,controls,renderer,sens
   <label>网格间距 / m<input id="task3-spacing" type="number" min="50" max="1000" step="1" value="500" aria-describedby="task3-scope-status"></label>
   <label>预算 / 相对单位<input id="task3-budget" type="number" min="100" max="1000" step="50" value="600"></label>
   <label>设备上限<input id="task3-max-devices" type="number" min="4" max="64" step="1" value="64"></label>
+  <label>核心区范围（半径 / 米）<input id="task3-core-radius" type="number" min="100" max="3000" step="any" required value="${TASK3_DEFAULT_SETTINGS.coreRadius}" aria-describedby="task3-core-radius-hint"></label>
  </div>
+ <p id="task3-core-radius-hint" class="hint">核心区半径可填 100 至 3000 米，默认 ${TASK3_DEFAULT_SETTINGS.coreRadius} 米。</p>
  <div id="task3-scope-status" class="hint" role="status">默认范围：东西 2400 m × 南北 2400 m。</div><button id="task3-scope-defaults" class="task3-defaults" type="button">恢复默认</button>`;
  const weightsPane=document.createElement('div');weightsPane.className='task3-pane';weightsPane.innerHTML=`<div class="task3-inputs" id="task3-weights">
   <label>覆盖完整性<input type="number" data-weight="coverage" min="0" max="1" step="0.05" value="${METRIC_WEIGHTS.coverage}"></label>
@@ -1017,10 +1019,13 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
   try{
    const spacing=parseTask3Spacing(spacingInput.value),custom=scopeWidthM!==2400||scopeDepthM!==2400;
    const costs=Object.fromEntries([...app.querySelectorAll('#task3-costs input')].map(input=>[input.dataset.cost,Number(input.value)]));
+   const radius=$('task3-core-radius'),coreRadius=radius.valueAsNumber;
+   radius.setAttribute('aria-invalid',String(!radius.validity.valid));
+   if(!radius.validity.valid)throw Error('核心区半径必须在 100 至 3000 米之间。');
    const customSite=getSite?.()?.custom;
    const normalizedThreatConfigs=customSite?DEFAULT_THREAT_CONFIGS:resolveThreatConfigs();
    if(!customSite)threatConfigs=structuredClone(normalizedThreatConfigs);
-   const settings=resolveTask3Settings({buildingExclusions:buildingSelector.snapshot(),scope:custom?'custom':'core',scopeWidthM,scopeDepthM,spacing,heights:[30,60,100],siteSpacing:500,maxSites:192,maxDevices:Number($('task3-max-devices').value),budget:Number($('task3-budget').value),costs,threatConfigs:normalizedThreatConfigs,coreRadius:700,coreWeight:3,marginReserveDb:3});
+   const settings=resolveTask3Settings({buildingExclusions:buildingSelector.snapshot(),scope:custom?'custom':'core',scopeWidthM,scopeDepthM,spacing,heights:[30,60,100],siteSpacing:500,maxSites:192,maxDevices:Number($('task3-max-devices').value),budget:Number($('task3-budget').value),costs,threatConfigs:normalizedThreatConfigs,coreRadius,coreWeight:3,marginReserveDb:3});
    const equipmentSnapshot=sensors.getEquipmentSnapshot(),presetIds=resolveTask3EquipmentSelection(equipmentSnapshot);
    snapshot=createTask3RequestSnapshot({settings,weights,presetIds,equipmentSnapshot,scenarioSnapshot:sensors.getScenarioSnapshot(),planTypes});
   }catch(error){
@@ -1100,8 +1105,11 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
  const markInputsChanged=()=>{if(customPending)resetCustomEditing();playbackInvalidated=true;if(threatPlaying||pendingThreatKey)stopThreatPlayback();scheduler.markStale();controlsEnabled();updateDiagnostics();};
  sensors.subscribeEquipmentChanges(snapshot=>{renderEquipmentSelection(snapshot);markInputsChanged();});
  sensors.subscribeScenarioChanges(markInputsChanged);
- const pipelineInputSelector='#task3-scope-width,#task3-scope-depth,#task3-spacing,#task3-budget,#task3-max-devices,#task3-weights input,#task3-costs input,#task3-plan-types input,#task3-threat-count,#task3-threat-azimuths,#task3-threat-agl,#task3-threat-speed';
- panel.addEventListener('input',event=>{if(event.target.matches(pipelineInputSelector))markInputsChanged();});
+ const pipelineInputSelector='#task3-scope-width,#task3-scope-depth,#task3-spacing,#task3-budget,#task3-max-devices,#task3-core-radius,#task3-weights input,#task3-costs input,#task3-plan-types input,#task3-threat-count,#task3-threat-azimuths,#task3-threat-agl,#task3-threat-speed';
+ panel.addEventListener('input',event=>{
+  if(event.target.id==='task3-core-radius')event.target.setAttribute('aria-invalid',String(!event.target.validity.valid));
+  if(event.target.matches(pipelineInputSelector))markInputsChanged();
+ });
  // 事件
  function setTask3Visibility(visible){
   task3WindowVisible=visible;fleet.refresh();
@@ -1122,6 +1130,8 @@ function resolveThreatConfigs(){saveThreatConfigForm();return Object.fromEntries
  }
  $('task3-threat-defaults').onclick=()=>{const key=$('task3-threat').value,restored=key==='single'?restoreDefaultSingle():false;if(key!=='single')resetCustomEditing();threatConfigs[key]=structuredClone(DEFAULT_THREAT_CONFIGS[key]);renderThreatConfig();if(restored&&JSON.stringify(normalizeThreatConfig(key,report.settings.threatConfigs[key]))===JSON.stringify(normalizeThreatConfig(key,threatConfigs[key])))updateDiagnostics();else markInputsChanged();};
  $('task3-scope-defaults').onclick=()=>{
+  $('task3-core-radius').value=TASK3_DEFAULT_SETTINGS.coreRadius;
+  $('task3-core-radius').removeAttribute('aria-invalid');
   $('task3-scope-width').value=2400;$('task3-scope-depth').value=2400;$('task3-spacing').value=500;$('task3-budget').value=600;$('task3-max-devices').value=64;
   $('task3-scope-status').textContent='默认范围：东西 2400 m × 南北 2400 m。';markInputsChanged();
  };
