@@ -4,11 +4,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 项目概述
 
-反无人机（低空防御）部署仿真平台，基于上游 `zzl2022/UAV`（提交 `f684c3b9feac`）的本地整合版本。核心能力分三层：
+无人机目标侦测红蓝攻防仿真推演系统，基于上游 `zzl2022/UAV`（提交 `f684c3b9feac`）的本地整合版本。核心能力分三层：
 
-1. **三维城市场景**：用郑州河南博物院片区真实建筑 Shapefile + DEM + 正射影像生成可浏览、可导出的 Three.js 城市模型（LoD1）。主界面下拉 6 项：郑州重建、核心区域——深圳国际交流中心、核心区域——郑州城铁交通学校、复杂城市——无锡市市民中心、机场区域——杭州萧山机场、铁路沿线——郑州站（后五者注册在 `src/main.js::BUILTIN_SITES`；郑州两张地图共用 `zhengzhou-gba` 数据，学校地图通过独立 meta 将校园范围内 39 栋实际建筑设为默认核心）。`public/data` 另保留北京故宫（`data/beijing/`）、大兴机场、北京—通州铁路、房山核设施、海南昌江核电厂的归档站点数据，但不在主界面下拉中。
-2. **感知装备建模（子任务二）**：雷达 / 光电 / 无线电 / 声学 / 5G-A / 静电六类设备的能力特性建模。
-3. **部署优化与飞行报警（子任务三）**：全域采样部署优化、多威胁验证、电磁兼容、盲区消除与无人机飞行推演。
+1. **蓝方态势构建（三维城市场景）**：用郑州河南博物院片区真实建筑 Shapefile + DEM + 正射影像生成可浏览、可导出的 Three.js 城市模型（LoD1）。主界面下拉 7 项：郑州重建、核心区域——深圳国际交流中心、核心区域——郑州城铁交通学校、复杂城市——无锡市市民中心、机场区域——杭州萧山机场、铁路沿线——郑州站、全市区域——青岛市（后六者注册在 `src/main.js::BUILTIN_SITES`；郑州两张地图共用 `zhengzhou-gba` 数据，学校地图通过独立 meta 将校园范围内 39 栋实际建筑设为默认核心；青岛市为 15 个 48 km DEM/影像/建筑区块，按摄像头由近及远渐进加载并保留，默认核心为青岛奥林匹克帆船中心，数据位于 `public/data/sites/qingdao/`）。`public/data` 另保留北京故宫（`data/beijing/`）、大兴机场、北京—通州铁路、房山核设施、海南昌江核电厂的归档站点数据，但不在主界面下拉中。
+2. **红方装备建模（子任务二）**：雷达 / 光电 / 无线电 / 声学 / 5G-A / 静电六类设备的能力特性建模。
+3. **攻防仿真推演（子任务三）**：全域采样部署优化、多威胁验证、电磁兼容、盲区消除与无人机飞行推演。
 
 关键认知：**光电/声学默认走 Python 后端的资料基础评估，也可切换为明确标注的 JS 假设环境仿真；雷达/无线电及任务三走浏览器内 JavaScript 仿真链路。** 两套链路并存，模式在界面与导出字段中区分。
 
@@ -19,8 +19,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **前端**：`index.html` → `src/main.js`（入口，单文件启动器）。`main.js` 初始化 Three.js 场景并挂载：
   - `src/sensors/` — 设备建模面板与 JS 物理仿真。`engine.js`/`physics.js` 是雷达/无线电/光电/声学的“假设参数·环境仿真”计算核心；`scene.js` 提供建筑/地形遮挡查询（`createSceneQuery.trace`）；`volume*`、`heatmap*`、`coverage.js` 是体场与热力图；`equipment-*`（catalog/library/manager/demo/models）负责型号库、参数保存与设备仿真；`capability-*` 是 Python 资料基础评估的界面层，请求由 `src/student-capabilities/api.js` 组装。
   - `src/planning/` — “部署与飞行”：`optimizer.js` 做加权集合覆盖，`flight.js` 做航线抬升与连续线段检查，`worker.js` 在 Worker 内跑覆盖优化，`ui.js` 组合面板、遥测与语音报警。
-  - `src/task3/` — “优化推演”：`pipeline.js` 是纯计算主流程，`worker.js` 在 Worker 中调度 pipeline、移动补盲、威胁仿真、电磁兼容与导出覆盖掩膜；`fleet-worker.js` 用 `highs` 求解警车排班；`ui.js` 组合推演输入、方案对比、盲区、通用布设规则与 EMC 面板。`main.js` 末尾动态 `import('./task3/ui.js')` 挂载，失败会禁用入口。
-  - `src/student-capabilities/` — 装备建模统一入口的 API 客户端，通过 `/api/capabilities` 调 Python。
+  - `src/task3/` — “攻防仿真推演”：`pipeline.js` 是纯计算主流程，`worker.js` 在 Worker 中调度 pipeline、移动补盲、威胁仿真、电磁兼容与导出覆盖掩膜；`fleet-worker.js` 用 `highs` 求解警车排班；`ui.js` 组合推演输入、方案对比、盲区、通用布设规则与 EMC 面板。`main.js` 末尾动态 `import('./task3/ui.js')` 挂载，失败会禁用入口。
+  - `src/student-capabilities/` — 红方装备建模统一入口的 API 客户端，通过 `/api/capabilities` 调 Python。
   - `src/scene-weather.js`、`src/scene-menu.js`、`src/intro.js`、`src/hud-menu.js`、`src/ac8-hud.js` — 气象表现、场景模型选择、开场、HUD 菜单。
   - `src/custom-sites.js` / `src/custom-site-core.js` — 自定义区域导入与核心建筑编辑（走 `/api/sites`）。
   - `src/project-chat.js` — “项目问答”对话（走 `/api/project-chat`）。
@@ -112,7 +112,7 @@ CI（`.github/workflows/*.yml`）的完整校验顺序：`npm test` → 上述�
 浏览器冒烟测试需先起服务并安装 Chromium/Edge（用 `CHROMIUM_PATH` 指定，`APP_URL` 指定已运行的服务器）：
 
 ```powershell
-npm.cmd run test:equipment:browser                 # 装备建模统一入口
+npm.cmd run test:equipment:browser                 # 红方装备建模统一入口
 npm.cmd run test:browser                           # 城市模型渲染/导出
 npm.cmd run test:planning:browser                  # 任务三部署
 npm.cmd run test:workspace:browser                 # 浮动窗口

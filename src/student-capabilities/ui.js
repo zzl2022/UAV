@@ -32,7 +32,7 @@ export function mountStudentCapabilities({app,scene,camera,controls,renderer,mod
  const device=()=>devices.find(d=>d.id===selected);
  const message=x=>$('student-message').textContent=x;
  function number(container,label,value,key,min,max,step=1){const row=document.createElement('label');row.textContent=label;const input=document.createElement('input');input.type='number';input.value=value??'';input.dataset.field=key;input.min=min;input.max=max;input.step=step;input.setAttribute('aria-label',label);row.append(input);container.append(row);}
- function positions(container,p,scope){container.replaceChildren();number(container,'东坐标 / m',p[0],scope+'.0',-30000,30000);number(container,'北坐标 / m',-p[2],scope+'.2',-30000,30000);number(container,'上坐标 / m',p[1],scope+'.1',-20000,20000);}
+ function positions(container,p,scope){container.replaceChildren();number(container,'东坐标 / m',p[0],scope+'.0',-150000,150000);number(container,'北坐标 / m',-p[2],scope+'.2',-150000,150000);number(container,'上坐标 / m',p[1],scope+'.1',-20000,20000);}
  function form(){
   const d=device();positions($('student-position'),d.position,'device');positions($('student-target-position'),target.position,'target');
   $('student-optical-settings').hidden=d.type!=='optical';$('student-acoustic-settings').hidden=d.type!=='acoustic';

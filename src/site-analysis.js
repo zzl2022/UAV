@@ -56,7 +56,56 @@ export function siteAnalysisMetadata(meta,site){
  };
 }
 
-export async function loadSiteCity(site,baseURL){
+// Scope bounds for a tiled city (e.g. Qingdao): task3/planning workers only load
+// building blocks around the requested scope and keep the global DEM terrain.
+export function tiledAnalysisBounds(meta,settings,input){
+ const cores=siteCoreBuildings(meta),cb=coreFootprintBounds(cores);
+ const inputCore=Array.isArray(input?.core)&&input.core.length>=2?input.core:null;
+ const center=inputCore??(cb?[cb.x,cb.top,cb.z]:[0,0,0]);
+ const scope=settings?.scope??(input?'custom':'core');
+ if(scope==='city')return null;
+ let width=2400,depth=2400;
+ if(scope==='custom'){width=Number(settings?.scopeWidthM)||2400;depth=Number(settings?.scopeDepthM)||2400;}
+ let west=center[0]-width/2,east=center[0]+width/2,south=center[2]-depth/2,north=center[2]+depth/2;
+ const points=[];
+ if(Array.isArray(input?.waypoints))for(const p of input.waypoints)if(Array.isArray(p)&&p.length>=2)points.push([p[0],p[2]]);
+ for(const [x,z] of points){west=Math.min(west,x-500);east=Math.max(east,x+500);south=Math.min(south,z-500);north=Math.max(north,z+500);}
+ return {west,east,south,north,core:[center[0],center[1]??0,center[2]],scope};
+}
+
+const tiledStatic=new Map();
+function cachedJSON(url){
+ if(!tiledStatic.has(url)){tiledStatic.set(url,fetch(url).then(response=>{if(!response.ok)throw Error(`站点数据加载失败：HTTP ${response.status}`);return response.json();}).catch(error=>{tiledStatic.delete(url);throw error;}));}
+ return tiledStatic.get(url);
+}
+async function loadTiledCity(site,baseURL,{settings=null,input=null}={}){
+ const root=new URL(site.root??'./',baseURL);
+ const manifestURL=new URL(site.blocks,baseURL).href,metaURL=new URL(site.meta,baseURL).href,terrainURL=new URL(site.terrain,baseURL).href;
+ const [manifest,meta,terrain]=await Promise.all([cachedJSON(manifestURL),cachedJSON(metaURL),cachedJSON(terrainURL)]);
+ const bounds=tiledAnalysisBounds(meta,settings,input);
+ const margin=2000;
+ const expanded=bounds?{west:bounds.west-margin,east:bounds.east+margin,south:bounds.south-margin,north:bounds.north+margin}:null;
+ const blocks=manifest.blocks.filter(block=>{
+  if(!block.buildingFile||!block.buildingCount)return false;
+  if(!expanded)return true;
+  const [minX,maxX,minZ,maxZ]=block.nominalBounds;
+  return !(maxX<expanded.west||minX>expanded.east||maxZ<expanded.south||minZ>expanded.north);
+ });
+ const payloads=await Promise.all(blocks.map(block=>fetch(new URL(block.buildingFile,root)).then(response=>{if(!response.ok)throw Error(`建筑明细加载失败：HTTP ${response.status}`);return response.json();})));
+ const buildings=[];
+ for(const payload of payloads)for(const building of payload.buildings??[]){
+  if(!expanded){buildings.push(building);continue;}
+  const ring=building.rings?.[0];if(!ring?.length)continue;
+  let x=0,z=0;for(const point of ring){x+=point[0];z+=point[2];}x/=ring.length;z/=ring.length;
+  if(x>=expanded.west&&x<=expanded.east&&z>=expanded.south&&z<=expanded.north)buildings.push(building);
+ }
+ if(!buildings.length)throw Error('选定范围内没有建筑数据');
+ const metadata=siteAnalysisMetadata(meta,site);
+ return {city:{metadata,buildings},terrain,meta,analysisBounds:bounds};
+}
+
+export async function loadSiteCity(site,baseURL,loadOptions={}){
+ if(site?.tiled)return loadTiledCity(site,baseURL,loadOptions);
  const base=new URL(`${site.base}.json`,baseURL);
  const metaURL=new URL(site.meta??`${site.base}-meta.json`,baseURL);
  const options=site.custom?{cache:'no-store'}:undefined;

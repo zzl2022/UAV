@@ -26,7 +26,7 @@ export function validateNumber(value,field,name){if(typeof value!=='number'||!Nu
 // 型号资料字段（灵敏度、探测高度、电气与环境参数等）不参与探测计算，旧设备可缺省。
 const OPTIONAL_DEVICE_FIELDS=new Set(['sensitivityDbm','detectionHeightMinM','detectionHeightMaxM','droneAltitudeAccuracyM','pilotLocationAccuracyM','inputVoltageMinV','inputVoltageMaxV','detectionPowerW','temperatureMin','temperatureMax','continuousHours','logRetentionDays']);
 function validateFields(values,fields){for(const [key,field] of Object.entries(fields)){if(OPTIONAL_DEVICE_FIELDS.has(key)&&values?.[key]==null)continue;validateNumber(values?.[key],field,field.label);if(['capacity','imageWidth','imageHeight','thermalWidth','thermalHeight','rfStations','count'].includes(key)&&!Number.isInteger(values[key]))throw Error(`${field.label} 必须为整数`);}}
-export function validatePosition(p){if(!Array.isArray(p)||p.length!==3||p.some((x,i)=>typeof x!=='number'||!Number.isFinite(x)||Math.abs(x)>(i===1?20000:30000)))throw Error('位置需要米制 [东, 上, -北]，水平范围 ±30 km，高度 ±20 km');}
+export function validatePosition(p){if(!Array.isArray(p)||p.length!==3||p.some((x,i)=>typeof x!=='number'||!Number.isFinite(x)||Math.abs(x)>(i===1?20000:150000)))throw Error('位置需要米制 [东, 上, -北]，水平范围 ±150 km，高度 ±20 km');}
 export function validateDevice(device){
  const preset=PRESETS.find(p=>p.id===device?.presetId);
  if(!preset||device.type!==preset.type)throw Error('装备类型或预设无效');

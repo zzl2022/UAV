@@ -260,7 +260,7 @@ export function mountPlanningUI({app,city,scene,camera,controls,renderer,sensors
   if(busy)return false;
   if(!active){activate();if(report)overview();}
   if(!report){
-   if(getSite?.()){setStatus('当前场景请先打开推演部署并点击“重新优化”。');return false;}
+   if(getSite?.()){setStatus('当前场景请先打开攻防仿真推演并点击“重新优化”。');return false;}
    if(!loadPromise)loadPromise=loadExample();
    await loadPromise;
   }

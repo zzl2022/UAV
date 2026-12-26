@@ -1,0 +1,408 @@
+{
+  "schema": "uav-qingdao-tiles/1",
+  "name": "青岛市 · 全市轮廓 · GBA LoD1",
+  "center": [
+    120.290695,
+    36.36245
+  ],
+  "crs": "+proj=tmerc +lat_0=36.36245 +lon_0=120.290695 +k=1 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs +type=crs",
+  "tileMeters": 48000.0,
+  "outlineFile": "qingdao-extent-local.json",
+  "buildingMeta": "qingdao-building-meta.json",
+  "totalBuildings": 476172,
+  "tileCount": 14,
+  "tiles": [
+    {
+      "id": "tile-0-0-0",
+      "level": 0,
+      "file": "tiles/tile-0-0-0.json",
+      "buildingCount": 11263,
+      "minHeight": 3.0,
+      "maxHeight": 20.31,
+      "localBounds": [
+        -67167.67,
+        -47950.2,
+        -71952.85,
+        -47985.34
+      ],
+      "nominalBounds": [
+        -96000.0,
+        -48000.0,
+        -96000.0,
+        -48000.0
+      ],
+      "bbox": [
+        119.538147,
+        36.792487,
+        119.751934,
+        37.009616
+      ],
+      "tileSizeMeters": 48000.0,
+      "bytes": 5265464
+    },
+    {
+      "id": "tile-0-0-1",
+      "level": 0,
+      "file": "tiles/tile-0-0-1.json",
+      "buildingCount": 13525,
+      "minHeight": 3.0,
+      "maxHeight": 31.99,
+      "localBounds": [
+        -67853.54,
+        -47966.74,
+        -48079.39,
+        -22880.31
+      ],
+      "nominalBounds": [
+        -96000.0,
+        -48000.0,
+        -48000.0,
+        0.0
+      ],
+      "bbox": [
+        119.532686,
+        36.566229,
+        119.753259,
+        36.794501
+      ],
+      "tileSizeMeters": 48000.0,
+      "bytes": 5594965
+    },
+    {
+      "id": "tile-0-0-2",
+      "level": 0,
+      "file": "tiles/tile-0-0-2.json",
+      "buildingCount": 6492,
+      "minHeight": 3.0,
+      "maxHeight": 69.57,
+      "localBounds": [
+        -58568.96,
+        -47974.89,
+        19805.89,
+        48189.14
+      ],
+      "nominalBounds": [
+        -96000.0,
+        -48000.0,
+        0.0,
+        48000.0
+      ],
+      "bbox": [
+        119.641717,
+        35.92641,
+        119.757377,
+        36.182773
+      ],
+      "tileSizeMeters": 48000.0,
+      "bytes": 2811431
+    },
+    {
+      "id": "tile-0-0-3",
+      "level": 0,
+      "file": "tiles/tile-0-0-3.json",
+      "buildingCount": 9756,
+      "minHeight": 3.0,
+      "maxHeight": 49.93,
+      "localBounds": [
+        -70012.62,
+        -47939.54,
+        47900.93,
+        86334.81
+      ],
+      "nominalBounds": [
+        -96000.0,
+        -48000.0,
+        48000.0,
+        96000.0
+      ],
+      "bbox": [
+        119.518254,
+        35.581893,
+        119.759475,
+        35.929586
+      ],
+      "tileSizeMeters": 48000.0,
+      "bytes": 4433088
+    },
+    {
+      "id": "tile-0-1-0",
+      "level": 0,
+      "file": "tiles/tile-0-1-0.json",
+      "buildingCount": 32939,
+      "minHeight": 3.0,
+      "maxHeight": 53.11,
+      "localBounds": [
+        -48038.95,
+        82.74,
+        -84490.94,
+        -47955.24
+      ],
+      "nominalBounds": [
+        -48000.0,
+        0.0,
+        -96000.0,
+        -48000.0
+      ],
+      "bbox": [
+        119.752457,
+        36.793379,
+        120.291626,
+        37.123816
+      ],
+      "tileSizeMeters": 48000.0,
+      "bytes": 14228098
+    },
+    {
+      "id": "tile-0-1-1",
+      "level": 0,
+      "file": "tiles/tile-0-1-1.json",
+      "buildingCount": 79552,
+      "minHeight": 3.0,
+      "maxHeight": 70.73,
+      "localBounds": [
+        -48042.39,
+        89.16,
+        -48057.26,
+        53.21
+      ],
+      "nominalBounds": [
+        -48000.0,
+        0.0,
+        -48000.0,
+        0.0
+      ],
+      "bbox": [
+        119.755413,
+        36.360771,
+        120.291694,
+        36.795516
+      ],
+      "tileSizeMeters": 48000.0,
+      "bytes": 34952830
+    },
+    {
+      "id": "tile-0-1-2",
+      "level": 0,
+      "file": "tiles/tile-0-1-2.json",
+      "buildingCount": 80934,
+      "minHeight": 3.0,
+      "maxHeight": 91.5,
+      "localBounds": [
+        -48105.35,
+        51.93,
+        -567.36,
+        48204.58
+      ],
+      "nominalBounds": [
+        -48000.0,
+        0.0,
+        0.0,
+        48000.0
+      ],
+      "bbox": [
+        119.757656,
+        35.926841,
+        120.291274,
+        36.367563
+      ],
+      "tileSizeMeters": 48000.0,
+      "bytes": 33975704
+    },
+    {
+      "id": "tile-0-1-3",
+      "level": 0,
+      "file": "tiles/tile-0-1-3.json",
+      "buildingCount": 24136,
+      "minHeight": 3.0,
+      "maxHeight": 99.89,
+      "localBounds": [
+        -48036.82,
+        -6927.13,
+        47839.74,
+        86327.34
+      ],
+      "nominalBounds": [
+        -48000.0,
+        0.0,
+        48000.0,
+        96000.0
+      ],
+      "bbox": [
+        119.760698,
+        35.58327,
+        120.213933,
+        35.931288
+      ],
+      "tileSizeMeters": 48000.0,
+      "bytes": 10477968
+    },
+    {
+      "id": "tile-0-2-0",
+      "level": 0,
+      "file": "tiles/tile-0-2-0.json",
+      "buildingCount": 40715,
+      "minHeight": 3.0,
+      "maxHeight": 45.61,
+      "localBounds": [
+        -76.3,
+        29027.61,
+        -86745.57,
+        -47942.3
+      ],
+      "nominalBounds": [
+        0.0,
+        48000.0,
+        -96000.0,
+        -48000.0
+      ],
+      "bbox": [
+        120.28984,
+        36.79448,
+        120.61742,
+        37.143681
+      ],
+      "tileSizeMeters": 48000.0,
+      "bytes": 16140494
+    },
+    {
+      "id": "tile-0-2-1",
+      "level": 0,
+      "file": "tiles/tile-0-2-1.json",
+      "buildingCount": 82233,
+      "minHeight": 3.0,
+      "maxHeight": 62.41,
+      "localBounds": [
+        -89.3,
+        48087.91,
+        -48030.86,
+        109.77
+      ],
+      "nominalBounds": [
+        0.0,
+        48000.0,
+        -48000.0,
+        0.0
+      ],
+      "bbox": [
+        120.2897,
+        36.361461,
+        120.829486,
+        36.794058
+      ],
+      "tileSizeMeters": 48000.0,
+      "bytes": 33630618
+    },
+    {
+      "id": "tile-0-2-2",
+      "level": 0,
+      "file": "tiles/tile-0-2-2.json",
+      "buildingCount": 85595,
+      "minHeight": 3.0,
+      "maxHeight": 174.63,
+      "localBounds": [
+        -296.7,
+        42980.51,
+        -119.11,
+        46993.62
+      ],
+      "nominalBounds": [
+        0.0,
+        48000.0,
+        0.0,
+        48000.0
+      ],
+      "bbox": [
+        120.287407,
+        35.938938,
+        120.769589,
+        36.362564
+      ],
+      "tileSizeMeters": 48000.0,
+      "bytes": 33170577
+    },
+    {
+      "id": "tile-0-3-1",
+      "level": 0,
+      "file": "tiles/tile-0-3-1.json",
+      "buildingCount": 9027,
+      "minHeight": 3.0,
+      "maxHeight": 60.43,
+      "localBounds": [
+        47951.96,
+        64656.63,
+        -26595.32,
+        -1027.99
+      ],
+      "nominalBounds": [
+        48000.0,
+        96000.0,
+        -48000.0,
+        0.0
+      ],
+      "bbox": [
+        120.825036,
+        36.370519,
+        121.013305,
+        36.599926
+      ],
+      "tileSizeMeters": 48000.0,
+      "bytes": 3864951
+    },
+    {
+      "id": "tile-0-3-2",
+      "level": 0,
+      "file": "tiles/tile-0-3-2.json",
+      "buildingCount": 1,
+      "minHeight": 3.84,
+      "maxHeight": 3.84,
+      "localBounds": [
+        59080.59,
+        59113.51,
+        20144.12,
+        20188.7
+      ],
+      "nominalBounds": [
+        48000.0,
+        96000.0,
+        0.0,
+        48000.0
+      ],
+      "bbox": [
+        120.947435,
+        36.17871,
+        120.947804,
+        36.179109
+      ],
+      "tileSizeMeters": 48000.0,
+      "bytes": 781
+    },
+    {
+      "id": "tile-0-3-3",
+      "level": 0,
+      "file": "tiles/tile-0-3-3.json",
+      "buildingCount": 4,
+      "minHeight": 3.2,
+      "maxHeight": 4.67,
+      "localBounds": [
+        52895.65,
+        53476.1,
+        51474.96,
+        51806.52
+      ],
+      "nominalBounds": [
+        48000.0,
+        96000.0,
+        48000.0,
+        96000.0
+      ],
+      "bbox": [
+        120.876572,
+        35.894133,
+        120.883023,
+        35.89709
+      ],
+      "tileSizeMeters": 48000.0,
+      "bytes": 1828
+    }
+  ]
+}

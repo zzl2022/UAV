@@ -99,8 +99,8 @@ export function mountCapabilityAssessment({panel,city,getState,getSelected,getQu
  $('capability-save').onclick=()=>{if(!payload)return;if(snapshots.length>=30){$('capability-message').textContent='已保存30组，请导出后清空记录。';return;}
   snapshots.push({name:$('capability-scene-name').value.trim()||`场景${snapshots.length+1}`,scenario:structuredClone(getState()),payload:structuredClone(payload)});
   $('capability-scene-name').value=`场景${snapshots.length+1}`;comparisons();};
- $('capability-export-html').onclick=()=>download(reportHTML(snapshots),'装备建模_光电声学场景对比.html','text/html;charset=utf-8');
- $('capability-export-json').onclick=()=>download(JSON.stringify({version:'equipment-assessment-1',mode:'dataset_only',scenarios:snapshots},null,2),'装备建模_光电声学场景对比.json','application/json');
+ $('capability-export-html').onclick=()=>download(reportHTML(snapshots),'红方装备建模_光电声学场景对比.html','text/html;charset=utf-8');
+ $('capability-export-json').onclick=()=>download(JSON.stringify({version:'equipment-assessment-1',mode:'dataset_only',scenarios:snapshots},null,2),'红方装备建模_光电声学场景对比.json','application/json');
  $('capability-clear').onclick=()=>{snapshots=[];comparisons();form();};
  comparisons();
  return {isDataset,form,refresh,invalidate,renderMetrics,renderParameters,

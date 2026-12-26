@@ -34,7 +34,7 @@ export function mountSensorUI({app,scene,camera,controls,renderer,model,city,wor
  <section class="sensor-io"><button id="equipment-export" class="primary">导出参数与评估报告 · JSON ↓</button><label class="sensor-import">导入参数方案<input id="equipment-import" type="file" accept=".json,application/json"></label><details><summary>示例方案</summary><button id="equipment-defaults">载入四类示例设备</button></details></section>`;
  const sceneControls=document.createElement('div');sceneControls.id='equipment-scene-controls';sceneControls.hidden=true;sceneControls.append(...panel.childNodes);panel.append(sceneControls);
  const scenePanelVisible=()=>!sceneControls.hidden;
- workspace.mountWindow('equipment','反无设备',panel,{closeId:'equipment-back',onClose:()=>{
+ workspace.mountWindow('equipment','红方装备建模',panel,{closeId:'equipment-back',onClose:()=>{
   panel.hidden=true;layer.visible=false;pickMode=null;endDrag();hideProbe();heat.hide();capabilities?.invalidate();
   app.classList.remove('equipment-window-open');
  }});
@@ -73,7 +73,7 @@ export function mountSensorUI({app,scene,camera,controls,renderer,model,city,wor
    label.append(title,input,unit);container.append(label);
   }
  }
- const positionFields={east:{label:'东坐标',unit:'m',min:-30000,max:30000,step:1},north:{label:'北坐标',unit:'m',min:-30000,max:30000,step:1},up:{label:'上坐标',unit:'m',min:-20000,max:20000,step:1}};
+ const positionFields={east:{label:'东坐标',unit:'m',min:-150000,max:150000,step:1},north:{label:'北坐标',unit:'m',min:-150000,max:150000,step:1},up:{label:'上坐标',unit:'m',min:-20000,max:20000,step:1}};
  const positionValues=p=>({east:p[0],north:-p[2],up:p[1]});
  function renderForm(){
   const device=selected(),preset=device?PRESETS.find(p=>p.id===device.presetId):null;

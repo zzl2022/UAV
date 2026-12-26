@@ -1,5 +1,5 @@
 /* AC8-style scene settings HUD menu.
-   Replaces the floating "场景设定" window with a bent glow line and a column of
+   Replaces the floating "蓝方态势构建" window with a bent glow line and a column of
    glowing text options. */
 
 body.scene-menu-enabled #city-window { display: none !important; }

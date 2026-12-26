@@ -125,7 +125,7 @@ try {
   await page.waitForFunction(() => !window.__ac8SceneMenu?.isOpen(), null, {timeout: 3000});
   await page.waitForTimeout(1100);
 
-  // 反无设备: same HUD form, full map until a type is picked.
+  // 红方装备建模: same HUD form, full map until a type is picked.
   await page.locator('#toggle-sensors').click();
   await page.waitForFunction(() => window.__ac8EquipmentMenu?.isOpen(), null, {timeout: 5000});
   await page.waitForTimeout(1600);
@@ -168,7 +168,7 @@ try {
     const content = document.querySelector('#ac8-equipment-menu .ac8-hud-content');
     return content && Number(getComputedStyle(content).opacity) > .9;
   }, null, {timeout: 20000});
-  assert.equal(await page.locator('#equipment-demo-hud').isVisible(), false, '返回反无设备 hides the demo readout');
+  assert.equal(await page.locator('#equipment-demo-hud').isVisible(), false, '返回红方装备建模 hides the demo readout');
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !window.__ac8EquipmentMenu?.isDetail(), null, {timeout: 3000});
   await page.waitForFunction(() => {

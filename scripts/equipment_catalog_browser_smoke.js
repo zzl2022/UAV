@@ -6,13 +6,13 @@ import {createServer} from 'vite';
 import {chromium} from 'playwright-core';
 
 // Mount the production catalog and window controller without requiring generated city data.
-const fixture=`<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>反无设备参数管理</title></head>
+const fixture=`<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>红方装备建模参数管理</title></head>
 <body><div id="app"><aside id="workspace-sidebar" hidden><button id="open-city-model"></button><button id="toggle-sensors"></button><div class="deployment-tabs"><button id="toggle-task3"></button><button id="toggle-planning"></button></div><div id="deployment-panels"></div></aside></div>
 <script type="module">
 import '/src/style.css';import '/src/sensors/ui.css';import '/src/workspace.css';
 import {createWorkspace} from '/src/workspace.js';import {mountEquipmentManager} from '/src/sensors/equipment-manager.js';
 const app=document.querySelector('#app'),workspace=createWorkspace(app),panel=document.createElement('div');panel.id='equipment-panel';
-workspace.mountWindow('equipment','反无设备',panel,{closeId:'equipment-back'});
+workspace.mountWindow('equipment','红方装备建模',panel,{closeId:'equipment-back'});
 const manager=mountEquipmentManager(panel);document.querySelector('#toggle-sensors').onclick=()=>{workspace.showWindow('equipment');manager.refresh();};
 workspace.showWindow('equipment');document.documentElement.dataset.ready='true';
 </script></body></html>`;

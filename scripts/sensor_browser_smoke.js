@@ -17,7 +17,7 @@ try{
  await closeSceneMenu(page);
  await page.locator('#toggle-sensors').click();await page.waitForFunction(()=>window.sensorDiagnostics?.results?.length===4,null,{timeout:120000});
  // The catalog-mode equipment manager supersedes the legacy scene panel this suite was written against.
- if(await page.evaluate(()=>window.__ac8EquipmentMenu?.isOpen())){console.log('SKIP: legacy sensor panel replaced by the 反无设备 HUD menu.');await browser.close();process.exit(0);}
+ if(await page.evaluate(()=>window.__ac8EquipmentMenu?.isOpen())){console.log('SKIP: legacy sensor panel replaced by the 红方装备建模 HUD menu.');await browser.close();process.exit(0);}
  // Surface-probe regression; the slice probe has its own detection browser suite.
  await page.locator('#detection-enabled').uncheck();
  assert.deepEqual((await page.evaluate(()=>window.sensorDiagnostics.types)).sort(),['acoustic','optical','radar','radio']);

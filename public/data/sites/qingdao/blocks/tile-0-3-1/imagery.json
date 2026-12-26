@@ -1,0 +1,30 @@
+{
+  "name": "青岛市 · 全市轮廓 · GBA LoD1 · tile-0-3-1",
+  "blockId": "tile-0-3-1",
+  "source": "天地图 WMTS imagery (img_w)",
+  "sourceUrl": "https://www.tianditu.gov.cn/",
+  "attribution": "© 天地图（国家地理信息公共服务平台）",
+  "license": "天地图服务条款；仅用于演示/研究，保留署名",
+  "bbox": [
+    120.825008,
+    36.36008,
+    121.123265,
+    36.627346
+  ],
+  "image": "imagery.jpg",
+  "width": 1740,
+  "height": 1931,
+  "nativeResolutionMeters": 15.36,
+  "sourceCRS": "EPSG:3857",
+  "sourceZoom": 13,
+  "tileRange": [
+    6845,
+    3199,
+    6852,
+    3206
+  ],
+  "sourceTiles": 64,
+  "projection": "EPSG:4326",
+  "sha256": "b4d0c92a62aff5de262f3a7ff601431e35848af461951e2feed23ac59a040933",
+  "reprojected": "z13 Web Mercator tiles resampled to north-up WGS84 block grid"
+}

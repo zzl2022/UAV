@@ -6,7 +6,7 @@ import './scene-menu.css';
  * options beside a bent HUD line instead of a floating window.
  *
  * Level 1 — the three sidebar launchers slide off-screen while a glow line is
- *           drawn from the "场景设定" label: horizontal first, then downward.
+ *           drawn from the "蓝方态势构建" label: horizontal first, then downward.
  * Level 2 — 场景选择 / 环境情况 / 侦测目标 are stacked beside the vertical
  *           segment. Choosing one slides them out and reveals the original
  *           settings rows one after another.
@@ -56,7 +56,7 @@ export function mountSceneMenu({app, launchers, panel, workspace, camera, render
   info.setAttribute('aria-label', '当前场景信息');
   info.innerHTML = `
     <div class="ac8-info-row"><span class="ac8-info-label">[当前场景]</span><span class="ac8-info-value" data-info="scene">—</span></div>
-    <div class="ac8-info-row"><span class="ac8-info-label">[装备建模]</span><span class="ac8-info-value" data-info="equipmentConfig">—</span></div>
+    <div class="ac8-info-row"><span class="ac8-info-label">[红方装备]</span><span class="ac8-info-value" data-info="equipmentConfig">—</span></div>
     <div class="ac8-info-row"><span class="ac8-info-label">[推演输入]</span><span class="ac8-info-value" data-info="deploymentInput">—</span></div>
     <div class="ac8-info-row"><span class="ac8-info-label">[方案对比]</span><span class="ac8-info-value" data-info="planComparison">—</span></div>
     <div class="ac8-info-row"><span class="ac8-info-label">[盲区分析]</span><span class="ac8-info-value" data-info="blindAnalysis">—</span></div>

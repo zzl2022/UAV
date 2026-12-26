@@ -124,7 +124,7 @@ function buildCover(models) {
   });
 
   return [
-    {text: '反无人机装备优化部署与仿真推演平台', fontSize: 9, bold: true, color: ACCENT},
+    {text: '无人机目标侦测红蓝攻防仿真推演系统', fontSize: 9, bold: true, color: ACCENT},
     {text: `部署方案仿真推演报告${models.length > 1 ? '（已生成 ' + models.length + ' 套方案）' : ''}`, fontSize: 24, bold: true, color: INK, margin: [0, 6, 0, 4]},
     {text: '核心优化目标', fontSize: 10, bold: true, color: GOLD, margin: [0, 10, 0, 2]},
     {text: `${first.sceneName??'当前场景'} · 多工况覆盖与部署约束评估`, fontSize: 14, bold: true, color: INK},
@@ -529,7 +529,7 @@ export function buildDocument(input) {
     pageSize: 'A4',
     pageMargins: [42, 42, 42, 48],
     defaultStyle: {font: FONT, fontSize: 10, color: INK, lineHeight: 1.4},
-    info: {title: `部署方案仿真推演报告-${models.map(model => model.plan.name).join('-')}`, author: '反无人机装备优化部署与仿真推演平台'},
+    info: {title: `部署方案仿真推演报告-${models.map(model => model.plan.name).join('-')}`, author: '无人机目标侦测红蓝攻防仿真推演系统'},
     footer: (currentPage, pageCount) => ({text: `第 ${currentPage} / ${pageCount} 页`, alignment: 'center', fontSize: 8, color: MUTED, margin: [0, 20, 0, 0]}),
     content: [
       ...buildCover(models),

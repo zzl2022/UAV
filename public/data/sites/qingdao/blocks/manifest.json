@@ -1,0 +1,582 @@
+{
+  "schema": "uav-qingdao-blocks/1",
+  "name": "青岛市 · 全市轮廓 · GBA LoD1",
+  "center": [
+    120.290695,
+    36.36245
+  ],
+  "crs": "+proj=tmerc +lat_0=36.36245 +lon_0=120.290695 +k=1 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs +type=crs",
+  "tileMeters": 48000.0,
+  "terrainSpacingMeters": 250.0,
+  "outlineFile": "qingdao-extent-local.json",
+  "buildingMeta": "qingdao-building-meta.json",
+  "demMeta": "qingdao-dem.json",
+  "blockCount": 15,
+  "totalBuildings": 476172,
+  "minHeight": 3.0,
+  "maxHeight": 174.63,
+  "coreName": "青岛奥林匹克帆船中心",
+  "coreMainId": "gba-osm-201386392",
+  "coreBlock": "tile-0-2-2",
+  "blocks": [
+    {
+      "id": "tile-0-0-0",
+      "level": 0,
+      "tileSizeMeters": 48000.0,
+      "nominalBounds": [
+        -96000.0,
+        -48000.0,
+        -96000.0,
+        -48000.0
+      ],
+      "localBounds": [
+        -67250.0,
+        -48000.0,
+        -73000.0,
+        -48000.0
+      ],
+      "bbox": [
+        119.53668,
+        36.792114,
+        119.753391,
+        37.018875
+      ],
+      "extentAreaKm2": 339.506,
+      "terrainAreaKm2": 339.5,
+      "terrainFile": "blocks/tile-0-0-0/terrain.json",
+      "terrainVertices": 5629,
+      "terrainTriangles": 10864,
+      "terrainMin": 0.0,
+      "terrainMax": 73.29,
+      "imageryFile": "blocks/tile-0-0-0/imagery.jpg",
+      "imageryMeta": "blocks/tile-0-0-0/imagery.json",
+      "buildingFile": "tiles/tile-0-0-0.json",
+      "buildingCount": 11263,
+      "minHeight": 3.0,
+      "maxHeight": 20.31,
+      "tileBytes": 5265464
+    },
+    {
+      "id": "tile-0-0-1",
+      "level": 0,
+      "tileSizeMeters": 48000.0,
+      "nominalBounds": [
+        -96000.0,
+        -48000.0,
+        -48000.0,
+        0.0
+      ],
+      "localBounds": [
+        -67750.0,
+        -48000.0,
+        -48000.0,
+        -22500.0
+      ],
+      "bbox": [
+        119.531233,
+        36.563377,
+        119.754957,
+        36.794284
+      ],
+      "extentAreaKm2": 326.953,
+      "terrainAreaKm2": 326.75,
+      "terrainFile": "blocks/tile-0-0-1/terrain.json",
+      "terrainVertices": 5414,
+      "terrainTriangles": 10456,
+      "terrainMin": 0.05,
+      "terrainMax": 81.02,
+      "imageryFile": "blocks/tile-0-0-1/imagery.jpg",
+      "imageryMeta": "blocks/tile-0-0-1/imagery.json",
+      "buildingFile": "tiles/tile-0-0-1.json",
+      "buildingCount": 13525,
+      "minHeight": 3.0,
+      "maxHeight": 31.99,
+      "tileBytes": 5594965
+    },
+    {
+      "id": "tile-0-0-2",
+      "level": 0,
+      "tileSizeMeters": 48000.0,
+      "nominalBounds": [
+        -96000.0,
+        -48000.0,
+        0.0,
+        48000.0
+      ],
+      "localBounds": [
+        -59250.0,
+        -48000.0,
+        20000.0,
+        48000.0
+      ],
+      "bbox": [
+        119.632292,
+        35.927932,
+        119.759311,
+        36.181178
+      ],
+      "extentAreaKm2": 203.944,
+      "terrainAreaKm2": 203.875,
+      "terrainFile": "blocks/tile-0-0-2/terrain.json",
+      "terrainVertices": 3446,
+      "terrainTriangles": 6524,
+      "terrainMin": 49.14,
+      "terrainMax": 173.87,
+      "imageryFile": "blocks/tile-0-0-2/imagery.jpg",
+      "imageryMeta": "blocks/tile-0-0-2/imagery.json",
+      "buildingFile": "tiles/tile-0-0-2.json",
+      "buildingCount": 6492,
+      "minHeight": 3.0,
+      "maxHeight": 69.57,
+      "tileBytes": 2811431
+    },
+    {
+      "id": "tile-0-0-3",
+      "level": 0,
+      "tileSizeMeters": 48000.0,
+      "nominalBounds": [
+        -96000.0,
+        -48000.0,
+        48000.0,
+        96000.0
+      ],
+      "localBounds": [
+        -70250.0,
+        -48000.0,
+        48000.0,
+        92000.0
+      ],
+      "bbox": [
+        119.513995,
+        35.531634,
+        119.761941,
+        35.92919
+      ],
+      "extentAreaKm2": 565.28,
+      "terrainAreaKm2": 565.375,
+      "terrainFile": "blocks/tile-0-0-3/terrain.json",
+      "terrainVertices": 9399,
+      "terrainTriangles": 18092,
+      "terrainMin": 0.0,
+      "terrainMax": 287.13,
+      "imageryFile": "blocks/tile-0-0-3/imagery.jpg",
+      "imageryMeta": "blocks/tile-0-0-3/imagery.json",
+      "buildingFile": "tiles/tile-0-0-3.json",
+      "buildingCount": 9756,
+      "minHeight": 3.0,
+      "maxHeight": 49.93,
+      "tileBytes": 4433088
+    },
+    {
+      "id": "tile-0-1-0",
+      "level": 0,
+      "tileSizeMeters": 48000.0,
+      "nominalBounds": [
+        -48000.0,
+        0.0,
+        -96000.0,
+        -48000.0
+      ],
+      "localBounds": [
+        -48000.0,
+        0.0,
+        -85250.0,
+        -48000.0
+      ],
+      "bbox": [
+        119.750998,
+        36.793284,
+        120.291195,
+        37.131156
+      ],
+      "extentAreaKm2": 1229.713,
+      "terrainAreaKm2": 1229.812,
+      "terrainFile": "blocks/tile-0-1-0/terrain.json",
+      "terrainVertices": 20059,
+      "terrainTriangles": 39354,
+      "terrainMin": 10.39,
+      "terrainMax": 658.24,
+      "imageryFile": "blocks/tile-0-1-0/imagery.jpg",
+      "imageryMeta": "blocks/tile-0-1-0/imagery.json",
+      "buildingFile": "tiles/tile-0-1-0.json",
+      "buildingCount": 32939,
+      "minHeight": 3.0,
+      "maxHeight": 53.11,
+      "tileBytes": 14228098
+    },
+    {
+      "id": "tile-0-1-1",
+      "level": 0,
+      "tileSizeMeters": 48000.0,
+      "nominalBounds": [
+        -48000.0,
+        0.0,
+        -48000.0,
+        0.0
+      ],
+      "localBounds": [
+        -48000.0,
+        0.0,
+        -48000.0,
+        0.0
+      ],
+      "bbox": [
+        119.752391,
+        36.361314,
+        120.291195,
+        36.7955
+      ],
+      "extentAreaKm2": 1945.923,
+      "terrainAreaKm2": 1946.125,
+      "terrainFile": "blocks/tile-0-1-1/terrain.json",
+      "terrainVertices": 31594,
+      "terrainTriangles": 62276,
+      "terrainMin": 0.0,
+      "terrainMax": 143.84,
+      "imageryFile": "blocks/tile-0-1-1/imagery.jpg",
+      "imageryMeta": "blocks/tile-0-1-1/imagery.json",
+      "buildingFile": "tiles/tile-0-1-1.json",
+      "buildingCount": 79552,
+      "minHeight": 3.0,
+      "maxHeight": 70.73,
+      "tileBytes": 34952830
+    },
+    {
+      "id": "tile-0-1-2",
+      "level": 0,
+      "tileSizeMeters": 48000.0,
+      "nominalBounds": [
+        -48000.0,
+        0.0,
+        0.0,
+        48000.0
+      ],
+      "localBounds": [
+        -48000.0,
+        0.0,
+        0.0,
+        48000.0
+      ],
+      "bbox": [
+        119.756748,
+        35.92819,
+        120.291195,
+        36.36295
+      ],
+      "extentAreaKm2": 2131.429,
+      "terrainAreaKm2": 2131.188,
+      "terrainFile": "blocks/tile-0-1-2/terrain.json",
+      "terrainVertices": 34500,
+      "terrainTriangles": 68198,
+      "terrainMin": 0.0,
+      "terrainMax": 626.98,
+      "imageryFile": "blocks/tile-0-1-2/imagery.jpg",
+      "imageryMeta": "blocks/tile-0-1-2/imagery.json",
+      "buildingFile": "tiles/tile-0-1-2.json",
+      "buildingCount": 80934,
+      "minHeight": 3.0,
+      "maxHeight": 91.5,
+      "tileBytes": 33975704
+    },
+    {
+      "id": "tile-0-1-3",
+      "level": 0,
+      "tileSizeMeters": 48000.0,
+      "nominalBounds": [
+        -48000.0,
+        0.0,
+        48000.0,
+        96000.0
+      ],
+      "localBounds": [
+        -48000.0,
+        0.0,
+        48000.0,
+        92250.0
+      ],
+      "bbox": [
+        119.758311,
+        35.529488,
+        120.291195,
+        35.930368
+      ],
+      "extentAreaKm2": 1404.327,
+      "terrainAreaKm2": 1404.438,
+      "terrainFile": "blocks/tile-0-1-3/terrain.json",
+      "terrainVertices": 22965,
+      "terrainTriangles": 44942,
+      "terrainMin": 0.0,
+      "terrainMax": 539.55,
+      "imageryFile": "blocks/tile-0-1-3/imagery.jpg",
+      "imageryMeta": "blocks/tile-0-1-3/imagery.json",
+      "buildingFile": "tiles/tile-0-1-3.json",
+      "buildingCount": 24136,
+      "minHeight": 3.0,
+      "maxHeight": 99.89,
+      "tileBytes": 10477968
+    },
+    {
+      "id": "tile-0-2-0",
+      "level": 0,
+      "tileSizeMeters": 48000.0,
+      "nominalBounds": [
+        0.0,
+        48000.0,
+        -96000.0,
+        -48000.0
+      ],
+      "localBounds": [
+        0.0,
+        29500.0,
+        -87250.0,
+        -48000.0
+      ],
+      "bbox": [
+        120.290195,
+        36.79419,
+        120.622229,
+        37.148979
+      ],
+      "extentAreaKm2": 918.896,
+      "terrainAreaKm2": 918.562,
+      "terrainFile": "blocks/tile-0-2-0/terrain.json",
+      "terrainVertices": 15080,
+      "terrainTriangles": 29394,
+      "terrainMin": 39.24,
+      "terrainMax": 253.81,
+      "imageryFile": "blocks/tile-0-2-0/imagery.jpg",
+      "imageryMeta": "blocks/tile-0-2-0/imagery.json",
+      "buildingFile": "tiles/tile-0-2-0.json",
+      "buildingCount": 40715,
+      "minHeight": 3.0,
+      "maxHeight": 45.61,
+      "tileBytes": 16140494
+    },
+    {
+      "id": "tile-0-2-1",
+      "level": 0,
+      "tileSizeMeters": 48000.0,
+      "nominalBounds": [
+        0.0,
+        48000.0,
+        -48000.0,
+        0.0
+      ],
+      "localBounds": [
+        0.0,
+        48000.0,
+        -48000.0,
+        0.0
+      ],
+      "bbox": [
+        120.290195,
+        36.360753,
+        120.827682,
+        36.7955
+      ],
+      "extentAreaKm2": 1864.484,
+      "terrainAreaKm2": 1864.812,
+      "terrainFile": "blocks/tile-0-2-1/terrain.json",
+      "terrainVertices": 30303,
+      "terrainTriangles": 59674,
+      "terrainMin": 0.0,
+      "terrainMax": 279.21,
+      "imageryFile": "blocks/tile-0-2-1/imagery.jpg",
+      "imageryMeta": "blocks/tile-0-2-1/imagery.json",
+      "buildingFile": "tiles/tile-0-2-1.json",
+      "buildingCount": 82233,
+      "minHeight": 3.0,
+      "maxHeight": 62.41,
+      "tileBytes": 33630618
+    },
+    {
+      "id": "tile-0-2-2",
+      "level": 0,
+      "tileSizeMeters": 48000.0,
+      "nominalBounds": [
+        0.0,
+        48000.0,
+        0.0,
+        48000.0
+      ],
+      "localBounds": [
+        0.0,
+        48000.0,
+        0.0,
+        48000.0
+      ],
+      "bbox": [
+        120.290195,
+        35.929104,
+        120.826008,
+        36.36295
+      ],
+      "extentAreaKm2": 1754.651,
+      "terrainAreaKm2": 1754.062,
+      "terrainFile": "blocks/tile-0-2-2/terrain.json",
+      "terrainVertices": 28576,
+      "terrainTriangles": 56130,
+      "terrainMin": 0.0,
+      "terrainMax": 1072.93,
+      "imageryFile": "blocks/tile-0-2-2/imagery.jpg",
+      "imageryMeta": "blocks/tile-0-2-2/imagery.json",
+      "buildingFile": "tiles/tile-0-2-2.json",
+      "buildingCount": 85595,
+      "minHeight": 3.0,
+      "maxHeight": 174.63,
+      "tileBytes": 33170577
+    },
+    {
+      "id": "tile-0-2-3",
+      "level": 0,
+      "tileSizeMeters": 48000.0,
+      "nominalBounds": [
+        0.0,
+        48000.0,
+        48000.0,
+        96000.0
+      ],
+      "localBounds": [
+        0.0,
+        48000.0,
+        48000.0,
+        53250.0
+      ],
+      "bbox": [
+        120.290195,
+        35.880877,
+        120.822868,
+        35.930368
+      ],
+      "extentAreaKm2": 33.905,
+      "terrainAreaKm2": 34.125,
+      "terrainFile": "blocks/tile-0-2-3/terrain.json",
+      "terrainVertices": 641,
+      "terrainTriangles": 1092,
+      "terrainMin": 0.0,
+      "terrainMax": 0.0,
+      "imageryFile": "blocks/tile-0-2-3/imagery.jpg",
+      "imageryMeta": "blocks/tile-0-2-3/imagery.json",
+      "buildingFile": null,
+      "buildingCount": 0,
+      "minHeight": 0,
+      "maxHeight": 0,
+      "tileBytes": 0
+    },
+    {
+      "id": "tile-0-3-1",
+      "level": 0,
+      "tileSizeMeters": 48000.0,
+      "nominalBounds": [
+        48000.0,
+        96000.0,
+        -48000.0,
+        0.0
+      ],
+      "localBounds": [
+        48000.0,
+        74500.0,
+        -29500.0,
+        0.0
+      ],
+      "bbox": [
+        120.825008,
+        36.36008,
+        121.123265,
+        36.627346
+      ],
+      "extentAreaKm2": 582.681,
+      "terrainAreaKm2": 582.5,
+      "terrainFile": "blocks/tile-0-3-1/terrain.json",
+      "terrainVertices": 9562,
+      "terrainTriangles": 18640,
+      "terrainMin": 0.0,
+      "terrainMax": 217.82,
+      "imageryFile": "blocks/tile-0-3-1/imagery.jpg",
+      "imageryMeta": "blocks/tile-0-3-1/imagery.json",
+      "buildingFile": "tiles/tile-0-3-1.json",
+      "buildingCount": 9027,
+      "minHeight": 3.0,
+      "maxHeight": 60.43,
+      "tileBytes": 3864951
+    },
+    {
+      "id": "tile-0-3-2",
+      "level": 0,
+      "tileSizeMeters": 48000.0,
+      "nominalBounds": [
+        48000.0,
+        96000.0,
+        0.0,
+        48000.0
+      ],
+      "localBounds": [
+        48000.0,
+        64750.0,
+        0.0,
+        48000.0
+      ],
+      "bbox": [
+        120.823795,
+        35.927678,
+        121.01105,
+        36.361753
+      ],
+      "extentAreaKm2": 175.17,
+      "terrainAreaKm2": 175.0,
+      "terrainFile": "blocks/tile-0-3-2/terrain.json",
+      "terrainVertices": 3051,
+      "terrainTriangles": 5600,
+      "terrainMin": 0.0,
+      "terrainMax": 36.0,
+      "imageryFile": "blocks/tile-0-3-2/imagery.jpg",
+      "imageryMeta": "blocks/tile-0-3-2/imagery.json",
+      "buildingFile": "tiles/tile-0-3-2.json",
+      "buildingCount": 1,
+      "minHeight": 3.84,
+      "maxHeight": 3.84,
+      "tileBytes": 781
+    },
+    {
+      "id": "tile-0-3-3",
+      "level": 0,
+      "tileSizeMeters": 48000.0,
+      "nominalBounds": [
+        48000.0,
+        96000.0,
+        48000.0,
+        96000.0
+      ],
+      "localBounds": [
+        48000.0,
+        59000.0,
+        48000.0,
+        57500.0
+      ],
+      "bbox": [
+        120.821703,
+        35.84229,
+        120.944778,
+        35.929103
+      ],
+      "extentAreaKm2": 86.594,
+      "terrainAreaKm2": 86.625,
+      "terrainFile": "blocks/tile-0-3-3/terrain.json",
+      "terrainVertices": 1469,
+      "terrainTriangles": 2772,
+      "terrainMin": 0.0,
+      "terrainMax": 45.32,
+      "imageryFile": "blocks/tile-0-3-3/imagery.jpg",
+      "imageryMeta": "blocks/tile-0-3-3/imagery.json",
+      "buildingFile": "tiles/tile-0-3-3.json",
+      "buildingCount": 4,
+      "minHeight": 3.2,
+      "maxHeight": 4.67,
+      "tileBytes": 1828
+    }
+  ],
+  "coreLocal": [
+    8966.39,
+    34158.67
+  ]
+}

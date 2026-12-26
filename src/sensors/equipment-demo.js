@@ -18,7 +18,7 @@ export function createEquipmentDemo({onPickView=()=>{},app,scene,camera,controls
   }catch{message('仿真设置无法保存，请检查浏览器存储空间');}
  };
  const hud=document.createElement('section');hud.id='equipment-demo-hud';hud.hidden=true;
- hud.innerHTML='<div class="demo-hud-heading"><strong></strong><span class="demo-kind"></span></div><div class="demo-hud-metric"></div><div class="demo-colorbar"></div><div class="demo-scale"></div><p role="status"></p><div class="demo-hud-actions"><button type="button" data-demo-action="back">返回反无设备</button></div>';
+ hud.innerHTML='<div class="demo-hud-heading"><strong></strong><span class="demo-kind"></span></div><div class="demo-hud-metric"></div><div class="demo-colorbar"></div><div class="demo-scale"></div><p role="status"></p><div class="demo-hud-actions"><button type="button" data-demo-action="back">返回红方装备建模</button></div>';
  app.querySelector('main').append(hud);
  const probeBox=document.createElement('div');probeBox.className='demo-hover';probeBox.id='demo-hover';
  const probeTitle=document.createElement('div');probeTitle.className='demo-hover-title';probeTitle.textContent='鼠标位置参数';

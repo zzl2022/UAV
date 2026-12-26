@@ -34,12 +34,12 @@ test('流水线入口克隆装备快照，残余补点使用同次参数并保�
  const repair=repairs[0],direction=angles(repair.position,report.sampling.samples[0].position);assert.equal(repair.parameters.pitch,Math.max(-60,Math.min(0,direction.elevation-30)));
 });
 
-test('优化推演直接采用装备建模已选型号并过滤无仿真模型的目录装备',()=>{
+test('攻防仿真推演直接采用红方装备建模已选型号并过滤无仿真模型的目录装备',()=>{
  const selected=['radio-mini','radio-mini','fivega-zte-a9650-s49','radar-03d'];
  assert.deepEqual(resolveTask3EquipmentSelection({selectedPresetIds:selected}),['radio-mini','radar-03d']);
  assert.throws(()=>resolveTask3EquipmentSelection({profiles:[]}),/尚未提供已选型号/);
- assert.throws(()=>resolveTask3EquipmentSelection({selectedPresetIds:['fivega-zte-a9650-s49']}),/没有可用于优化推演的装备/);
- assert.throws(()=>resolveTask3EquipmentSelection(equipmentLibrarySnapshot([],()=>null)),/没有可用于优化推演的装备/);
+ assert.throws(()=>resolveTask3EquipmentSelection({selectedPresetIds:['fivega-zte-a9650-s49']}),/没有可用于攻防仿真推演的装备/);
+ assert.throws(()=>resolveTask3EquipmentSelection(equipmentLibrarySnapshot([],()=>null)),/没有可用于攻防仿真推演的装备/);
 });
 
 test('同预设装备选用最近更新的库条目，自定义参数注入真实任务三候选',()=>{

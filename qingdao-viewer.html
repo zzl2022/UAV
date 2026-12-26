@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>青岛市 · DEM 瓦片模型本地查看器</title>
+<style>
+  html,body{margin:0;height:100%;background:#07141b;color:#e6f4f8;font:14px/1.55 "Microsoft YaHei",system-ui,sans-serif;overflow:hidden}
+  #viewport{position:fixed;inset:0}
+  #panel{position:fixed;left:16px;top:16px;width:360px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);overflow:auto;box-sizing:border-box;padding:14px 16px;border:1px solid #2d5a6b;border-radius:8px;background:#0a1f2af2;box-shadow:0 8px 30px #0009;z-index:2}
+  h1{font-size:17px;margin:0 0 4px;color:#eafcff}
+  .sub{color:#8fb3c1;font-size:12px;margin-bottom:10px}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
+  select,button{font:inherit;color:#e6f4f8;background:#123240;border:1px solid #4c8799;border-radius:5px;padding:5px 8px;max-width:100%}
+  button{cursor:pointer}
+  button.primary{background:#1d6a6e;border-color:#59d6cb;color:#f0fffd}
+  button:disabled{opacity:.5;cursor:default}
+  select{flex:1;min-width:150px}
+  #status{font-size:12px;color:#ffd783;min-height:18px;margin:6px 0}
+  #stats{font-size:12px;color:#a8c7d3;border-top:1px solid #264654;padding-top:8px;margin-top:8px;white-space:pre-line}
+  .hint{font-size:12px;color:#8fb3c1;margin-top:8px}
+  #loading{position:fixed;right:16px;bottom:16px;padding:6px 10px;border-radius:6px;background:#0a1f2ae6;border:1px solid #2d5a6b;color:#bfeaf4;font-size:12px;z-index:2}
+</style>
+</head>
+<body>
+<div id="viewport"></div>
+<div id="panel">
+  <h1>青岛市 · DEM 瓦片模型</h1>
+  <div class="sub">行政边界 + 沿海 2 km · SRTM 30 m DEM · 天地图 z13 分区底图 · GBA 原始轮廓</div>
+  <div class="row">
+    <select id="block-select" aria-label="选择区块"></select>
+    <button id="load-block" class="primary" type="button">加载并定位</button>
+  </div>
+  <div class="row">
+    <button id="reset" type="button">全域视角</button>
+  </div>
+  <div id="status"></div>
+  <div class="hint">渲染按摄像头由近及远逐个加载区块，已加载区块保留。初始镜头位于奥林匹克帆船中心所在区块内。</div>
+  <div id="stats"></div>
+</div>
+<div id="loading" hidden></div>
+<script type="module" src="/src/qingdao-viewer.js"></script>
+</body>
+</html>

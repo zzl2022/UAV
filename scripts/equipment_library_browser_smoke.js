@@ -277,10 +277,10 @@ try{
   await page.reload({timeout:120000});await ready();await enter('inventory');
   assert.equal(await summary.textContent(),'已选 0 项装备（推演使用 0 项）');
   assert.deepEqual(await entries(),[]);
-  assert.match(await task3Equipment.textContent(),/没有可用于优化推演的装备/);
+  assert.match(await task3Equipment.textContent(),/没有可用于攻防仿真推演的装备/);
   await page.setViewportSize({width:1500,height:1000});
   await planningGenerate();
-  assert.match((await runPlan()).lastError,/没有可用于优化推演的装备/);
+  assert.match((await runPlan()).lastError,/没有可用于攻防仿真推演的装备/);
 
   // Populate the list with references to the real catalog profiles to exercise mobile scrolling.
   const expectedCount=await page.evaluate(()=>{

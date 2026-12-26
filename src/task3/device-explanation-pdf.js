@@ -33,7 +33,7 @@ function buildContext(model){
   heading('2.1 从输入到结果的八个环节',2),
   table(['环节','处理逻辑与本次证据'],model.workflow.map(row=>[`${row.step} ${row.name}`,`${row.description}\n${row.evidence}`]),[101,'*'],9),
   heading('2.2 收益 成本与评分的计算口径',2),
-  body('本明细对应任务三的 JavaScript 部署推演链路。装备建模中光电与声学的 Python 资料基础评估是独立链路，本文不将 JavaScript 工程假设结果表述为 Python 实测或标定结论。'),
+  body('本明细对应任务三的 JavaScript 部署推演链路。红方装备建模中光电与声学的 Python 资料基础评估是独立链路，本文不将 JavaScript 工程假设结果表述为 Python 实测或标定结论。'),
   ...model.methods.flatMap(([title,text])=>[body(`${title}：${text}`)]),
   body('解释顺序应先看实际入选时刻，再看最终贡献。先前未覆盖的位置在加入设备后产生新增收益；后续设备可能覆盖相同位置，因此入选增益、最终总覆盖、最终独立覆盖是三个不同量。'),
   heading('三 方案对比与当前方案的取舍'),
@@ -113,7 +113,7 @@ export function buildDeviceExplanationDocument(model){
  const timestamp=new Date(model.generatedAt),time=Number.isNaN(timestamp.getTime())?model.generatedAt:timestamp.toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false});
  const content=[
   {text:'设备部署解释明细',fontSize:22,bold:true,color:INK,margin:[0,0,0,8]},
-  body('反无装备优化部署与仿真推演平台  技术论证与操作验收',{fontSize:11,color:ACCENT}),
+  body('无人机目标侦测红蓝攻防仿真推演系统  技术论证与操作验收',{fontSize:11,color:ACCENT}),
   note(`运行 ${model.runId}  |  方案 ${model.planName}\n解读工况 ${model.conditionName}  |  生成时间 ${time}（北京时间）`),
   ...buildContext(model),heading('四 已勾选设备的逐台部署证据'),
   ...model.devices.flatMap((device,index)=>buildDevice(device,index,model)),
@@ -129,8 +129,8 @@ export function buildDeviceExplanationDocument(model){
   body(`本轮输入来源：${Object.keys(model.context.inputHashes).length?Object.entries(model.context.inputHashes).map(([key,hash])=>`${key}：${hash}`).join('；'):'报告未提供源数据哈希，应补充留存输入版本。'}`,{fontSize:8.5,color:MUTED}),
   heading('6.2 适用范围与必要限制',2),...model.limitations.map(text=>body(text)),
  ];
- return {pageSize:'A4',pageMargins:DEVICE_DOCUMENT_STYLE.margin,defaultStyle:{font:DEVICE_DOCUMENT_STYLE.font,fontSize:DEVICE_DOCUMENT_STYLE.body,color:INK,lineHeight:1.25},info:{title:'设备部署解释明细',subject:`${model.planName} ${model.runId}`,author:'反无装备优化部署与仿真推演平台'},
-  header:()=>({text:'反无装备优化部署与仿真推演平台  /  设备部署解释明细',fontSize:8.5,color:MUTED,margin:[42,21,42,0]}),
+ return {pageSize:'A4',pageMargins:DEVICE_DOCUMENT_STYLE.margin,defaultStyle:{font:DEVICE_DOCUMENT_STYLE.font,fontSize:DEVICE_DOCUMENT_STYLE.body,color:INK,lineHeight:1.25},info:{title:'设备部署解释明细',subject:`${model.planName} ${model.runId}`,author:'无人机目标侦测红蓝攻防仿真推演系统'},
+  header:()=>({text:'无人机目标侦测红蓝攻防仿真推演系统  /  设备部署解释明细',fontSize:8.5,color:MUTED,margin:[42,21,42,0]}),
   footer:(page,total)=>({text:`第 ${page} / ${total} 页`,alignment:'center',fontSize:8.5,color:MUTED,margin:[0,16,0,0]}),
   pageBreakBefore:(node,container)=>!!node.headlineLevel&&container.getFollowingNodesOnPage().length===0,content};
 }

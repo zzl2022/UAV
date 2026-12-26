@@ -22,6 +22,7 @@ import {mountUiToast} from './ui-toast.js';
 import {flightTelemetry} from './planning/telemetry.js';
 import {terrainSampler} from './sensors/terrain-query.js';
 import {CATALOG_TYPES} from './sensors/equipment-models.js';
+import {createTiledSite} from './tiled-site.js';
 import {createPlaybackBuildingBatches} from './task3/playback-building-batches.js';
 import {createPlaybackMapCache} from './task3/playback-map-cache.js';
 import logoFullUrl from './assets/logo-full.png';
@@ -32,7 +33,7 @@ app.innerHTML=`<header id="platform-topbar">
     <img class="topbar-logo-full" src="${logoFullUrl}" alt="中国人民公安大学">
   </div>
   <div class="topbar-center">
-  <h1>反无装备优化部署与仿真推演平台</h1>
+  <h1>无人机目标侦测红蓝攻防仿真推演系统</h1>
   </div>
   <div class="topbar-drone" aria-hidden="true">
     <svg viewBox="0 0 140 92" role="img">
@@ -63,9 +64,9 @@ app.innerHTML=`<header id="platform-topbar">
 <aside id="workspace-sidebar">
   <div class="sidebar-top"><button id="sidebar-collapse" type="button" aria-label="折叠场景侧栏" title="折叠侧栏">«</button></div>
   <nav class="workspace-launchers" id="ac8-main-menu" aria-label="功能">
-    <button id="open-city-model" aria-controls="city-window" aria-pressed="false"><span aria-hidden="true">▦</span>三维环境建模<i class="ac8-launcher-bracket ac8-launcher-bracket-top" aria-hidden="true"></i><i class="ac8-launcher-bracket ac8-launcher-bracket-bottom" aria-hidden="true"></i></button>
-    <button id="toggle-sensors" aria-controls="equipment-window" aria-pressed="false" disabled><span aria-hidden="true">◎</span>感知装备建模<i class="ac8-launcher-bracket ac8-launcher-bracket-top" aria-hidden="true"></i><i class="ac8-launcher-bracket ac8-launcher-bracket-bottom" aria-hidden="true"></i></button>
-    <button id="toggle-deployment" aria-controls="deployment-window" aria-pressed="false" disabled><span aria-hidden="true">⌘</span>部署仿真推演<i class="ac8-launcher-bracket ac8-launcher-bracket-top" aria-hidden="true"></i><i class="ac8-launcher-bracket ac8-launcher-bracket-bottom" aria-hidden="true"></i></button>
+    <button id="open-city-model" aria-controls="city-window" aria-pressed="false"><span aria-hidden="true">▦</span>蓝方态势构建<i class="ac8-launcher-bracket ac8-launcher-bracket-top" aria-hidden="true"></i><i class="ac8-launcher-bracket ac8-launcher-bracket-bottom" aria-hidden="true"></i></button>
+    <button id="toggle-sensors" aria-controls="equipment-window" aria-pressed="false" disabled><span aria-hidden="true">◎</span>红方装备建模<i class="ac8-launcher-bracket ac8-launcher-bracket-top" aria-hidden="true"></i><i class="ac8-launcher-bracket ac8-launcher-bracket-bottom" aria-hidden="true"></i></button>
+    <button id="toggle-deployment" aria-controls="deployment-window" aria-pressed="false" disabled><span aria-hidden="true">⌘</span>攻防仿真推演<i class="ac8-launcher-bracket ac8-launcher-bracket-top" aria-hidden="true"></i><i class="ac8-launcher-bracket ac8-launcher-bracket-bottom" aria-hidden="true"></i></button>
   </nav>
 </aside>
 <main id="scene-main">
@@ -73,10 +74,10 @@ app.innerHTML=`<header id="platform-topbar">
 <button id="sidebar-expand" type="button" aria-label="展开场景侧栏" title="展开侧栏">»</button>
 </div>
 <div id="deployment-panel">
-  <div class="deployment-tabs" role="tablist" aria-label="优化推演" hidden>
-    <button id="toggle-task3" role="tab" aria-controls="task3-panel" aria-selected="true" disabled>优化推演</button>
+  <div class="deployment-tabs" role="tablist" aria-label="攻防仿真推演" hidden>
+    <button id="toggle-task3" role="tab" aria-controls="task3-panel" aria-selected="true" disabled>攻防仿真推演</button>
   </div>
-  <div id="deployment-panels"><p id="deployment-loading" class="hint">正在加载优化推演模块…</p></div>
+  <div id="deployment-panels"><p id="deployment-loading" class="hint">正在加载攻防仿真推演模块…</p></div>
 </div>
 <div id="city-panel">
   <section id="model-section"><h2>场景模型</h2>
@@ -87,6 +88,7 @@ app.innerHTML=`<header id="platform-topbar">
     <option value="wuxi">复杂城市——无锡市市民中心</option>
     <option value="hangzhou">机场区域——杭州萧山机场</option>
     <option value="zhengzhou">铁路沿线——郑州站</option>
+    <option value="qingdao">全市区域——青岛市</option>
   </select><button id="delete-custom-site" type="button" aria-label="删除当前自定义模型" hidden>×</button></div>
   <button id="select-core-buildings" type="button" disabled>选择核心建筑</button></section>
   <section id="layers-section"><h2>场景图层</h2>
@@ -130,8 +132,8 @@ const launchers=app.querySelector('.workspace-launchers');
 const revealLaunchers=()=>{document.body.classList.add('app-revealed');launchers?.classList.add('is-visible');};
 if(document.getElementById('ac8-intro'))window.addEventListener('ac8-intro-complete',revealLaunchers,{once:true});
 else revealLaunchers();
-workspace.mountWindow('city','场景设定',app.querySelector('#city-panel'));
-workspace.mountWindow('deployment','优化推演',app.querySelector('#deployment-panel'),{onClose:()=>app.dispatchEvent(new CustomEvent('view-change',{detail:'scene'}))});
+workspace.mountWindow('city','蓝方态势构建',app.querySelector('#city-panel'));
+workspace.mountWindow('deployment','攻防仿真推演',app.querySelector('#deployment-panel'),{onClose:()=>app.dispatchEvent(new CustomEvent('view-change',{detail:'scene'}))});
 const el=id=>document.getElementById(id);
 const sidebarCollapse=el('sidebar-collapse'),sidebarExpand=el('sidebar-expand');
 function setSidebarCollapsed(value){
@@ -177,6 +179,15 @@ const BUILTIN_SITES={
     base:'./data/sites/zhengzhou/zhengzhou-gba',
     imagery:'./data/sites/zhengzhou/zhengzhou-imagery.jpg',
     json:true,
+  },
+  qingdao:{
+    label:'全市区域——青岛市',short:'青岛',
+    tiled:true,
+    root:'./data/sites/qingdao/',
+    blocks:'./data/sites/qingdao/blocks/manifest.json',
+    meta:'./data/sites/qingdao/qingdao-building-meta.json',
+    terrain:'./data/sites/qingdao/qingdao-terrain.json',
+    base:'./data/sites/qingdao/qingdao-gba',
   },
 };
 const SITES={...BUILTIN_SITES};
@@ -290,15 +301,41 @@ try {
       anim.raf=requestAnimationFrame(step);
     });
   }
-  function frameTarget(object,top=false,scale=1){
-    const box=new THREE.Box3().setFromObject(object);
-    if(box.isEmpty())return null;
+  function viewForBox(box,top=false,scale=1){
+    if(!box||box.isEmpty())return null;
     const center=box.getCenter(new THREE.Vector3()),size=box.getSize(new THREE.Vector3());
     const objectSpan=Math.max(size.x,size.z,size.y)||1000;
     camera.up.set(0,1,0);
     const portraitFit=window.innerWidth/window.innerHeight<1?1.35:1;
     const position=center.clone().add(new THREE.Vector3(top?0:objectSpan*scale*.66*FRAME_DISTANCE,top?objectSpan*1.55*FRAME_DISTANCE*portraitFit:objectSpan*scale*1.0*FRAME_DISTANCE*portraitFit,top?.001*FRAME_DISTANCE:objectSpan*scale*.92*FRAME_DISTANCE*portraitFit));
     return {center,position};
+  }
+  function frameTarget(object,top=false,scale=1){
+    const box=new THREE.Box3().setFromObject(object);
+    if(box.isEmpty())return null;
+    return viewForBox(box,top,scale);
+  }
+  // Initial Qingdao view: only the Olympic Sailing Center area inside its block.
+  function tiledInitialView(meta){
+    const cb=coreFootprintBounds(siteCoreBuildings(meta));
+    const cx=cb?cb.x:0,cz=cb?cb.z:0,cy=cb?(cb.bottom+cb.top)/2:0,span=8000;
+    const center=new THREE.Vector3(cx,cy,cz);
+    const position=center.clone().add(new THREE.Vector3(span*.04,span*1.0,span*.08));
+    return {center,position};
+  }
+  function frameActiveView(top=false,{animate=true}={}){
+    const parts=mode==='recon'?null:siteParts[mode];
+    if(parts?.tiled){
+      const view=viewForBox(parts.tiled.totalBounds,top,1);
+      window.__ac8Hud?.syncToGroup?.(parts.group);
+      if(!animate){
+        if(cameraAnimation){cameraAnimation.cancel();cameraAnimation=null;}
+        camera.position.copy(view.position);controls.target.copy(view.center);controls.update();
+        return Promise.resolve();
+      }
+      return tweenCamera(view.position,view.center,900);
+    }
+    return frameObject(activeGroup(),top,1,{animate});
   }
   function frameObject(object,top=false,scale=1,{animate=true}={}){
     const next=frameTarget(object,top,scale);
@@ -327,8 +364,8 @@ try {
   if(window.__ac8IntroDone)zoomAfterIntro();
   const ac8Hud=createAc8Hud({scene,camera,viewport,getActiveGroup:activeGroup});
   window.__ac8Hud=ac8Hud;
-  el('reset').onclick=()=>frameObject(activeGroup());
-  el('top').onclick=()=>frameObject(activeGroup(),true);
+  el('reset').onclick=()=>frameActiveView(false);
+  el('top').onclick=()=>frameActiveView(true);
   grid=new THREE.GridHelper(Math.ceil(span/1000)*1000,Math.ceil(span/1000)*2,0x33515b,0x20333b);grid.position.y=reconBox.min.y-1;scene.add(grid);
   el('count').textContent=city.metadata.sourceFeatures.toLocaleString('zh-CN');el('height').textContent=city.metadata.maxHeight;
   function updateStatus(){
@@ -341,7 +378,8 @@ try {
   function updateDiagnostics(){
     if(!city||!terrain||!model)return;
     const sites=Object.fromEntries(Object.entries(SITES).map(([id,site])=>[id,{loaded:!!siteGroups[id]?.children.length,buildingCount:siteMeta[id]?.buildingCount??site.buildingCount??null,maxHeight:siteMeta[id]?.maxHeight??site.maxHeight??null}]));
-    window.cityDiagnostics={features:city.metadata.sourceFeatures,parts:city.buildings.length,terrainVertices:terrain.positions.length/3,buildingTriangles:model.buildings.geometry.attributes.position.count/3,imagery:!!imageryTexture,modelMode:mode,coreCount:coreHighlight.userData.buildingCount??0,coreNeighbors:neighborHighlight.userData.buildingCount??0,models:{recon:{loaded:true,featureCount:reconCityMetadata.sourceFeatures},...sites}};
+    const activeTiled=mode!=='recon'?siteParts[mode]?.tiled:null;
+    window.cityDiagnostics={features:city.metadata.sourceFeatures,parts:city.buildings.length,terrainVertices:terrain.positions.length/3,buildingTriangles:model.buildings.geometry.attributes.position.count/3,imagery:!!imageryTexture,modelMode:mode,coreCount:coreHighlight.userData.buildingCount??0,coreNeighbors:neighborHighlight.userData.buildingCount??0,models:{recon:{loaded:true,featureCount:reconCityMetadata.sourceFeatures},...sites},tiled:activeTiled?{loaded:activeTiled.loadedCount,total:activeTiled.totalCount,loading:activeTiled.loadingId,loadedBlocks:[...activeTiled.loadedBlockIds],coreBlock:activeTiled.coreBlockId,order:'camera-near-to-far',keepLoaded:true,failed:activeTiled.getFailed()}:null};
   }
   function addGround(group,meta,texture,bounds,terrainData){
     const geometry=terrainData?buildTerrainGeometry(terrainData):siteGroundGeometry(bounds,meta.baseElevation??0);
@@ -403,12 +441,57 @@ try {
         terrainResolution:meta.terrain?.resolution}};
     scene.add(group);siteGroups[id]=group;
   }
+  async function ensureTiledSite(id,site){
+    const meta=await fetchJSON(site.meta);
+    const tiled=await createTiledSite({
+      site,baseURL:document.baseURI,renderer,
+      onBlockLoaded:()=>{updateDiagnostics();},
+      onBlockError:(block,error)=>{if(mode===id)status(`青岛市瓦片 ${block.id} 加载失败：${error.message}`);},
+    });
+    const group=tiled.group;group.visible=false;
+    group.userData={...siteAnalysisMetadata(meta,site),name:meta.name,origin:meta.origin??[meta.center?.[0]??0,meta.center?.[1]??0,0],ecefTransform:meta.ecefTransform??null};
+    scene.add(group);siteGroups[id]=group;
+    await tiled.loadInitial();
+    if(!site.custom){defaultSiteMeta[id]=structuredClone(meta);applyStoredCore(meta,id);}
+    siteMeta[id]=meta;
+    const cores=siteCoreBuildings(meta),cb=coreFootprintBounds(cores);
+    const coreData=tiled.getCoreData();
+    const cx=cb?.x??0,cz=cb?.z??0,radius=2600;
+    const subset=(coreData.buildings??[]).filter(building=>{
+      const ring=building.rings?.[0];if(!ring?.length)return false;
+      let x=0,z=0;for(const point of ring){x+=point[0];z+=point[2];}x/=ring.length;z/=ring.length;
+      return Math.hypot(x-cx,z-cz)<=radius;
+    });
+    let analysisBuildings=null,analysisGround=null,analysisRanges=[];
+    if(subset.length){
+      const built=buildCityGeometry(subset);analysisRanges=built.ranges;
+      analysisBuildings=new THREE.Mesh(built.geometry,new THREE.MeshBasicMaterial({color:0xc6ccd4}));
+      analysisBuildings.name='Qingdao_Core_Analysis_Buildings';analysisBuildings.updateMatrixWorld(true);
+    }
+    if(coreData.terrain?.positions?.length){
+      const geometry=buildTerrainGeometry(coreData.terrain);geometry.computeBoundingBox();
+      analysisGround=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({color:0x243d46,side:THREE.DoubleSide}));
+      analysisGround.name='Qingdao_Core_Analysis_Ground';analysisGround.updateMatrixWorld(true);
+    }
+    const metadata=siteAnalysisMetadata(meta,site);
+    const buildingsData=subset.length?{metadata,buildings:subset,fullBuildingCount:meta.buildingCount}:null;
+    const sensorContext=(analysisBuildings&&analysisGround)?{
+      model:{group:null,buildings:analysisBuildings,ground:analysisGround,ranges:analysisRanges},
+      origin:meta.origin??[meta.center?.[0]??0,meta.center?.[1]??0,0],
+      anchor:cb?[cb.x,cb.top+2,cb.z]:(meta.analysisAnchor??[0,0,0]),
+      meta,
+    }:null;
+    siteParts[id]={group,buildings:analysisBuildings,ground:analysisGround,ranges:analysisRanges,buildingsData,imageryError:null,tiled,sensorContext,
+      reportScene:{buildingCount:meta.buildingCount,minHeight:meta.minHeight,maxHeight:meta.maxHeight,
+        terrainModel:'DEM 地形网格（250 m 网格）',terrainCRS:'EPSG:4326'}};
+  }
   async function ensureSite(id){
     const site=SITES[id];
     if(!site)return;
     if(siteGroups[id]?.children.length)return;
     status(`正在加载${site.label}…`);
     if(site.custom||site.json)return ensureCustomSite(id,site);
+    if(site.tiled)return ensureTiledSite(id,site);
     const buildingData=site.buildings
       ?fetchJSON(site.buildings).catch(error=>{console.warn(`${site.short}建筑明细加载失败`,error);return null;})
       :Promise.resolve(null);
@@ -453,6 +536,7 @@ try {
   }
   function siteSensorContext(id){
     const meta=siteMeta[id],parts=siteParts[id];
+    if(parts?.sensorContext)return parts.sensorContext;
     if(!meta||!parts?.buildings||!parts.ground)return null;
     parts.ground.geometry.computeBoundingBox();
     const bounds=coreFootprintBounds(siteCoreBuildings(meta));
@@ -596,7 +680,9 @@ try {
       coreHighlight.visible=showBuildings&&!!currentCoreBounds;
       neighborHighlight.visible=showBuildings&&neighborHighlight.userData.buildingCount>0;
       const parts=siteParts[mode];
-      if(parts){
+      if(parts?.tiled){
+        parts.tiled.applyLayers({buildings:showBuildings,terrain:showTerrain,imagery:showImagery});
+      }else if(parts){
         parts.buildings.visible=showBuildings;
         if(parts.ground){
           parts.ground.visible=showTerrain;
@@ -605,7 +691,7 @@ try {
         }
       }
     }
-    el('imagery').disabled=mode==='recon'?!imageryMaterial:!siteParts[mode]?.ground?.userData.textureMaterial;
+    el('imagery').disabled=mode==='recon'?!imageryMaterial:(siteParts[mode]?.tiled?false:!siteParts[mode]?.ground?.userData.textureMaterial);
   }
   function applyModeUI(next,{coreChanged=false}={}){
     playbackBuildings.clear();playbackMap.clear();
@@ -626,11 +712,19 @@ try {
     if(mode==='recon')return null;
     const site=SITES[mode],meta=siteMeta[mode];
     const coreName=meta?.coreName??siteCoreBuildings(meta)[0]?.name??(site.custom?null:site.short);
-    return {id:mode,base:site.base,meta:site.meta,label:site.label,custom:!!site.custom,coreName};
+    return {id:mode,base:site.base,meta:site.meta,label:site.label,custom:!!site.custom,coreName,
+      tiled:!!site.tiled,root:site.root,blocks:site.blocks,terrain:site.terrain};
   }
   async function getTask3BuildingContext(signal){
     const sceneId=mode;
     if(sceneId==='recon')return {sceneKey:'recon',city,model};
+    const tiledParts=siteParts[sceneId];
+    if(SITES[sceneId]?.tiled){
+      if(!tiledParts?.buildingsData||!tiledParts.buildings||!tiledParts.ground)throw Error('当前地图的建筑模型尚未加载');
+      if(sceneId!==mode)throw Error('地图已切换，请重新选点');
+      return {sceneKey:sceneId,city:{metadata:tiledParts.buildingsData.metadata,buildings:tiledParts.buildingsData.buildings},
+        model:{buildings:tiledParts.buildings,ground:tiledParts.ground,ranges:tiledParts.ranges??[]}};
+    }
     const site=SITES[sceneId],parts=siteParts[sceneId];
     if(!parts?.buildings)throw Error('当前地图的建筑模型尚未加载');
     let data=parts.buildingsData;
@@ -650,11 +744,15 @@ try {
   async function setMode(next){
     if(!(next==='recon'||SITES[next]))return false;
     if(coreEditor?.busy)return false;
-    if(next===mode){frameObject(activeGroup());return true;}
+    if(next===mode){frameActiveView(false);return true;}
     const select=el('model-select');
     if(select.disabled)return false;
     coreEditor?.close();
     select.value=next;select.disabled=true;
+    const tiledNext=!!SITES[next]?.tiled;
+    camera.far=tiledNext?2000000:100000;
+    controls.maxDistance=tiledNext?900000:90000;
+    camera.updateProjectionMatrix();
     const hud=window.__ac8Hud;
     const cityWindow=document.querySelector('#city-window');
     const cityOpen=!!cityWindow?.open&&!cityWindow.classList.contains('is-minimized');
@@ -669,9 +767,10 @@ try {
       const nextGroup=next==='recon'?model.group:siteGroups[next];
       // 3) then animate the square to the new model size and pull the camera
       //    back/forward so the map keeps the same apparent size in the lens
+      const tiledView=tiledNext?tiledInitialView(siteMeta[next]):null;
       await Promise.all([
         hud?.animateToGroup?.(nextGroup,{duration:700}),
-        frameObject(nextGroup,false,1),
+        tiledView?tweenCamera(tiledView.position,tiledView.center,850):frameObject(nextGroup,false,1),
       ]);
       // 4) switch visibility, then reveal the new map north -> south
       mode=next;
@@ -704,7 +803,10 @@ try {
   renderer.setAnimationLoop(stamp=>{
     const dt=lastHudStamp?Math.min(.1,(stamp-lastHudStamp)/1000):0;lastHudStamp=stamp;
     consecutiveSlowFrames=dt>slowFrameSeconds?Math.min(consecutiveSlowFrames+1,slowFramesRequired):0;
-    controls.update();landmarks.update();updateCoreLabel();task3?.update?.(stamp);
+    controls.update();
+    const activeParts=mode==='recon'?model:siteParts[mode];
+    if(activeParts?.tiled)activeParts.tiled.update(camera);
+    landmarks.update();updateCoreLabel();task3?.update?.(stamp);
     window.__ac8Hud?.update?.(dt);
     if(ac8Hud)weather.setFrame(ac8Hud.getCurrentTarget());
     weather.update(dt);

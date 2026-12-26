@@ -138,7 +138,7 @@
 #task3-panel .task3-footer button{width:100%;font-size:11px}
 #task3-panel .task3-footer :is(#task3-export-pdf,#task3-export-brief){grid-column:1/-1;font-size:12px}
 
-/* ===== 嵌入“优化推演”窗口后的布局（沿用平台 AC8 深色风格） ===== */
+/* ===== 嵌入“攻防仿真推演”窗口后的布局（沿用平台 AC8 深色风格） ===== */
 #task3-panel .task3-runbar{position:sticky;top:0;z-index:3;display:flex;flex-wrap:wrap;align-items:center;gap:9px 14px;margin:0 0 14px;padding:10px 0 12px;border-bottom:1px solid #23404d;background:linear-gradient(180deg,rgba(7,21,29,.97),rgba(7,21,29,.86));-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
 #task3-panel .task3-runbar .buttons{flex:0 0 auto;margin:0}
 #task3-panel .task3-runbar .buttons button{min-width:104px;padding:8px 14px;white-space:nowrap}

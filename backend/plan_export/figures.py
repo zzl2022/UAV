@@ -1968,7 +1968,7 @@ def panel_figure(spec: dict, out_path) -> str:
 
         pen.line([(24, h - 26), (w - 24, h - 26)], fill=(30, 44, 58), width=1)
         f_foot = pen.font(15)
-        pen.text((24, h - 22), "反无人机部署仿真平台 · 自动生成图件",
+        pen.text((24, h - 22), "无人机目标侦测红蓝攻防仿真推演系统 · 自动生成图件",
                  font=f_foot, fill=(92, 108, 124))
         pen.text((w - 24, h - 22), f"{w} × {h} · 确定性渲染",
                  font=f_foot, fill=(92, 108, 124), align="right")

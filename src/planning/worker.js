@@ -8,9 +8,10 @@ let city,query,sceneKey='recon';
 const yieldTask=()=>new Promise(resolve=>setTimeout(resolve,0));
 async function ensureScene(data){
  if(data.site){
-  const key=data.site.id??data.site.base;
+  const settings=data.settings??null;
+  const key=data.site.tiled?`${data.site.id}|${settings?.scope??''}|${settings?.scopeWidthM??''}|${settings?.scopeDepthM??''}`:(data.site.id??data.site.base);
   if(sceneKey===key)return;
-  const {city:siteCity,terrain}=await loadSiteCity(data.site,data.baseURL);
+  const {city:siteCity,terrain}=await loadSiteCity(data.site,data.baseURL,{settings,input:null});
   city=siteCity;query=createSceneQuery(createModel(city,terrain));sceneKey=key;return;
  }
  if(sceneKey==='recon'&&query)return;

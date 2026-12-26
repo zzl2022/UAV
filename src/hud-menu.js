@@ -1,7 +1,7 @@
 import './hud-menu.css';
 
 /**
- * Shared AC8-style secondary menu used by 反无设备 and 推演部署.
+ * Shared AC8-style secondary menu used by 红方装备建模 and 攻防仿真推演.
  *
  * It mirrors the scene-settings menu: the three main labels slide off to the
  * right, a glow line bends down from the selected launcher, the sub-entries
@@ -50,7 +50,7 @@ export function mountHudMenu(options) {
     tabs.append(button);
     return button;
   });
-  tabs.setAttribute('aria-label', kind === 'equipment' ? '设备类型' : '推演部署');
+  tabs.setAttribute('aria-label', kind === 'equipment' ? '设备类型' : '攻防仿真推演');
 
   content.appendChild(panel);
   panel.hidden = false;

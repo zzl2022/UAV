@@ -200,11 +200,19 @@ export async function computeExportCoverageMasks({query,input,city=null,yieldTas
   coveredCounts:Object.fromEntries(deviceIds.map(id=>[id,masks[id].filter(Boolean).length])),emcCounts:{...emc.counts},method:'evaluate+query.trace+current-emc/1'};
 }
 
+function tiledSceneKey(site,settings,input){
+ const s=settings??{};
+ const core=Array.isArray(input?.core)?input.core.map(value=>Number.isFinite(Number(value))?Number(value).toFixed(0):'').join(','):'';
+ const ways=Array.isArray(input?.waypoints)?JSON.stringify(input.waypoints.map(p=>[Number(p[0]).toFixed(0),Number(p[2]).toFixed(0)])):'';
+ return `${site.id}|${s.scope??''}|${s.scopeWidthM??''}|${s.scopeDepthM??''}|${core}|${ways}`;
+}
 async function ensureScene(data){
  if(data.site){
-  const key=data.site.id??data.site.base;
+  const settings=data.settings??data.input?.settings??null;
+  const input=data.input??null;
+  const key=data.site.tiled?tiledSceneKey(data.site,settings,input):(data.site.id??data.site.base);
   if(sceneKey===key)return;
-  const {city:siteCity,terrain}=await loadSiteCity(data.site,data.baseURL);
+  const {city:siteCity,terrain}=await loadSiteCity(data.site,data.baseURL,{settings,input});
   city=siteCity;query=createSceneQuery(createModel(city,terrain));sceneKey=key;return;
  }
  if(sceneKey==='recon'&&query)return;

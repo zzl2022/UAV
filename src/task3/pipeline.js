@@ -32,9 +32,9 @@ export function validatePresetIds(presetIds){
 
 export function resolveTask3EquipmentSelection(equipmentSnapshot){
  const selected=equipmentSnapshot?.selectedPresetIds;
- if(!Array.isArray(selected))throw Error('装备建模尚未提供已选型号，请先打开装备建模完成选择。');
+ if(!Array.isArray(selected))throw Error('红方装备建模尚未提供已选型号，请先打开红方装备建模完成选择。');
  const presetIds=[...new Set(selected)].filter(id=>PRESETS.some(p=>p.id===id));
- if(!presetIds.length)throw Error('装备建模已选型号中没有可用于优化推演的装备。');
+ if(!presetIds.length)throw Error('红方装备建模已选型号中没有可用于攻防仿真推演的装备。');
  return validatePresetIds(presetIds);
 }
 

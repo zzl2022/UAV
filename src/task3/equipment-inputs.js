@@ -29,7 +29,7 @@ export function equipmentInputs(summary,fields){
    label.append(input);fields.append(label);
   }
   if(!selected.length){
-   summary.textContent='装备库中没有可用于优化推演的装备。';
+   summary.textContent='装备库中没有可用于攻防仿真推演的装备。';
    fields.textContent='加入可推演的装备后，在这里填写型号成本。';
   }
   const inactive=snapshot.inactiveEquipment??[];

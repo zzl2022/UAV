@@ -1,0 +1,476 @@
+{
+  "name": "青岛市 · 全市轮廓 · GBA LoD1",
+  "meshType": "json",
+  "center": [
+    120.290695,
+    36.36245
+  ],
+  "bbox": [
+    119.486712,
+    35.531013,
+    121.12237,
+    37.148842
+  ],
+  "extentBounds": [
+    119.486712,
+    35.531013,
+    121.12237,
+    37.148842
+  ],
+  "adminBounds": [
+    119.514841,
+    35.576062,
+    121.066549,
+    37.148838
+  ],
+  "outline": {
+    "source": "DataV.GeoAtlas district boundaries 370200/370600/370700/371100",
+    "seawardBufferMeters": 5000,
+    "areaKm2": 13563.45,
+    "adminAreaKm2": 11233.25,
+    "seawardBufferAreaKm2": 2330.22
+  },
+  "source": "GlobalBuildingAtlas LoD1 + DataV.GeoAtlas boundary",
+  "sourceUrl": "https://huggingface.co/datasets/zhu-xlab/GBA.LoD1",
+  "license": "CC BY-NC 4.0",
+  "attribution": "GlobalBuildingAtlas (TUM), 3D-GloBFP, © OpenStreetMap contributors",
+  "buildingCount": 476172,
+  "minHeight": 3.0,
+  "maxHeight": 174.63,
+  "baseElevation": 0,
+  "metricProjection": "local_tmerc",
+  "coordinateSystem": "local metric [east, up, -north]; origin at [120.290695, 36.36245]; local_tmerc",
+  "tileMeters": 48000.0,
+  "tileCount": 14,
+  "filters": {
+    "minHeight": 3.0,
+    "maxHeight": 300.0,
+    "minAreaMeters2": 20.0
+  },
+  "counts": {
+    "features": 698433,
+    "duplicate": 9250,
+    "badHeight": 132074,
+    "badGeometry": 0,
+    "outside": 55800,
+    "smallArea": 24938,
+    "clipped": 319,
+    "geomDuplicate": 233,
+    "kept": 476172
+  },
+  "sourceCounts": {
+    "ours2": 461612,
+    "osm": 14560
+  },
+  "heightSource": "GBA LoD1 heights (3D-GloBFP/OSM fusion)",
+  "limitations": [
+    "GBA LoD1 is a model product; heights are not surveyed.",
+    "License is CC BY-NC 4.0: non-commercial use with attribution.",
+    "Terrain uses Terrarium/SRTM 30 m DEM resampled to a 250 m mesh; not a survey DEM.",
+    "City outline is administrative land plus a 5 km seaward coastal buffer with enclosed sea holes filled.",
+    "Full-detail data is split into 48 km blocks; images are 天地图 z13 per block."
+  ],
+  "origin": [
+    120.290695,
+    36.36245,
+    0
+  ],
+  "ecefTransform": [
+    -0.8634774759631406,
+    -0.5043873992323002,
+    0.0,
+    0,
+    0.29904687815749226,
+    -0.5119482444230582,
+    0.805282534081304,
+    0,
+    -0.4061743630124651,
+    0.6953433299657261,
+    0.5928912550405794,
+    0,
+    -2593689.2767622946,
+    4440222.482837849,
+    3760653.982059189,
+    1
+  ],
+  "localBounds": [
+    -72710.04,
+    74470.5,
+    -87290.21,
+    92138.19
+  ],
+  "terrain": {
+    "min": 0.0,
+    "max": 1072.93,
+    "resolution": 250.0,
+    "bounds": [
+      -72710.04,
+      74470.5,
+      -87290.21,
+      92138.19
+    ],
+    "source": "Terrarium/SRTM 30 m DEM, 250 m mesh"
+  },
+  "dem": {
+    "file": "qingdao-dem.tif",
+    "meta": "qingdao-dem.json",
+    "source": "Terrarium / SRTM 30 m",
+    "spacingMeters": 250.0,
+    "elevationMin": 0.0,
+    "elevationMax": 1072.93,
+    "buildingBaseElevationMin": 0.0,
+    "buildingBaseElevationMax": 1090.51
+  },
+  "blocksManifest": "blocks/manifest.json",
+  "blockCount": 15,
+  "terrainModel": "DEM 地形网格（250 m 网格，Terrarium/SRTM 30 m）",
+  "coreName": "青岛奥林匹克帆船中心",
+  "coreBuildings": [
+    {
+      "id": "gba-osm-201386392",
+      "sourceId": "201386392",
+      "source": "osm",
+      "name": "GBA 201386392",
+      "height": 25.87,
+      "heightSource": "GBA LoD1 (3D-GloBFP/OSM)",
+      "ground": 8.35,
+      "foundation": 4.12,
+      "foundationDepth": 4.23,
+      "rings": [
+        [
+          [
+            9022.01,
+            8.35,
+            34031.04
+          ],
+          [
+            8951.04,
+            8.35,
+            34119.3
+          ],
+          [
+            8923.37,
+            8.35,
+            34148.92
+          ],
+          [
+            8850.72,
+            8.35,
+            34230.5
+          ],
+          [
+            8911.93,
+            8.35,
+            34285.01
+          ],
+          [
+            8980.65,
+            8.35,
+            34198.74
+          ],
+          [
+            9006.94,
+            8.35,
+            34169.45
+          ],
+          [
+            9084.49,
+            8.35,
+            34086.38
+          ],
+          [
+            9022.01,
+            8.35,
+            34031.04
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "gba-osm-201386015",
+      "sourceId": "201386015",
+      "source": "osm",
+      "name": "GBA 201386015",
+      "height": 12.15,
+      "heightSource": "GBA LoD1 (3D-GloBFP/OSM)",
+      "ground": 4.64,
+      "foundation": 2.02,
+      "foundationDepth": 2.62,
+      "rings": [
+        [
+          [
+            8887.57,
+            4.64,
+            34317.14
+          ],
+          [
+            8906.92,
+            4.64,
+            34320.91
+          ],
+          [
+            8905.4,
+            4.64,
+            34328.46
+          ],
+          [
+            8919.83,
+            4.64,
+            34336.75
+          ],
+          [
+            8894.84,
+            4.64,
+            34383.61
+          ],
+          [
+            8892.58,
+            4.64,
+            34394.19
+          ],
+          [
+            8886.89,
+            4.64,
+            34399.85
+          ],
+          [
+            8870.2,
+            4.64,
+            34396.1
+          ],
+          [
+            8872.08,
+            4.64,
+            34382.88
+          ],
+          [
+            8863.73,
+            4.64,
+            34380.24
+          ],
+          [
+            8861.41,
+            4.64,
+            34329.64
+          ],
+          [
+            8883.41,
+            4.64,
+            34333.39
+          ],
+          [
+            8887.57,
+            4.64,
+            34317.14
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "gba-osm-201386390",
+      "sourceId": "201386390",
+      "source": "osm",
+      "name": "GBA 201386390",
+      "height": 16.51,
+      "heightSource": "GBA LoD1 (3D-GloBFP/OSM)",
+      "ground": 10.08,
+      "foundation": 3.5,
+      "foundationDepth": 6.58,
+      "rings": [
+        [
+          [
+            8522.5,
+            10.08,
+            34145.01
+          ],
+          [
+            8582.76,
+            10.08,
+            34158.49
+          ],
+          [
+            8573.64,
+            10.08,
+            34206.59
+          ],
+          [
+            8513.95,
+            10.08,
+            34195.05
+          ],
+          [
+            8505.32,
+            10.08,
+            34176.81
+          ],
+          [
+            8510.01,
+            10.08,
+            34154.42
+          ],
+          [
+            8522.5,
+            10.08,
+            34145.01
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "gba-osm-201386082",
+      "sourceId": "201386082",
+      "source": "osm",
+      "name": "GBA 201386082",
+      "height": 9.92,
+      "heightSource": "GBA LoD1 (3D-GloBFP/OSM)",
+      "ground": 5.77,
+      "foundation": 4.45,
+      "foundationDepth": 1.32,
+      "rings": [
+        [
+          [
+            8870.49,
+            5.77,
+            34500.66
+          ],
+          [
+            8886.66,
+            5.77,
+            34496.51
+          ],
+          [
+            8871.38,
+            5.77,
+            34418.36
+          ],
+          [
+            8857.12,
+            5.77,
+            34421.28
+          ],
+          [
+            8860.52,
+            5.77,
+            34435.46
+          ],
+          [
+            8853.27,
+            5.77,
+            34437.88
+          ],
+          [
+            8847.71,
+            5.77,
+            34436.92
+          ],
+          [
+            8840.46,
+            5.77,
+            34440.06
+          ],
+          [
+            8835.4,
+            5.77,
+            34448.01
+          ],
+          [
+            8833.24,
+            5.77,
+            34461.72
+          ],
+          [
+            8839.53,
+            5.77,
+            34470.37
+          ],
+          [
+            8844.37,
+            5.77,
+            34473.26
+          ],
+          [
+            8848.95,
+            5.77,
+            34469.88
+          ],
+          [
+            8859.83,
+            5.77,
+            34471.32
+          ],
+          [
+            8870.49,
+            5.77,
+            34500.66
+          ]
+        ]
+      ]
+    }
+  ],
+  "coreBuilding": {
+    "id": "gba-osm-201386392",
+    "sourceId": "201386392",
+    "source": "osm",
+    "name": "GBA 201386392",
+    "height": 25.87,
+    "heightSource": "GBA LoD1 (3D-GloBFP/OSM)",
+    "ground": 8.35,
+    "foundation": 4.12,
+    "foundationDepth": 4.23,
+    "rings": [
+      [
+        [
+          9022.01,
+          8.35,
+          34031.04
+        ],
+        [
+          8951.04,
+          8.35,
+          34119.3
+        ],
+        [
+          8923.37,
+          8.35,
+          34148.92
+        ],
+        [
+          8850.72,
+          8.35,
+          34230.5
+        ],
+        [
+          8911.93,
+          8.35,
+          34285.01
+        ],
+        [
+          8980.65,
+          8.35,
+          34198.74
+        ],
+        [
+          9006.94,
+          8.35,
+          34169.45
+        ],
+        [
+          9084.49,
+          8.35,
+          34086.38
+        ],
+        [
+          9022.01,
+          8.35,
+          34031.04
+        ]
+      ]
+    ]
+  },
+  "coreCleared": false,
+  "coreBlock": "tile-0-2-2",
+  "coreLocal": [
+    8966.39,
+    34158.67
+  ]
+}

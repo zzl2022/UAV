@@ -32,7 +32,7 @@ try{
  await page.goto(process.env.APP_URL||'http://127.0.0.1:5173',{timeout:120000});
  await page.waitForFunction(()=>document.documentElement.dataset.ready==='true',null,{timeout:120000});
  await page.waitForFunction(()=>window.task3Diagnostics,null,{timeout:60000});
- // 打开推演部署窗口并运行默认推演
+ // 打开攻防仿真推演窗口并运行默认推演
  await enterDeployment(page,'推演输入');
  await page.locator('#task3-panel').waitFor({state:'visible',timeout:10000});
  const generate=page.locator('#task3-panel .task3-subnav-btn[data-sub="generate"]');
