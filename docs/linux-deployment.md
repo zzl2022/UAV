@@ -17,6 +17,19 @@
 
 当前主界面“场景模型”下拉只展示：河南博物院、深圳国际交流中心、无锡市市民中心、杭州萧山机场。北京故宫、大兴机场、北京—通州铁路的数据已从部署包中剔除，源仓库仍保留。
 
+## 双版本子路径入口
+
+服务器同时提供当前版本与旧版本两个独立入口，共用同一套登录账号、Cookie 和后端服务：
+
+| 入口 | 地址 | 静态目录 | 登录页 |
+| --- | --- | --- | --- |
+| 当前版本（`main`） | `http://182.92.226.203/`、`http://182.92.226.203/main/` | `/opt/uav/dist` | `/login.html` |
+| 旧版本（`mainV1`，提交 `0644386`） | `http://182.92.226.203/mainV1/` | `/opt/uav-mainV1/dist` | `/mainV1/login.html` |
+
+- 未登录访问 `/main/` 或 `/mainV1/` 会分别跳转到对应登录页，登录后回到原入口。
+- `/main/api/sites`、`/mainV1/api/sites` 会重写到 `/api/sites` 并代理到 `127.0.0.1:8765`；自定义区域数据仍共用 `/opt/uav/custom-sites`。
+- Nginx 配置见 `deploy/nginx-uav.conf`。旧版本静态文件从 `/opt/uav-backups` 的 mainV1 归档中提取到 `/opt/uav-mainV1/dist`；重新执行安装脚本只重建 `/opt/uav`，不会删除 `/opt/uav-mainV1`，重装前请保留该目录。
+
 ## 目录结构
 
 ```text
